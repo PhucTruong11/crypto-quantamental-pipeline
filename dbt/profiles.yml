@@ -1,0 +1,11 @@
+crypto_quant:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', '/data/duckdb/crypto_quant.duckdb') }}"
+      threads: 1
+    smoke:
+      type: duckdb
+      path: "{{ env_var('SMOKE_DUCKDB_PATH', ':memory:') }}"
+      threads: 1

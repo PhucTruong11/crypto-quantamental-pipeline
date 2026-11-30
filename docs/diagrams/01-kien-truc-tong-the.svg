@@ -1,0 +1,386 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1265" viewBox="0 0 1720 1265" role="img" aria-labelledby="title desc"><title id="title">Crypto &amp; DeFi Lakehouse</title><desc id="desc">Luồng dữ liệu của 50 tài sản qua batch, kho phân tích và radar phát hiện bất thường.</desc>
+<rect x="0" y="0" width="1720" height="1265" rx="0" fill="#0C1321" stroke="none" stroke-width="1"/>
+<text x="31" y="31" fill="#76BCFE" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="16">CRYPTO &amp; DEFI   /   THIẾT KẾ v2.0</text>
+<text x="31" y="79" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="42">Crypto &amp; DeFi Lakehouse</text>
+<text x="33" y="113" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="20">Luồng dữ liệu của 50 tài sản qua batch, kho phân tích và radar phát hiện bất thường.</text>
+<text x="1223" y="29" fill="#9BADC5" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="16">01 / 04     KIẾN TRÚC LOGIC</text>
+<polyline points="1223,62 1266,62" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="1266,62 1256.0,57.5 1256.0,66.5"/>
+<text x="1275" y="67" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="16">Dữ liệu</text>
+<path d="M1445.00 62.00 L1453.00 62.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1459.00 62.00 L1467.00 62.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1473.00 62.00 L1481.00 62.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1487.00 62.00 L1488.00 62.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<polygon fill="#B8ACFF" points="1488,62 1478.0,57.5 1478.0,66.5"/>
+<text x="1497" y="67" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="16">Điều phối / SQL</text>
+<path d="M1223.00 98.00 L1225.00 98.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1230.00 98.00 L1232.00 98.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1237.00 98.00 L1239.00 98.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1244.00 98.00 L1246.00 98.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1251.00 98.00 L1253.00 98.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1258.00 98.00 L1260.00 98.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1265.00 98.00 L1266.00 98.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<polygon fill="#9FB3CF" points="1266,98 1256.0,93.5 1256.0,102.5"/>
+<text x="1275" y="103" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="16">Trạng thái</text>
+<polyline points="1445,98 1488,98" fill="none" stroke="#FF9D85" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#FF9D85" points="1488,98 1478.0,93.5 1478.0,102.5"/>
+<text x="1497" y="103" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="16">Nhánh lỗi</text>
+<rect x="32" y="132" width="1656" height="1" rx="0" fill="#314057" stroke="none" stroke-width="1"/>
+<rect x="298" y="152" width="1390" height="910" rx="16" fill="#121F31" stroke="#416991" stroke-width="1.6"/>
+<path fill="#71BDFF" transform="translate(317 168) scale(1.25)" d="M13.983 11.078h2.119a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.119a.185.185 0 00-.185.185v1.888c0 .102.083.185.185.185m-2.954-5.43h2.118a.186.186 0 00.186-.186V3.574a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m0 2.716h2.118a.187.187 0 00.186-.186V6.29a.186.186 0 00-.186-.185h-2.118a.185.185 0 00-.185.185v1.887c0 .102.082.185.185.186m-2.93 0h2.12a.186.186 0 00.184-.186V6.29a.185.185 0 00-.185-.185H8.1a.185.185 0 00-.185.185v1.887c0 .102.083.185.185.186m-2.964 0h2.119a.186.186 0 00.185-.186V6.29a.185.185 0 00-.185-.185H5.136a.186.186 0 00-.186.185v1.887c0 .102.084.185.186.186m5.893 2.715h2.118a.186.186 0 00.186-.185V9.006a.186.186 0 00-.186-.186h-2.118a.185.185 0 00-.185.185v1.888c0 .102.082.185.185.185m-2.93 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.083.185.185.185m-2.964 0h2.119a.185.185 0 00.185-.185V9.006a.185.185 0 00-.184-.186h-2.12a.186.186 0 00-.186.186v1.887c0 .102.084.185.186.185m-2.92 0h2.12a.185.185 0 00.184-.185V9.006a.185.185 0 00-.184-.186h-2.12a.185.185 0 00-.184.185v1.888c0 .102.082.185.185.185M23.763 9.89c-.065-.051-.672-.51-1.954-.51-.338.001-.676.03-1.01.087-.248-1.7-1.653-2.53-1.716-2.566l-.344-.199-.226.327c-.284.438-.49.922-.612 1.43-.23.97-.09 1.882.403 2.661-.595.332-1.55.413-1.744.42H.751a.751.751 0 00-.75.748 11.376 11.376 0 00.692 4.062c.545 1.428 1.355 2.48 2.41 3.124 1.18.723 3.1 1.137 5.275 1.137.983.003 1.963-.086 2.93-.266a12.248 12.248 0 003.823-1.389c.98-.567 1.86-1.288 2.61-2.136 1.252-1.418 1.998-2.997 2.553-4.4h.221c1.372 0 2.215-.549 2.68-1.009.309-.293.55-.65.707-1.046l.098-.288Z"/>
+<text x="359" y="190" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="24">Docker Compose  /  quant-net</text>
+<text x="318" y="218" fill="#9BADC5" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="17">Core chạy batch và lưu trạng thái. Hai profile ui và streaming bổ sung dashboard và radar.</text>
+<rect x="323" y="236" width="913" height="143" rx="16" fill="#121F31" stroke="#655F8E" stroke-width="1.6"/>
+<path fill="#78D8F1" transform="translate(342 252) scale(1.25)" d="M17.195 16.822l4.002-4.102C23.55 10.308 23.934 5.154 24 .43a.396.396 0 0 0-.246-.373.392.392 0 0 0-.437.09l-6.495 6.658-4.102-4.003C10.309.45 5.154.066.43 0H.423a.397.397 0 0 0-.277.683l6.658 6.494-4.003 4.103C.45 13.692.065 18.846 0 23.57a.398.398 0 0 0 .683.282l6.494-6.657 3.934 3.837.17.165c2.41 2.353 7.565 2.737 12.288 2.803h.006a.397.397 0 0 0 .277-.683l-6.657-6.495zm-.409-9.476c.04.115.05.24.031.344-.17.96-1.593 2.538-4.304 3.87a.597.597 0 0 0-.08-.079c1.432-3.155 1.828-5.61 1.175-7.322l3.058 2.984.12.203zm-.131 9.44a.73.73 0 0 1-.347.031c-.96-.171-2.537-1.594-3.87-4.307a.656.656 0 0 0 .08-.078l-.001.001c3.155 1.432 5.61 1.83 7.324 1.174l-2.969 3.043M23.568.392a.05.05 0 0 1 .052-.011c.018.006.03.024.029.043-.065 4.655-.437 9.726-2.703 12.05-1.53 1.565-4.326 1.419-8.283-.377.006-.037.021-.07.02-.108 0-.044-.017-.082-.026-.123 2.83-1.39 4.315-3.037 4.506-4.115.057-.322-.009-.542-.102-.688l6.507-6.67V.392zM.393.43A.045.045 0 0 1 .382.38C.39.36.403.343.425.35c4.655.065 9.727.438 12.05 2.703l.002.002c1.56 1.527 1.415 4.323-.379 8.28-.033-.005-.062-.02-.097-.02h-.008c-.045.001-.084.019-.126.027-1.39-2.83-3.037-4.314-4.115-4.506-.323-.057-.542.01-.688.103L.393.43zm11.94 11.563a.331.331 0 0 1-.327.335H12a.332.332 0 0 1-.004-.661c.172.016.333.144.335.326h.002zm-5.12 4.661a.722.722 0 0 1-.03-.345c.17-.96 1.595-2.54 4.309-3.873.013.016.019.035.033.05.013.012.03.017.044.028-1.434 3.158-1.83 5.613-1.177 7.326l-3.041-2.967m-.006-9.659a.735.735 0 0 1 .345-.031c.961.17 2.54 1.594 3.871 4.306a.597.597 0 0 0-.079.08c-2.167-.983-4.007-1.484-5.498-1.484-.68 0-1.289.103-1.825.308L7.128 7.35M.43 23.607c-.018.018-.038.015-.052.01-.019-.007-.028-.021-.028-.043.065-4.654.437-9.725 2.703-12.049 1.527-1.565 4.325-1.419 8.286.378-.006.035-.02.067-.02.104 0 .043.018.083.026.124-2.831 1.391-4.317 3.04-4.51 4.117-.057.322.01.542.103.688L.43 23.607zm23.144.042c-4.655-.065-9.726-.437-12.05-2.703l-.005-.006c-1.56-1.526-1.412-4.322.383-8.279.033.005.064.02.098.02h.009c.043 0 .08-.018.122-.027 1.39 2.832 3.036 4.317 4.115 4.51.083.014.16.021.23.021a.776.776 0 0 0 .45-.133l6.68 6.516c.02.02.016.04.01.052a.042.042 0 0 1-.042.029z"/>
+<text x="384" y="274" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="24">Apache Airflow  /  LocalExecutor</text>
+<text x="344" y="302" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Scheduler và API server :8080  ·  UTC  ·  max_active_runs = 1  ·  pool dbt_duckdb = 1</text>
+<rect x="344" y="326" width="203" height="36" rx="6" fill="#29334D" stroke="#505B7A" stroke-width="1"/>
+<text x="355" y="351" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="17">batch_hourly   :05</text>
+<rect x="558" y="326" width="206" height="36" rx="6" fill="#29334D" stroke="#505B7A" stroke-width="1"/>
+<text x="569" y="351" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="17">batch_daily   00:15</text>
+<rect x="775" y="326" width="191" height="36" rx="6" fill="#29334D" stroke="#505B7A" stroke-width="1"/>
+<text x="786" y="351" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="17">watchdog   :30</text>
+<rect x="977" y="326" width="236" height="36" rx="6" fill="#29334D" stroke="#505B7A" stroke-width="1"/>
+<text x="988" y="351" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="17">maintenance   02:00</text>
+<rect x="1302" y="236" width="360" height="143" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="1303" y="248" width="3" height="119" rx="1" fill="#9FB3CF" stroke="none" stroke-width="1"/>
+<path fill="#91C9FF" transform="translate(1316 251) scale(1.125)" d="M23.5594 14.7228a.5269.5269 0 0 0-.0563-.1191c-.139-.2632-.4768-.3418-1.0074-.2321-1.6533.3411-2.2935.1312-2.5256-.0191 1.342-2.0482 2.445-4.522 3.0411-6.8297.2714-1.0507.7982-3.5237.1222-4.7316a1.5641 1.5641 0 0 0-.1509-.235C21.6931.9086 19.8007.0248 17.5099.0005c-1.4947-.0158-2.7705.3461-3.1161.4794a9.449 9.449 0 0 0-.5159-.0816 8.044 8.044 0 0 0-1.3114-.1278c-1.1822-.0184-2.2038.2642-3.0498.8406-.8573-.3211-4.7888-1.645-7.2219.0788C.9359 2.1526.3086 3.8733.4302 6.3043c.0409.818.5069 3.334 1.2423 5.7436.4598 1.5065.9387 2.7019 1.4334 3.582.553.9942 1.1259 1.5933 1.7143 1.7895.4474.1491 1.1327.1441 1.8581-.7279.8012-.9635 1.5903-1.8258 1.9446-2.2069.4351.2355.9064.3625 1.39.3772a.0569.0569 0 0 0 .0004.0041 11.0312 11.0312 0 0 0-.2472.3054c-.3389.4302-.4094.5197-1.5002.7443-.3102.064-1.1344.2339-1.1464.8115-.0025.1224.0329.2309.0919.3268.2269.4231.9216.6097 1.015.6331 1.3345.3335 2.5044.092 3.3714-.6787-.017 2.231.0775 4.4174.3454 5.0874.2212.5529.7618 1.9045 2.4692 1.9043.2505 0 .5263-.0291.8296-.0941 1.7819-.3821 2.5557-1.1696 2.855-2.9059.1503-.8707.4016-2.8753.5388-4.1012.0169-.0703.0357-.1207.057-.1362.0007-.0005.0697-.0471.4272.0307a.3673.3673 0 0 0 .0443.0068l.2539.0223.0149.001c.8468.0384 1.9114-.1426 2.5312-.4308.6438-.2988 1.8057-1.0323 1.5951-1.6698zM2.371 11.8765c-.7435-2.4358-1.1779-4.8851-1.2123-5.5719-.1086-2.1714.4171-3.6829 1.5623-4.4927 1.8367-1.2986 4.8398-.5408 6.108-.13-.0032.0032-.0066.0061-.0098.0094-2.0238 2.044-1.9758 5.536-1.9708 5.7495-.0002.0823.0066.1989.0162.3593.0348.5873.0996 1.6804-.0735 2.9184-.1609 1.1504.1937 2.2764.9728 3.0892.0806.0841.1648.1631.2518.2374-.3468.3714-1.1004 1.1926-1.9025 2.1576-.5677.6825-.9597.5517-1.0886.5087-.3919-.1307-.813-.5871-1.2381-1.3223-.4796-.839-.9635-2.0317-1.4155-3.5126zm6.0072 5.0871c-.1711-.0428-.3271-.1132-.4322-.1772.0889-.0394.2374-.0902.4833-.1409 1.2833-.2641 1.4815-.4506 1.9143-1.0002.0992-.126.2116-.2687.3673-.4426a.3549.3549 0 0 0 .0737-.1298c.1708-.1513.2724-.1099.4369-.0417.156.0646.3078.26.3695.4752.0291.1016.0619.2945-.0452.4444-.9043 1.2658-2.2216 1.2494-3.1676 1.0128zm2.094-3.988-.0525.141c-.133.3566-.2567.6881-.3334 1.003-.6674-.0021-1.3168-.2872-1.8105-.8024-.6279-.6551-.9131-1.5664-.7825-2.5004.1828-1.3079.1153-2.4468.079-3.0586-.005-.0857-.0095-.1607-.0122-.2199.2957-.2621 1.6659-.9962 2.6429-.7724.4459.1022.7176.4057.8305.928.5846 2.7038.0774 3.8307-.3302 4.7363-.084.1866-.1633.3629-.2311.5454zm7.3637 4.5725c-.0169.1768-.0358.376-.0618.5959l-.146.4383a.3547.3547 0 0 0-.0182.1077c-.0059.4747-.054.6489-.115.8693-.0634.2292-.1353.4891-.1794 1.0575-.11 1.4143-.8782 2.2267-2.4172 2.5565-1.5155.3251-1.7843-.4968-2.0212-1.2217a6.5824 6.5824 0 0 0-.0769-.2266c-.2154-.5858-.1911-1.4119-.1574-2.5551.0165-.5612-.0249-1.9013-.3302-2.6462.0044-.2932.0106-.5909.019-.8918a.3529.3529 0 0 0-.0153-.1126 1.4927 1.4927 0 0 0-.0439-.208c-.1226-.4283-.4213-.7866-.7797-.9351-.1424-.059-.4038-.1672-.7178-.0869.067-.276.1831-.5875.309-.9249l.0529-.142c.0595-.16.134-.3257.213-.5012.4265-.9476 1.0106-2.2453.3766-5.1772-.2374-1.0981-1.0304-1.6343-2.2324-1.5098-.7207.0746-1.3799.3654-1.7088.5321a5.6716 5.6716 0 0 0-.1958.1041c.0918-1.1064.4386-3.1741 1.7357-4.4823a4.0306 4.0306 0 0 1 .3033-.276.3532.3532 0 0 0 .1447-.0644c.7524-.5706 1.6945-.8506 2.802-.8325.4091.0067.8017.0339 1.1742.081 1.939.3544 3.2439 1.4468 4.0359 2.3827.8143.9623 1.2552 1.9315 1.4312 2.4543-1.3232-.1346-2.2234.1268-2.6797.779-.9926 1.4189.543 4.1729 1.2811 5.4964.1353.2426.2522.4522.2889.5413.2403.5825.5515.9713.7787 1.2552.0696.087.1372.1714.1885.245-.4008.1155-1.1208.3825-1.0552 1.717-.0123.1563-.0423.4469-.0834.8148-.0461.2077-.0702.4603-.0994.7662zm.8905-1.6211c-.0405-.8316.2691-.9185.5967-1.0105a2.8566 2.8566 0 0 0 .135-.0406 1.202 1.202 0 0 0 .1342.103c.5703.3765 1.5823.4213 3.0068.1344-.2016.1769-.5189.3994-.9533.6011-.4098.1903-1.0957.333-1.7473.3636-.7197.0336-1.0859-.0807-1.1721-.151zm.5695-9.2712c-.0059.3508-.0542.6692-.1054 1.0017-.055.3576-.112.7274-.1264 1.1762-.0142.4368.0404.8909.0932 1.3301.1066.887.216 1.8003-.2075 2.7014a3.5272 3.5272 0 0 1-.1876-.3856c-.0527-.1276-.1669-.3326-.3251-.6162-.6156-1.1041-2.0574-3.6896-1.3193-4.7446.3795-.5427 1.3408-.5661 2.1781-.463zm.2284 7.0137a12.3762 12.3762 0 0 0-.0853-.1074l-.0355-.0444c.7262-1.1995.5842-2.3862.4578-3.4385-.0519-.4318-.1009-.8396-.0885-1.2226.0129-.4061.0666-.7543.1185-1.0911.0639-.415.1288-.8443.1109-1.3505.0134-.0531.0188-.1158.0118-.1902-.0457-.4855-.5999-1.938-1.7294-3.253-.6076-.7073-1.4896-1.4972-2.6889-2.0395.5251-.1066 1.2328-.2035 2.0244-.1859 2.0515.0456 3.6746.8135 4.8242 2.2824a.908.908 0 0 1 .0667.1002c.7231 1.3556-.2762 6.2751-2.9867 10.5405zm-8.8166-6.1162c-.025.1794-.3089.4225-.6211.4225a.5821.5821 0 0 1-.0809-.0056c-.1873-.026-.3765-.144-.5059-.3156-.0458-.0605-.1203-.178-.1055-.2844.0055-.0401.0261-.0985.0925-.1488.1182-.0894.3518-.1226.6096-.0867.3163.0441.6426.1938.6113.4186zm7.9305-.4114c.0111.0792-.049.201-.1531.3102-.0683.0717-.212.1961-.4079.2232a.5456.5456 0 0 1-.075.0052c-.2935 0-.5414-.2344-.5607-.3717-.024-.1765.2641-.3106.5611-.352.297-.0414.6111.0088.6356.1851z"/>
+<text x="1354" y="271" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">PostgreSQL 16</text>
+<text x="1318" y="300" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">airflow • metadata của DAG và task</text>
+<text x="1318" y="324" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">state • watermark, task_state, run_log</text>
+<text x="1318" y="348" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">serving • bảng Gold và cảnh báo</text>
+<path d="M1236.00 279.00 L1238.00 279.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1243.00 279.00 L1245.00 279.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1250.00 279.00 L1252.00 279.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1257.00 279.00 L1259.00 279.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1264.00 279.00 L1266.00 279.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1271.00 279.00 L1273.00 279.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1278.00 279.00 L1280.00 279.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1285.00 279.00 L1287.00 279.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1292.00 279.00 L1294.00 279.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1299.00 279.00 L1301.00 279.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<polygon fill="#9FB3CF" points="1301,279 1291.0,274.5 1291.0,283.5"/>
+<text x="326" y="417" fill="#B8ACFF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="16">TÁC VỤ BATCH   /   PHASE 1</text>
+<path d="M654.00 379.00 L654.00 387.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M654.00 393.00 L654.00 398.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M654.00 398.00 L646.00 398.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M640.00 398.00 L632.00 398.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M626.00 398.00 L618.00 398.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M612.00 398.00 L604.00 398.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M598.00 398.00 L590.00 398.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M584.00 398.00 L578.00 398.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M578.00 398.00 L578.00 406.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M578.00 412.00 L578.00 420.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M578.00 426.00 L578.00 434.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<polygon fill="#B8ACFF" points="578,434 582.5,424.0 573.5,424.0"/>
+<path d="M608.00 445.00 L608.00 443.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M608.00 438.00 L608.00 436.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M608.00 431.00 L608.00 429.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M608.00 424.00 L608.00 422.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M608.00 417.00 L608.00 415.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M608.00 412.00 L610.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M615.00 412.00 L617.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M622.00 412.00 L624.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M629.00 412.00 L631.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M636.00 412.00 L638.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M643.00 412.00 L645.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M650.00 412.00 L652.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M657.00 412.00 L659.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M664.00 412.00 L666.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M671.00 412.00 L673.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M678.00 412.00 L680.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M685.00 412.00 L687.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M692.00 412.00 L694.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M699.00 412.00 L701.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M706.00 412.00 L708.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M713.00 412.00 L715.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M720.00 412.00 L722.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M727.00 412.00 L729.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M734.00 412.00 L736.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M741.00 412.00 L743.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M748.00 412.00 L750.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M755.00 412.00 L757.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M762.00 412.00 L764.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M769.00 412.00 L771.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M776.00 412.00 L778.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M783.00 412.00 L785.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M790.00 412.00 L792.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M797.00 412.00 L799.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M804.00 412.00 L806.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M811.00 412.00 L813.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M818.00 412.00 L820.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M825.00 412.00 L827.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M832.00 412.00 L834.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M839.00 412.00 L841.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M846.00 412.00 L848.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M853.00 412.00 L855.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M860.00 412.00 L862.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M867.00 412.00 L869.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M874.00 412.00 L876.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M881.00 412.00 L883.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M888.00 412.00 L890.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M895.00 412.00 L897.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M902.00 412.00 L904.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M909.00 412.00 L911.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M916.00 412.00 L918.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M923.00 412.00 L925.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M930.00 412.00 L932.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M937.00 412.00 L939.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M944.00 412.00 L946.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M951.00 412.00 L953.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M958.00 412.00 L960.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M965.00 412.00 L967.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M972.00 412.00 L974.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M979.00 412.00 L981.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M986.00 412.00 L988.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M993.00 412.00 L995.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1000.00 412.00 L1002.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1007.00 412.00 L1009.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1014.00 412.00 L1016.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1021.00 412.00 L1023.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1028.00 412.00 L1030.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1035.00 412.00 L1037.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1042.00 412.00 L1044.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1049.00 412.00 L1051.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1056.00 412.00 L1058.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1063.00 412.00 L1065.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1070.00 412.00 L1072.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1077.00 412.00 L1079.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1084.00 412.00 L1086.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1091.00 412.00 L1093.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1098.00 412.00 L1100.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1105.00 412.00 L1107.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1112.00 412.00 L1114.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1119.00 412.00 L1121.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1126.00 412.00 L1128.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1133.00 412.00 L1135.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1140.00 412.00 L1142.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1147.00 412.00 L1149.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1154.00 412.00 L1156.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1161.00 412.00 L1163.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1168.00 412.00 L1170.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1175.00 412.00 L1177.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1182.00 412.00 L1184.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1189.00 412.00 L1191.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1196.00 412.00 L1198.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1203.00 412.00 L1205.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1210.00 412.00 L1212.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1217.00 412.00 L1219.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1224.00 412.00 L1226.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1231.00 412.00 L1233.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1238.00 412.00 L1240.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1245.00 412.00 L1247.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1252.00 412.00 L1254.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1259.00 412.00 L1261.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1266.00 412.00 L1268.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1273.00 412.00 L1275.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1280.00 412.00 L1282.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1287.00 412.00 L1289.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1294.00 412.00 L1296.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1301.00 412.00 L1303.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1308.00 412.00 L1310.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1315.00 412.00 L1317.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1322.00 412.00 L1324.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1329.00 412.00 L1331.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1336.00 412.00 L1338.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1343.00 412.00 L1345.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1350.00 412.00 L1352.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1357.00 412.00 L1359.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1364.00 412.00 L1366.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1371.00 412.00 L1373.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1378.00 412.00 L1380.00 412.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1381.00 412.00 L1381.00 410.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1381.00 405.00 L1381.00 403.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1381.00 398.00 L1381.00 396.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1381.00 391.00 L1381.00 389.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1381.00 384.00 L1381.00 382.00" stroke="#9FB3CF" stroke-width="2.6" stroke-linecap="round"/>
+<polygon fill="#9FB3CF" points="1381,380 1376.5,390.0 1385.5,390.0"/>
+<text x="870" y="404" fill="#9FB3CF" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="16">watermark sau khi ghi Bronze</text>
+<rect x="324" y="435" width="284" height="120" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="325" y="447" width="3" height="96" rx="1" fill="#74DDBB" stroke="none" stroke-width="1"/>
+<path fill="#FFCF64" transform="translate(338 450) scale(1.125)" d="M14.25.18l.9.2.73.26.59.3.45.32.34.34.25.34.16.33.1.3.04.26.02.2-.01.13V8.5l-.05.63-.13.55-.21.46-.26.38-.3.31-.33.25-.35.19-.35.14-.33.1-.3.07-.26.04-.21.02H8.77l-.69.05-.59.14-.5.22-.41.27-.33.32-.27.35-.2.36-.15.37-.1.35-.07.32-.04.27-.02.21v3.06H3.17l-.21-.03-.28-.07-.32-.12-.35-.18-.36-.26-.36-.36-.35-.46-.32-.59-.28-.73-.21-.88-.14-1.05-.05-1.23.06-1.22.16-1.04.24-.87.32-.71.36-.57.4-.44.42-.33.42-.24.4-.16.36-.1.32-.05.24-.01h.16l.06.01h8.16v-.83H6.18l-.01-2.75-.02-.37.05-.34.11-.31.17-.28.25-.26.31-.23.38-.2.44-.18.51-.15.58-.12.64-.1.71-.06.77-.04.84-.02 1.27.05zm-6.3 1.98l-.23.33-.08.41.08.41.23.34.33.22.41.09.41-.09.33-.22.23-.34.08-.41-.08-.41-.23-.33-.33-.22-.41-.09-.41.09zm13.09 3.95l.28.06.32.12.35.18.36.27.36.35.35.47.32.59.28.73.21.88.14 1.04.05 1.23-.06 1.23-.16 1.04-.24.86-.32.71-.36.57-.4.45-.42.33-.42.24-.4.16-.36.09-.32.05-.24.02-.16-.01h-8.22v.82h5.84l.01 2.76.02.36-.05.34-.11.31-.17.29-.25.25-.31.24-.38.2-.44.17-.51.15-.58.13-.64.09-.71.07-.77.04-.84.01-1.27-.04-1.07-.14-.9-.2-.73-.25-.59-.3-.45-.33-.34-.34-.25-.34-.16-.33-.1-.3-.04-.25-.02-.2.01-.13v-5.34l.05-.64.13-.54.21-.46.26-.38.3-.32.33-.24.35-.2.35-.14.33-.1.3-.06.26-.04.21-.02.13-.01h5.84l.69-.05.59-.14.5-.21.41-.28.33-.32.27-.35.2-.36.15-.36.1-.35.07-.32.04-.28.02-.21V6.07h2.09l.14.01zm-6.47 14.25l-.23.33-.08.41.08.41.23.33.33.23.41.08.41-.08.33-.23.23-.33.08-.41-.08-.41-.23-.33-.33-.23-.41-.08-.41.08z"/>
+<text x="376" y="470" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Ingestion runner</text>
+<text x="340" y="499" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">ThreadPool(6) + TokenBucket</text>
+<text x="340" y="523" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="16">Pydantic / Decimal • nến đã đóng</text>
+<rect x="668" y="435" width="246" height="120" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="669" y="447" width="3" height="96" rx="1" fill="#B8ACFF" stroke="none" stroke-width="1"/>
+<text x="684" y="470" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">gate_ingest</text>
+<text x="684" y="499" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">(ok + empty) ≥ 90%</text>
+<text x="684" y="523" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="17">Dưới ngưỡng → dừng DAG</text>
+<rect x="974" y="435" width="336" height="120" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="975" y="447" width="3" height="96" rx="1" fill="#B8ACFF" stroke="none" stroke-width="1"/>
+<path fill="#FD997C" transform="translate(988 450) scale(1.125)" d="M17.9004 9.3763a8.1488 8.1488 0 0 0-3.0421-3.1206l1.7708.8385a10.2874 10.2874 0 0 1 3.74 3.0007l3.234-5.9295a2.8546 2.8546 0 0 0-.0611-2.9604C22.7566.0371 21.2112-.3409 19.9754.3327l-5.8749 3.2101a4.3612 4.3612 0 0 1-4.1761 0L4.1769.408a2.8545 2.8545 0 0 0-2.9592.0632c-1.1673.7853-1.5452 2.33-.8723 3.5655L3.55 9.9106a4.3612 4.3612 0 0 1 0 4.1772l-3.1272 5.743a2.86 2.86 0 0 0 .085 2.9974c.794 1.1438 2.3225 1.5054 3.5448.8385l6.0581-3.3049a10.2877 10.2877 0 0 1-3.0051-3.7454l-.8374-1.7708a8.148 8.148 0 0 0 3.1206 3.0421l10.5832 5.779c1.2213.666 2.7481.3055 3.5426-.8363a2.8699 2.8699 0 0 0 .0796-3.0018L17.9004 9.3763zm3.3801-7.7351c.6022 0 1.0904.4882 1.0904 1.0904s-.4882 1.0904-1.0904 1.0904-1.0904-.4882-1.0904-1.0904.4882-1.0904 1.0904-1.0904zM2.7442 3.822c-.6022 0-1.0904-.4882-1.0904-1.0904s.4882-1.0904 1.0904-1.0904 1.0904.4882 1.0904 1.0904S3.3464 3.822 2.7442 3.822zm0 18.5363c-.6022 0-1.0904-.4882-1.0904-1.0904 0-.6022.4882-1.0904 1.0904-1.0904s1.0904.4882 1.0904 1.0904c0 .6022-.4882 1.0904-1.0904 1.0904zm10.3585-11.4489c-1.2008-.0035-2.177.9672-2.1805 2.1679a2.1738 2.1738 0 0 0 .7052 1.6091c-1.4872-.2091-2.5234-1.5843-2.3142-3.0716.2091-1.4872 1.5843-2.5234 3.0716-2.3142a2.7194 2.7194 0 0 1 2.3142 2.3142 2.1623 2.1623 0 0 0-1.5963-.7054zm8.1778 11.4489c-.6022 0-1.0904-.4882-1.0904-1.0904 0-.6022.4882-1.0904 1.0904-1.0904s1.0904.4882 1.0904 1.0904c0 .6022-.4882 1.0904-1.0904 1.0904z"/>
+<text x="1026" y="470" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">dbt build + tests</text>
+<text x="990" y="499" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Hourly dùng tag:hourly. Daily dùng</text>
+<text x="990" y="523" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="17">Cosmos + manifest và snapshot SCD2.</text>
+<rect x="1370" y="435" width="292" height="120" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="1371" y="447" width="3" height="96" rx="1" fill="#74DDBB" stroke="none" stroke-width="1"/>
+<text x="1386" y="470" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Publish Gold</text>
+<text x="1386" y="499" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Chạy khi test mức error đạt.</text>
+<text x="1386" y="523" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Xuất Parquet và upsert Serving.</text>
+<path d="M608.00 495.00 L616.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M622.00 495.00 L630.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M636.00 495.00 L644.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M650.00 495.00 L658.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M664.00 495.00 L667.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<polygon fill="#B8ACFF" points="667,495 657.0,490.5 657.0,499.5"/>
+<path d="M914.00 495.00 L922.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M928.00 495.00 L936.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M942.00 495.00 L950.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M956.00 495.00 L964.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M970.00 495.00 L973.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<polygon fill="#B8ACFF" points="973,495 963.0,490.5 963.0,499.5"/>
+<path d="M1310.00 495.00 L1318.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1324.00 495.00 L1332.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1338.00 495.00 L1346.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1352.00 495.00 L1360.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1366.00 495.00 L1369.00 495.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<polygon fill="#B8ACFF" points="1369,495 1359.0,490.5 1359.0,499.5"/>
+<rect x="323" y="599" width="1339" height="195" rx="16" fill="#121F31" stroke="#356B64" stroke-width="1.6"/>
+<path fill="#FFDA61" transform="translate(342 615) scale(1.25)" d="M12 0C5.363 0 0 5.363 0 12s5.363 12 12 12 12-5.363 12-12S18.637 0 12 0zM9.502 7.03a4.974 4.974 0 0 1 4.97 4.97 4.974 4.974 0 0 1-4.97 4.97A4.974 4.974 0 0 1 4.532 12a4.974 4.974 0 0 1 4.97-4.97zm6.563 3.183h2.351c.98 0 1.787.782 1.787 1.762s-.807 1.789-1.787 1.789h-2.351v-3.551z"/>
+<text x="384" y="637" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="24">Data lake và warehouse  /  DuckDB local</text>
+<rect x="342" y="658" width="273" height="112" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="343" y="670" width="3" height="88" rx="1" fill="#76BCFE" stroke="none" stroke-width="1"/>
+<text x="358" y="693" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Raw + Bronze</text>
+<text x="358" y="722" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Raw JSONL.gz + SHA-256</text>
+<text x="358" y="746" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="16">Bronze Parquet • dt = ngày nến</text>
+<rect x="668" y="658" width="246" height="112" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="669" y="670" width="3" height="88" rx="1" fill="#9FB3CF" stroke="none" stroke-width="1"/>
+<text x="684" y="693" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Silver</text>
+<text x="684" y="722" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Dedupe (symbol, bar_ts)</text>
+<text x="684" y="746" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Incremental + lookback</text>
+<rect x="974" y="658" width="336" height="112" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="975" y="670" width="3" height="88" rx="1" fill="#F3C175" stroke="none" stroke-width="1"/>
+<text x="990" y="693" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Gold</text>
+<text x="990" y="722" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="16">Orderflow, screener_score, insight_sector</text>
+<text x="990" y="746" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">và asset_baseline_7d cho từng mã</text>
+<rect x="1370" y="658" width="273" height="112" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="1371" y="670" width="3" height="88" rx="1" fill="#74DDBB" stroke="none" stroke-width="1"/>
+<path fill="#91C9FF" transform="translate(1384 673) scale(1.125)" d="M23.5594 14.7228a.5269.5269 0 0 0-.0563-.1191c-.139-.2632-.4768-.3418-1.0074-.2321-1.6533.3411-2.2935.1312-2.5256-.0191 1.342-2.0482 2.445-4.522 3.0411-6.8297.2714-1.0507.7982-3.5237.1222-4.7316a1.5641 1.5641 0 0 0-.1509-.235C21.6931.9086 19.8007.0248 17.5099.0005c-1.4947-.0158-2.7705.3461-3.1161.4794a9.449 9.449 0 0 0-.5159-.0816 8.044 8.044 0 0 0-1.3114-.1278c-1.1822-.0184-2.2038.2642-3.0498.8406-.8573-.3211-4.7888-1.645-7.2219.0788C.9359 2.1526.3086 3.8733.4302 6.3043c.0409.818.5069 3.334 1.2423 5.7436.4598 1.5065.9387 2.7019 1.4334 3.582.553.9942 1.1259 1.5933 1.7143 1.7895.4474.1491 1.1327.1441 1.8581-.7279.8012-.9635 1.5903-1.8258 1.9446-2.2069.4351.2355.9064.3625 1.39.3772a.0569.0569 0 0 0 .0004.0041 11.0312 11.0312 0 0 0-.2472.3054c-.3389.4302-.4094.5197-1.5002.7443-.3102.064-1.1344.2339-1.1464.8115-.0025.1224.0329.2309.0919.3268.2269.4231.9216.6097 1.015.6331 1.3345.3335 2.5044.092 3.3714-.6787-.017 2.231.0775 4.4174.3454 5.0874.2212.5529.7618 1.9045 2.4692 1.9043.2505 0 .5263-.0291.8296-.0941 1.7819-.3821 2.5557-1.1696 2.855-2.9059.1503-.8707.4016-2.8753.5388-4.1012.0169-.0703.0357-.1207.057-.1362.0007-.0005.0697-.0471.4272.0307a.3673.3673 0 0 0 .0443.0068l.2539.0223.0149.001c.8468.0384 1.9114-.1426 2.5312-.4308.6438-.2988 1.8057-1.0323 1.5951-1.6698zM2.371 11.8765c-.7435-2.4358-1.1779-4.8851-1.2123-5.5719-.1086-2.1714.4171-3.6829 1.5623-4.4927 1.8367-1.2986 4.8398-.5408 6.108-.13-.0032.0032-.0066.0061-.0098.0094-2.0238 2.044-1.9758 5.536-1.9708 5.7495-.0002.0823.0066.1989.0162.3593.0348.5873.0996 1.6804-.0735 2.9184-.1609 1.1504.1937 2.2764.9728 3.0892.0806.0841.1648.1631.2518.2374-.3468.3714-1.1004 1.1926-1.9025 2.1576-.5677.6825-.9597.5517-1.0886.5087-.3919-.1307-.813-.5871-1.2381-1.3223-.4796-.839-.9635-2.0317-1.4155-3.5126zm6.0072 5.0871c-.1711-.0428-.3271-.1132-.4322-.1772.0889-.0394.2374-.0902.4833-.1409 1.2833-.2641 1.4815-.4506 1.9143-1.0002.0992-.126.2116-.2687.3673-.4426a.3549.3549 0 0 0 .0737-.1298c.1708-.1513.2724-.1099.4369-.0417.156.0646.3078.26.3695.4752.0291.1016.0619.2945-.0452.4444-.9043 1.2658-2.2216 1.2494-3.1676 1.0128zm2.094-3.988-.0525.141c-.133.3566-.2567.6881-.3334 1.003-.6674-.0021-1.3168-.2872-1.8105-.8024-.6279-.6551-.9131-1.5664-.7825-2.5004.1828-1.3079.1153-2.4468.079-3.0586-.005-.0857-.0095-.1607-.0122-.2199.2957-.2621 1.6659-.9962 2.6429-.7724.4459.1022.7176.4057.8305.928.5846 2.7038.0774 3.8307-.3302 4.7363-.084.1866-.1633.3629-.2311.5454zm7.3637 4.5725c-.0169.1768-.0358.376-.0618.5959l-.146.4383a.3547.3547 0 0 0-.0182.1077c-.0059.4747-.054.6489-.115.8693-.0634.2292-.1353.4891-.1794 1.0575-.11 1.4143-.8782 2.2267-2.4172 2.5565-1.5155.3251-1.7843-.4968-2.0212-1.2217a6.5824 6.5824 0 0 0-.0769-.2266c-.2154-.5858-.1911-1.4119-.1574-2.5551.0165-.5612-.0249-1.9013-.3302-2.6462.0044-.2932.0106-.5909.019-.8918a.3529.3529 0 0 0-.0153-.1126 1.4927 1.4927 0 0 0-.0439-.208c-.1226-.4283-.4213-.7866-.7797-.9351-.1424-.059-.4038-.1672-.7178-.0869.067-.276.1831-.5875.309-.9249l.0529-.142c.0595-.16.134-.3257.213-.5012.4265-.9476 1.0106-2.2453.3766-5.1772-.2374-1.0981-1.0304-1.6343-2.2324-1.5098-.7207.0746-1.3799.3654-1.7088.5321a5.6716 5.6716 0 0 0-.1958.1041c.0918-1.1064.4386-3.1741 1.7357-4.4823a4.0306 4.0306 0 0 1 .3033-.276.3532.3532 0 0 0 .1447-.0644c.7524-.5706 1.6945-.8506 2.802-.8325.4091.0067.8017.0339 1.1742.081 1.939.3544 3.2439 1.4468 4.0359 2.3827.8143.9623 1.2552 1.9315 1.4312 2.4543-1.3232-.1346-2.2234.1268-2.6797.779-.9926 1.4189.543 4.1729 1.2811 5.4964.1353.2426.2522.4522.2889.5413.2403.5825.5515.9713.7787 1.2552.0696.087.1372.1714.1885.245-.4008.1155-1.1208.3825-1.0552 1.717-.0123.1563-.0423.4469-.0834.8148-.0461.2077-.0702.4603-.0994.7662zm.8905-1.6211c-.0405-.8316.2691-.9185.5967-1.0105a2.8566 2.8566 0 0 0 .135-.0406 1.202 1.202 0 0 0 .1342.103c.5703.3765 1.5823.4213 3.0068.1344-.2016.1769-.5189.3994-.9533.6011-.4098.1903-1.0957.333-1.7473.3636-.7197.0336-1.0859-.0807-1.1721-.151zm.5695-9.2712c-.0059.3508-.0542.6692-.1054 1.0017-.055.3576-.112.7274-.1264 1.1762-.0142.4368.0404.8909.0932 1.3301.1066.887.216 1.8003-.2075 2.7014a3.5272 3.5272 0 0 1-.1876-.3856c-.0527-.1276-.1669-.3326-.3251-.6162-.6156-1.1041-2.0574-3.6896-1.3193-4.7446.3795-.5427 1.3408-.5661 2.1781-.463zm.2284 7.0137a12.3762 12.3762 0 0 0-.0853-.1074l-.0355-.0444c.7262-1.1995.5842-2.3862.4578-3.4385-.0519-.4318-.1009-.8396-.0885-1.2226.0129-.4061.0666-.7543.1185-1.0911.0639-.415.1288-.8443.1109-1.3505.0134-.0531.0188-.1158.0118-.1902-.0457-.4855-.5999-1.938-1.7294-3.253-.6076-.7073-1.4896-1.4972-2.6889-2.0395.5251-.1066 1.2328-.2035 2.0244-.1859 2.0515.0456 3.6746.8135 4.8242 2.2824a.908.908 0 0 1 .0667.1002c.7231 1.3556-.2762 6.2751-2.9867 10.5405zm-8.8166-6.1162c-.025.1794-.3089.4225-.6211.4225a.5821.5821 0 0 1-.0809-.0056c-.1873-.026-.3765-.144-.5059-.3156-.0458-.0605-.1203-.178-.1055-.2844.0055-.0401.0261-.0985.0925-.1488.1182-.0894.3518-.1226.6096-.0867.3163.0441.6426.1938.6113.4186zm7.9305-.4114c.0111.0792-.049.201-.1531.3102-.0683.0717-.212.1961-.4079.2232a.5456.5456 0 0 1-.075.0052c-.2935 0-.5414-.2344-.5607-.3717-.024-.1765.2641-.3106.5611-.352.297-.0414.6111.0088.6356.1851z"/>
+<text x="1422" y="693" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Serving</text>
+<text x="1386" y="722" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">gold_export/*.parquet</text>
+<text x="1386" y="746" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">PostgreSQL • role serving_ro</text>
+<polyline points="615,714 667,714" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="667,714 657.0,709.5 657.0,718.5"/>
+<polyline points="914,714 973,714" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="973,714 963.0,709.5 963.0,718.5"/>
+<polyline points="1310,714 1369,714" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="1369,714 1359.0,709.5 1359.0,718.5"/>
+<polyline points="472,555 472,576 840,576 840,646 478,646 478,657" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="478,657 482.5,647.0 473.5,647.0"/>
+<path d="M1142.00 555.00 L1142.00 563.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1142.00 569.00 L1142.00 577.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1142.00 583.00 L1142.00 591.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1142.00 597.00 L1142.00 605.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1142.00 611.00 L1142.00 619.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1142.00 625.00 L1142.00 633.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1142.00 639.00 L1142.00 647.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1142.00 653.00 L1142.00 657.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<polygon fill="#B8ACFF" points="1142,657 1146.5,647.0 1137.5,647.0"/>
+<path d="M1514.00 555.00 L1514.00 563.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1514.00 569.00 L1514.00 577.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1514.00 583.00 L1514.00 591.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1514.00 597.00 L1514.00 605.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1514.00 611.00 L1514.00 619.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1514.00 625.00 L1514.00 633.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1514.00 639.00 L1514.00 647.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M1514.00 653.00 L1514.00 657.00" stroke="#B8ACFF" stroke-width="2.6" stroke-linecap="round"/>
+<polygon fill="#B8ACFF" points="1514,657 1518.5,647.0 1509.5,647.0"/>
+<text x="29" y="192" fill="#76BCFE" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="16">NGUỒN NGOÀI DOCKER</text>
+<rect x="28" y="221" width="242" height="124" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="29" y="233" width="3" height="100" rx="1" fill="#F3C175" stroke="none" stroke-width="1"/>
+<path fill="#F6C348" transform="translate(42 236) scale(1.125)" d="M16.624 13.9202l2.7175 2.7154-7.353 7.353-7.353-7.352 2.7175-2.7164 4.6355 4.6595 4.6356-4.6595zm4.6366-4.6366L24 12l-2.7154 2.7164L18.5682 12l2.6924-2.7164zm-9.272.001l2.7163 2.6914-2.7164 2.7174v-.001L9.2721 12l2.7164-2.7154zm-9.2722-.001L5.4088 12l-2.6914 2.6924L0 12l2.7164-2.7164zM11.9885.0115l7.353 7.329-2.7174 2.7154-4.6356-4.6356-4.6355 4.6595-2.7174-2.7154 7.353-7.353z"/>
+<text x="80" y="256" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Binance REST</text>
+<text x="44" y="285" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">OHLCV 1h / 1d, orderflow</text>
+<text x="44" y="309" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">exchangeInfo • mã active</text>
+<rect x="28" y="365" width="242" height="113" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="29" y="377" width="3" height="89" rx="1" fill="#F3C175" stroke="none" stroke-width="1"/>
+<path fill="#E8EDF7" transform="translate(42 380) scale(1.125)" d="M 7.15 8.685 C 7.18 8.705 7.2 8.745 7.2 8.785 L 7.2 15.225 C 7.2 15.265 7.18 15.305 7.15 15.325 C 7.121 15.355 7.082 15.372 7.04 15.375 L 0.16 15.375 C 0.118 15.372 0.079 15.355 0.05 15.325 C 0.02 15.3 0.002 15.264 0 15.225 L 0 8.785 C 0 8.745 0.02 8.705 0.05 8.685 C 0.079 8.655 0.118 8.638 0.16 8.635 L 7.04 8.635 C 7.08 8.635 7.12 8.655 7.15 8.685 Z M 4.8 11.035 C 4.798 10.996 4.78 10.96 4.75 10.935 C 4.721 10.905 4.682 10.887 4.64 10.885 L 2.56 10.885 C 2.52 10.885 2.481 10.899 2.45 10.925 C 2.42 10.95 2.402 10.986 2.4 11.025 L 2.4 12.975 C 2.4 13.015 2.42 13.055 2.45 13.075 C 2.48 13.115 2.52 13.125 2.56 13.125 L 4.64 13.125 C 4.68 13.125 4.72 13.115 4.75 13.085 C 4.78 13.06 4.798 13.024 4.8 12.985 L 4.8 11.035 Z M 21.6 11.035 L 21.6 12.975 C 21.6 13.065 21.53 13.125 21.44 13.125 L 19.36 13.125 C 19.27 13.125 19.2 13.065 19.2 12.975 L 19.2 11.035 C 19.2 10.955 19.27 10.885 19.36 10.885 L 21.44 10.885 C 21.53 10.885 21.6 10.945 21.6 11.035 Z M 19.2 8.785 L 19.2 10.735 C 19.2 10.815 19.13 10.885 19.04 10.885 L 16.96 10.885 C 16.87 10.885 16.8 10.815 16.8 10.735 L 16.8 8.785 C 16.8 8.705 16.87 8.635 16.96 8.635 L 19.04 8.635 C 19.13 8.635 19.2 8.705 19.2 8.785 Z M 24 8.785 L 24 10.735 C 24 10.815 23.93 10.885 23.84 10.885 L 21.76 10.885 C 21.67 10.885 21.6 10.815 21.6 10.735 L 21.6 8.785 C 21.6 8.705 21.67 8.635 21.76 8.635 L 23.84 8.635 C 23.93 8.635 24 8.705 24 8.785 Z M 19.2 13.285 L 19.2 15.225 C 19.2 15.305 19.13 15.375 19.04 15.375 L 16.96 15.375 C 16.87 15.375 16.8 15.305 16.8 15.225 L 16.8 13.275 C 16.8 13.195 16.87 13.125 16.96 13.125 L 19.04 13.125 C 19.13 13.125 19.2 13.195 19.2 13.275 L 19.2 13.285 Z M 24 13.285 L 24 15.225 C 24 15.305 23.93 15.375 23.84 15.375 L 21.76 15.375 C 21.67 15.375 21.6 15.305 21.6 15.225 L 21.6 13.275 C 21.6 13.195 21.67 13.125 21.76 13.125 L 23.84 13.125 C 23.93 13.125 24 13.195 24 13.275 L 24 13.285 Z M 15.6 8.785 L 15.6 10.735 C 15.6 10.815 15.53 10.885 15.44 10.885 L 13.36 10.885 C 13.27 10.885 13.2 10.815 13.2 10.735 L 13.2 8.785 C 13.2 8.705 13.27 8.635 13.36 8.635 L 15.44 8.635 C 15.53 8.635 15.6 8.705 15.6 8.785 Z M 15.6 13.285 L 15.6 15.225 C 15.6 15.305 15.53 15.375 15.44 15.375 L 13.36 15.375 C 13.27 15.375 13.2 15.305 13.2 15.225 L 13.2 13.275 C 13.2 13.195 13.27 13.125 13.36 13.125 L 15.44 13.125 C 15.53 13.125 15.6 13.195 15.6 13.275 L 15.6 13.285 Z M 13.2 12.985 C 13.195 13.069 13.125 13.135 13.04 13.135 L 10.8 13.135 L 10.8 15.215 C 10.8 15.255 10.78 15.295 10.75 15.325 C 10.719 15.351 10.68 15.365 10.64 15.365 L 8.56 15.365 C 8.516 15.368 8.473 15.353 8.44 15.325 C 8.414 15.298 8.399 15.262 8.4 15.225 L 8.4 8.775 C 8.4 8.735 8.41 8.695 8.44 8.675 C 8.472 8.643 8.515 8.625 8.56 8.625 L 10.64 8.625 C 10.68 8.625 10.72 8.645 10.75 8.675 C 10.78 8.695 10.8 8.735 10.8 8.775 L 10.8 10.875 L 13.04 10.875 C 13.08 10.875 13.12 10.885 13.15 10.915 C 13.18 10.945 13.2 10.985 13.2 11.015 L 13.2 12.965 L 13.2 12.985 Z"/>
+<text x="80" y="400" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">OKX REST</text>
+<text x="44" y="429" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Đối soát giá đóng cửa 1d</text>
+<text x="44" y="453" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">và làm nguồn dự phòng.</text>
+<rect x="28" y="501" width="242" height="121" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="29" y="513" width="3" height="97" rx="1" fill="#F3C175" stroke="none" stroke-width="1"/>
+<text x="44" y="536" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">DefiLlama API</text>
+<text x="44" y="565" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">TVL, phí, doanh thu</text>
+<text x="44" y="589" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">3 endpoint bulk mỗi ngày</text>
+<polyline points="270,282 284,282 284,497 323,497" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="323,497 313.0,492.5 313.0,501.5"/>
+<polyline points="270,422 284,422 284,497 323,497" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="323,497 313.0,492.5 313.0,501.5"/>
+<polyline points="270,564 284,564 284,497 323,497" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="323,497 313.0,492.5 313.0,501.5"/>
+<rect x="28" y="875" width="242" height="116" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="29" y="887" width="3" height="92" rx="1" fill="#F3C175" stroke="none" stroke-width="1"/>
+<path fill="#F6C348" transform="translate(42 890) scale(1.125)" d="M16.624 13.9202l2.7175 2.7154-7.353 7.353-7.353-7.352 2.7175-2.7164 4.6355 4.6595 4.6356-4.6595zm4.6366-4.6366L24 12l-2.7154 2.7164L18.5682 12l2.6924-2.7164zm-9.272.001l2.7163 2.6914-2.7164 2.7174v-.001L9.2721 12l2.7164-2.7154zm-9.2722-.001L5.4088 12l-2.6914 2.6924L0 12l2.7164-2.7164zM11.9885.0115l7.353 7.329-2.7174 2.7154-4.6356-4.6356-4.6355 4.6595-2.7174-2.7154 7.353-7.353z"/>
+<text x="80" y="910" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Binance WS</text>
+<text x="44" y="939" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">1 kết nối multiplexed :443</text>
+<text x="44" y="963" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">50 stream kline_5m</text>
+<rect x="323" y="836" width="1339" height="196" rx="16" fill="#121F31" stroke="#655F8E" stroke-width="1.6"/>
+<path fill="#E2DDFF" transform="translate(342 852) scale(1.25)" d="M9.71 2.136a1.43 1.43 0 0 0-2.047 0h-.007a1.48 1.48 0 0 0-.421 1.042c0 .41.161.777.422 1.039l.007.007c.257.264.616.426 1.019.426.404 0 .766-.162 1.027-.426l.003-.007c.261-.262.421-.629.421-1.039 0-.408-.159-.777-.421-1.042H9.71zM8.683 22.295c.404 0 .766-.167 1.027-.429l.003-.008c.261-.261.421-.631.421-1.036 0-.41-.159-.778-.421-1.044H9.71a1.42 1.42 0 0 0-1.027-.432 1.4 1.4 0 0 0-1.02.432h-.007c-.26.266-.422.634-.422 1.044 0 .406.161.775.422 1.036l.007.008c.258.262.617.429 1.02.429zm7.89-4.462c.359-.096.683-.33.882-.684l.027-.052a1.47 1.47 0 0 0 .114-1.067 1.454 1.454 0 0 0-.675-.896l-.021-.014a1.425 1.425 0 0 0-1.078-.132c-.36.091-.684.335-.881.686-.2.349-.241.75-.146 1.119.099.363.33.691.675.896h.002c.346.203.737.239 1.101.144zm-6.405-7.342a2.083 2.083 0 0 0-1.485-.627c-.58 0-1.103.242-1.482.627-.378.385-.612.916-.612 1.507s.233 1.124.612 1.514a2.08 2.08 0 0 0 2.967 0c.379-.39.612-.923.612-1.514s-.233-1.122-.612-1.507zm-.835-2.51c.843.141 1.6.552 2.178 1.144h.004c.092.093.182.196.265.299l1.446-.851a3.176 3.176 0 0 1-.047-1.808 3.149 3.149 0 0 1 1.456-1.926l.025-.016a3.062 3.062 0 0 1 2.345-.306c.77.21 1.465.721 1.898 1.482v.002c.431.757.518 1.626.313 2.408a3.145 3.145 0 0 1-1.456 1.928l-.198.118h-.02a3.095 3.095 0 0 1-2.154.201 3.127 3.127 0 0 1-1.514-.944l-1.444.848a4.162 4.162 0 0 1 0 2.879l1.444.846c.413-.47.939-.789 1.514-.944a3.041 3.041 0 0 1 2.371.319l.048.023v.002a3.17 3.17 0 0 1 1.408 1.906 3.215 3.215 0 0 1-.313 2.405l-.026.053-.003-.005a3.147 3.147 0 0 1-1.867 1.436 3.096 3.096 0 0 1-2.371-.318v-.006a3.156 3.156 0 0 1-1.456-1.927 3.175 3.175 0 0 1 .047-1.805l-1.446-.848a3.905 3.905 0 0 1-.265.294l-.004.005a3.938 3.938 0 0 1-2.178 1.138v1.699a3.09 3.09 0 0 1 1.56.862l.002.004c.565.572.914 1.368.914 2.243 0 .873-.35 1.664-.914 2.239l-.002.009a3.1 3.1 0 0 1-2.21.931 3.1 3.1 0 0 1-2.206-.93h-.002v-.009a3.186 3.186 0 0 1-.916-2.239c0-.875.35-1.672.916-2.243v-.004h.002a3.1 3.1 0 0 1 1.558-.862v-1.699a3.926 3.926 0 0 1-2.176-1.138l-.006-.005a4.098 4.098 0 0 1-1.173-2.874c0-1.122.452-2.136 1.173-2.872h.006a3.947 3.947 0 0 1 2.176-1.144V6.289a3.137 3.137 0 0 1-1.558-.864h-.002v-.004a3.192 3.192 0 0 1-.916-2.243c0-.871.35-1.669.916-2.243l.002-.002A3.084 3.084 0 0 1 8.683 0c.861 0 1.641.355 2.21.932v.002h.002c.565.574.914 1.372.914 2.243 0 .876-.35 1.667-.914 2.243l-.002.005a3.142 3.142 0 0 1-1.56.864v1.692zm8.121-1.129l-.012-.019a1.452 1.452 0 0 0-.87-.668 1.43 1.43 0 0 0-1.103.146h.002c-.347.2-.58.529-.677.896-.095.365-.054.768.146 1.119l.007.009c.2.347.519.579.874.673.357.103.755.059 1.098-.144l.019-.009a1.47 1.47 0 0 0 .657-.885 1.493 1.493 0 0 0-.141-1.118"/>
+<text x="384" y="874" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="24">Radar sự kiện  /  profile streaming · Phase 2 tùy chọn</text>
+<rect x="341" y="900" width="211" height="104" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="342" y="912" width="3" height="80" rx="1" fill="#74DDBB" stroke="none" stroke-width="1"/>
+<path fill="#FFCF64" transform="translate(355 915) scale(1.125)" d="M14.25.18l.9.2.73.26.59.3.45.32.34.34.25.34.16.33.1.3.04.26.02.2-.01.13V8.5l-.05.63-.13.55-.21.46-.26.38-.3.31-.33.25-.35.19-.35.14-.33.1-.3.07-.26.04-.21.02H8.77l-.69.05-.59.14-.5.22-.41.27-.33.32-.27.35-.2.36-.15.37-.1.35-.07.32-.04.27-.02.21v3.06H3.17l-.21-.03-.28-.07-.32-.12-.35-.18-.36-.26-.36-.36-.35-.46-.32-.59-.28-.73-.21-.88-.14-1.05-.05-1.23.06-1.22.16-1.04.24-.87.32-.71.36-.57.4-.44.42-.33.42-.24.4-.16.36-.1.32-.05.24-.01h.16l.06.01h8.16v-.83H6.18l-.01-2.75-.02-.37.05-.34.11-.31.17-.28.25-.26.31-.23.38-.2.44-.18.51-.15.58-.12.64-.1.71-.06.77-.04.84-.02 1.27.05zm-6.3 1.98l-.23.33-.08.41.08.41.23.34.33.22.41.09.41-.09.33-.22.23-.34.08-.41-.08-.41-.23-.33-.33-.22-.41-.09-.41.09zm13.09 3.95l.28.06.32.12.35.18.36.27.36.35.35.47.32.59.28.73.21.88.14 1.04.05 1.23-.06 1.23-.16 1.04-.24.86-.32.71-.36.57-.4.45-.42.33-.42.24-.4.16-.36.09-.32.05-.24.02-.16-.01h-8.22v.82h5.84l.01 2.76.02.36-.05.34-.11.31-.17.29-.25.25-.31.24-.38.2-.44.17-.51.15-.58.13-.64.09-.71.07-.77.04-.84.01-1.27-.04-1.07-.14-.9-.2-.73-.25-.59-.3-.45-.33-.34-.34-.25-.34-.16-.33-.1-.3-.04-.25-.02-.2.01-.13v-5.34l.05-.64.13-.54.21-.46.26-.38.3-.32.33-.24.35-.2.35-.14.33-.1.3-.06.26-.04.21-.02.13-.01h5.84l.69-.05.59-.14.5-.21.41-.28.33-.32.27-.35.2-.36.15-.36.1-.35.07-.32.04-.28.02-.21V6.07h2.09l.14.01zm-6.47 14.25l-.23.33-.08.41.08.41.23.33.33.23.41.08.41-.08.33-.23.23-.33.08-.41-.08-.41-.23-.33-.33-.23-.41-.08-.41.08z"/>
+<text x="393" y="935" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">WS producer</text>
+<text x="357" y="964" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Chỉ phát nến đóng</text>
+<text x="357" y="988" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">k.x = true</text>
+<rect x="597" y="900" width="220" height="104" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="598" y="912" width="3" height="80" rx="1" fill="#B8ACFF" stroke="none" stroke-width="1"/>
+<path fill="#E2DDFF" transform="translate(611 915) scale(1.125)" d="M9.71 2.136a1.43 1.43 0 0 0-2.047 0h-.007a1.48 1.48 0 0 0-.421 1.042c0 .41.161.777.422 1.039l.007.007c.257.264.616.426 1.019.426.404 0 .766-.162 1.027-.426l.003-.007c.261-.262.421-.629.421-1.039 0-.408-.159-.777-.421-1.042H9.71zM8.683 22.295c.404 0 .766-.167 1.027-.429l.003-.008c.261-.261.421-.631.421-1.036 0-.41-.159-.778-.421-1.044H9.71a1.42 1.42 0 0 0-1.027-.432 1.4 1.4 0 0 0-1.02.432h-.007c-.26.266-.422.634-.422 1.044 0 .406.161.775.422 1.036l.007.008c.258.262.617.429 1.02.429zm7.89-4.462c.359-.096.683-.33.882-.684l.027-.052a1.47 1.47 0 0 0 .114-1.067 1.454 1.454 0 0 0-.675-.896l-.021-.014a1.425 1.425 0 0 0-1.078-.132c-.36.091-.684.335-.881.686-.2.349-.241.75-.146 1.119.099.363.33.691.675.896h.002c.346.203.737.239 1.101.144zm-6.405-7.342a2.083 2.083 0 0 0-1.485-.627c-.58 0-1.103.242-1.482.627-.378.385-.612.916-.612 1.507s.233 1.124.612 1.514a2.08 2.08 0 0 0 2.967 0c.379-.39.612-.923.612-1.514s-.233-1.122-.612-1.507zm-.835-2.51c.843.141 1.6.552 2.178 1.144h.004c.092.093.182.196.265.299l1.446-.851a3.176 3.176 0 0 1-.047-1.808 3.149 3.149 0 0 1 1.456-1.926l.025-.016a3.062 3.062 0 0 1 2.345-.306c.77.21 1.465.721 1.898 1.482v.002c.431.757.518 1.626.313 2.408a3.145 3.145 0 0 1-1.456 1.928l-.198.118h-.02a3.095 3.095 0 0 1-2.154.201 3.127 3.127 0 0 1-1.514-.944l-1.444.848a4.162 4.162 0 0 1 0 2.879l1.444.846c.413-.47.939-.789 1.514-.944a3.041 3.041 0 0 1 2.371.319l.048.023v.002a3.17 3.17 0 0 1 1.408 1.906 3.215 3.215 0 0 1-.313 2.405l-.026.053-.003-.005a3.147 3.147 0 0 1-1.867 1.436 3.096 3.096 0 0 1-2.371-.318v-.006a3.156 3.156 0 0 1-1.456-1.927 3.175 3.175 0 0 1 .047-1.805l-1.446-.848a3.905 3.905 0 0 1-.265.294l-.004.005a3.938 3.938 0 0 1-2.178 1.138v1.699a3.09 3.09 0 0 1 1.56.862l.002.004c.565.572.914 1.368.914 2.243 0 .873-.35 1.664-.914 2.239l-.002.009a3.1 3.1 0 0 1-2.21.931 3.1 3.1 0 0 1-2.206-.93h-.002v-.009a3.186 3.186 0 0 1-.916-2.239c0-.875.35-1.672.916-2.243v-.004h.002a3.1 3.1 0 0 1 1.558-.862v-1.699a3.926 3.926 0 0 1-2.176-1.138l-.006-.005a4.098 4.098 0 0 1-1.173-2.874c0-1.122.452-2.136 1.173-2.872h.006a3.947 3.947 0 0 1 2.176-1.144V6.289a3.137 3.137 0 0 1-1.558-.864h-.002v-.004a3.192 3.192 0 0 1-.916-2.243c0-.871.35-1.669.916-2.243l.002-.002A3.084 3.084 0 0 1 8.683 0c.861 0 1.641.355 2.21.932v.002h.002c.565.574.914 1.372.914 2.243 0 .876-.35 1.667-.914 2.243l-.002.005a3.142 3.142 0 0 1-1.56.864v1.692zm8.121-1.129l-.012-.019a1.452 1.452 0 0 0-.87-.668 1.43 1.43 0 0 0-1.103.146h.002c-.347.2-.58.529-.677.896-.095.365-.054.768.146 1.119l.007.009c.2.347.519.579.874.673.357.103.755.059 1.098-.144l.019-.009a1.47 1.47 0 0 0 .657-.885 1.493 1.493 0 0 0-.141-1.118"/>
+<text x="649" y="935" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Redpanda</text>
+<text x="613" y="964" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">raw.kline_5m</text>
+<text x="613" y="988" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="16">3 partition • key = symbol</text>
+<rect x="865" y="900" width="237" height="104" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="866" y="912" width="3" height="80" rx="1" fill="#B8ACFF" stroke="none" stroke-width="1"/>
+<path fill="#FFCF64" transform="translate(879 915) scale(1.125)" d="M14.25.18l.9.2.73.26.59.3.45.32.34.34.25.34.16.33.1.3.04.26.02.2-.01.13V8.5l-.05.63-.13.55-.21.46-.26.38-.3.31-.33.25-.35.19-.35.14-.33.1-.3.07-.26.04-.21.02H8.77l-.69.05-.59.14-.5.22-.41.27-.33.32-.27.35-.2.36-.15.37-.1.35-.07.32-.04.27-.02.21v3.06H3.17l-.21-.03-.28-.07-.32-.12-.35-.18-.36-.26-.36-.36-.35-.46-.32-.59-.28-.73-.21-.88-.14-1.05-.05-1.23.06-1.22.16-1.04.24-.87.32-.71.36-.57.4-.44.42-.33.42-.24.4-.16.36-.1.32-.05.24-.01h.16l.06.01h8.16v-.83H6.18l-.01-2.75-.02-.37.05-.34.11-.31.17-.28.25-.26.31-.23.38-.2.44-.18.51-.15.58-.12.64-.1.71-.06.77-.04.84-.02 1.27.05zm-6.3 1.98l-.23.33-.08.41.08.41.23.34.33.22.41.09.41-.09.33-.22.23-.34.08-.41-.08-.41-.23-.33-.33-.22-.41-.09-.41.09zm13.09 3.95l.28.06.32.12.35.18.36.27.36.35.35.47.32.59.28.73.21.88.14 1.04.05 1.23-.06 1.23-.16 1.04-.24.86-.32.71-.36.57-.4.45-.42.33-.42.24-.4.16-.36.09-.32.05-.24.02-.16-.01h-8.22v.82h5.84l.01 2.76.02.36-.05.34-.11.31-.17.29-.25.25-.31.24-.38.2-.44.17-.51.15-.58.13-.64.09-.71.07-.77.04-.84.01-1.27-.04-1.07-.14-.9-.2-.73-.25-.59-.3-.45-.33-.34-.34-.25-.34-.16-.33-.1-.3-.04-.25-.02-.2.01-.13v-5.34l.05-.64.13-.54.21-.46.26-.38.3-.32.33-.24.35-.2.35-.14.33-.1.3-.06.26-.04.21-.02.13-.01h5.84l.69-.05.59-.14.5-.21.41-.28.33-.32.27-.35.2-.36.15-.36.1-.35.07-.32.04-.28.02-.21V6.07h2.09l.14.01zm-6.47 14.25l-.23.33-.08.41.08.41.23.33.33.23.41.08.41-.08.33-.23.23-.33.08-.41-.08-.41-.23-.33-.33-.23-.41-.08-.41.08z"/>
+<text x="917" y="935" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Detector</text>
+<text x="881" y="964" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">So từng nến 5m với</text>
+<text x="881" y="988" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">baseline 7 ngày.</text>
+<rect x="1148" y="900" width="202" height="104" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="1149" y="912" width="3" height="80" rx="1" fill="#74DDBB" stroke="none" stroke-width="1"/>
+<text x="1164" y="935" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">realtime_alerts</text>
+<text x="1164" y="964" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Upsert theo khóa</text>
+<text x="1164" y="988" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">(mã, nến, loại).</text>
+<rect x="1397" y="900" width="246" height="104" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="1398" y="912" width="3" height="80" rx="1" fill="#FF9D85" stroke="none" stroke-width="1"/>
+<path fill="#FF8586" transform="translate(1411 915) scale(1.125)" d="M16.673 11.32l6.862-3.618c.233-.136.554.12.442.387L20.463 17.1zm-8.556-.229l3.473-5.187c.203-.328.578-.316.793-.028l7.886 11.75zm-3.375 7.25c-.28 0-.835-.284-.993-.716l-3.72-9.46c-.118-.331.139-.614.48-.464l19.474 10.306c-.149.147-.453.337-.72.334z"/>
+<text x="1449" y="935" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Streamlit UI</text>
+<text x="1413" y="964" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Đọc Gold đã công bố</text>
+<text x="1413" y="988" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">và cảnh báo realtime.</text>
+<polyline points="270,949 340,949" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="340,949 330.0,944.5 330.0,953.5"/>
+<polyline points="552,949 596,949" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="596,949 586.0,944.5 586.0,953.5"/>
+<polyline points="817,949 864,949" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="864,949 854.0,944.5 854.0,953.5"/>
+<polyline points="1102,949 1147,949" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="1147,949 1137.0,944.5 1137.0,953.5"/>
+<polyline points="1350,949 1396,949" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="1396,949 1386.0,944.5 1386.0,953.5"/>
+<polyline points="1440,770 1440,811 984,811 984,899" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="984,899 988.5,889.0 979.5,889.0"/>
+<text x="1002" y="803" fill="#74DDBB" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="16">serving.asset_baseline_7d • cập nhật mỗi giờ</text>
+<polyline points="1585,770 1585,899" fill="none" stroke="#74DDBB" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon fill="#74DDBB" points="1585,899 1589.5,889.0 1580.5,889.0"/>
+<text x="1481" y="827" fill="#74DDBB" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="16">Gold chỉ đọc</text>
+<rect x="28" y="1086" width="1660" height="147" rx="16" fill="#121F31" stroke="#416991" stroke-width="1.6"/>
+<path fill="#86BAFF" transform="translate(47 1102) scale(1.25)" d="M10.984 13.836a.5.5 0 0 1-.353-.146l-.745-.743a.5.5 0 1 1 .706-.708l.392.391 1.181-1.18a.5.5 0 0 1 .708.707l-1.535 1.533a.504.504 0 0 1-.354.146zm9.353-.147l1.534-1.532a.5.5 0 0 0-.707-.707l-1.181 1.18-.392-.391a.5.5 0 1 0-.706.708l.746.743a.497.497 0 0 0 .706-.001zM4.527 7.452l2.557-1.585A1 1 0 0 0 7.09 4.17L4.533 2.56A1 1 0 0 0 3 3.406v3.196a1.001 1.001 0 0 0 1.527.85zm2.03-2.436L4 6.602V3.406l2.557 1.61zM24 12.5c0 1.93-1.57 3.5-3.5 3.5a3.503 3.503 0 0 1-3.46-3h-2.08a3.503 3.503 0 0 1-3.46 3 3.502 3.502 0 0 1-3.46-3h-.558c-.972 0-1.85-.399-2.482-1.042V17c0 1.654 1.346 3 3 3h.04c.244-1.693 1.7-3 3.46-3 1.93 0 3.5 1.57 3.5 3.5S13.43 24 11.5 24a3.502 3.502 0 0 1-3.46-3H8c-2.206 0-4-1.794-4-4V9.899A5.008 5.008 0 0 1 0 5c0-2.757 2.243-5 5-5s5 2.243 5 5a5.005 5.005 0 0 1-4.952 4.998A2.482 2.482 0 0 0 7.482 12h.558c.244-1.693 1.7-3 3.46-3a3.502 3.502 0 0 1 3.46 3h2.08a3.503 3.503 0 0 1 3.46-3c1.93 0 3.5 1.57 3.5 3.5zm-15 8c0 1.378 1.122 2.5 2.5 2.5s2.5-1.122 2.5-2.5-1.122-2.5-2.5-2.5S9 19.122 9 20.5zM5 9c2.206 0 4-1.794 4-4S7.206 1 5 1 1 2.794 1 5s1.794 4 4 4zm9 3.5c0-1.378-1.122-2.5-2.5-2.5S9 11.122 9 12.5s1.122 2.5 2.5 2.5 2.5-1.122 2.5-2.5zm9 0c0-1.378-1.122-2.5-2.5-2.5S18 11.122 18 12.5s1.122 2.5 2.5 2.5 2.5-1.122 2.5-2.5zm-13 8a.5.5 0 1 0 1 0 .5.5 0 0 0-1 0zm2 0a.5.5 0 1 0 1 0 .5.5 0 0 0-1 0zm12 0c0 1.93-1.57 3.5-3.5 3.5a3.503 3.503 0 0 1-3.46-3.002c-.007.001-.013.005-.021.005l-.506.017h-.017a.5.5 0 0 1-.016-.999l.506-.017c.018-.002.035.006.052.007A3.503 3.503 0 0 1 20.5 17c1.93 0 3.5 1.57 3.5 3.5zm-1 0c0-1.378-1.122-2.5-2.5-2.5S18 19.122 18 20.5s1.122 2.5 2.5 2.5 2.5-1.122 2.5-2.5z"/>
+<text x="89" y="1124" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="24">GitHub Actions  /  kiểm thử độc lập bằng fixtures</text>
+<rect x="48" y="1139" width="360" height="79" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="49" y="1151" width="3" height="55" rx="1" fill="#76BCFE" stroke="none" stroke-width="1"/>
+<text x="64" y="1174" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Kiểm tra Python</text>
+<text x="64" y="1203" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Ruff • pytest validator / adapter</text>
+<rect x="431" y="1139" width="364" height="79" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="432" y="1151" width="3" height="55" rx="1" fill="#76BCFE" stroke="none" stroke-width="1"/>
+<text x="447" y="1174" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Kiểm tra DAG</text>
+<text x="447" y="1203" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">DagBag import • lịch chạy và pool</text>
+<rect x="818" y="1139" width="360" height="79" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="819" y="1151" width="3" height="55" rx="1" fill="#76BCFE" stroke="none" stroke-width="1"/>
+<text x="834" y="1174" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">dbt target ci</text>
+<text x="834" y="1203" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">DuckDB :memory: • fixtures offline</text>
+<rect x="1201" y="1139" width="466" height="79" rx="10" fill="#1A293D" stroke="#40536C" stroke-width="1"/>
+<rect x="1202" y="1151" width="3" height="55" rx="1" fill="#76BCFE" stroke="none" stroke-width="1"/>
+<text x="1217" y="1174" fill="#F1F5FF" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="22">Kiểm tra idempotency</text>
+<text x="1217" y="1203" fill="#C5D3E4" font-family="Segoe UI, Arial, sans-serif" font-weight="400" font-size="18">Replay hai lần • so row count và checksum</text>
+</svg>

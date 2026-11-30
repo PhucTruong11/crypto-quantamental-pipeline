@@ -1,0 +1,9 @@
+x-crypto-project: &project
+  environment:
+    CRYPTO_QUANT_HOST_ROOT: ${CRYPTO_QUANT_HOST_ROOT:?Use platform.ps1}
+  volumes:
+    - ${CRYPTO_QUANT_REPO:?Use platform.ps1}/infra/dags:/opt/airflow/dags/crypto_quant:ro
+services:
+  airflow-api-server: *project
+  airflow-scheduler: *project
+  airflow-dag-processor: *project
