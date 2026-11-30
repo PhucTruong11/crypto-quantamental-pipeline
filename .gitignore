@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+.local/
+__pycache__/
+*.py[cod]
+dbt/target/
+dbt/logs/

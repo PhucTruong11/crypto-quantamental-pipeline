@@ -1,0 +1,62 @@
+name: crypto-quant
+x-limits: &limits
+  pids_limit: 256
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+x-runtime: &runtime
+  <<: *limits
+  image: crypto-quant-runtime:local-v1
+  build: .
+  networks: [platform]
+services:
+  runtime:
+    <<: *runtime
+    profiles: [tools]
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    cpus: 1
+    env_file: [.env, .local/owner.env]
+    volumes:
+      - ./.local/lake:/data/lake
+      - ./.local/duckdb:/data/duckdb
+  ui:
+    <<: *runtime
+    profiles: [ui]
+    command: [streamlit, run, /app/ui.py, --server.address=0.0.0.0, --server.port=8501, --browser.gatherUsageStats=false]
+    env_file: [.local/reader.env]
+    volumes:
+      - ./.local/lake/gold_export:/data/gold_export:ro
+    ports: ["127.0.0.1:${CRYPTO_UI_PORT:-8502}:8501"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health',timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  redpanda:
+    <<: *limits
+    profiles: [streaming]
+    image: redpandadata/redpanda:v24.3.1
+    command: [redpanda, start, --mode, dev-container, --smp, "1", --memory, 512M,
+              --kafka-addr, internal://0.0.0.0:9092, --advertise-kafka-addr, internal://crypto-quant-redpanda:9092]
+    networks:
+      platform:
+        aliases: [crypto-quant-redpanda]
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 1
+    volumes: [broker-data:/var/lib/redpanda/data]
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "info", "-X", "brokers=localhost:9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+networks:
+  platform:
+    external: true
+    name: laplaptech-lab
+volumes:
+  broker-data:

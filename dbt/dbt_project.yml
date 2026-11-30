@@ -1,0 +1,5 @@
+name: crypto_quant
+version: '1.0'
+config-version: 2
+profile: crypto_quant
+model-paths: [models]
