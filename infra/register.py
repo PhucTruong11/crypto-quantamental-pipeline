@@ -8,7 +8,7 @@ import tempfile
 
 platform = Path(os.environ.get("AIRFLOW_PLATFORM_DIR", Path(__file__).resolve().parents[2] / "airflow-platform"))
 sys.path.insert(0, str(platform / "dags"))
-from platform_resource_policy import validate_policy
+from platform_resource_policy import validate_policy  # noqa: E402 -- platform path is configured above
 
 policy_path = platform / "resources.json"
 before = policy_path.read_bytes()
