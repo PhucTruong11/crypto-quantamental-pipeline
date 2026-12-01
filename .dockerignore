@@ -1,6 +1,12 @@
 **
 !Dockerfile
 !requirements.txt
+!config/
+!config/**
+!sql/
+!sql/**
+!src/
+!src/**
 !infra/
 !infra/runtime/
 !infra/runtime/**

@@ -1,0 +1,35 @@
+universe:
+  seed_file: dbt/seeds/dim_asset_universe.csv
+  size: 50
+  smoke_symbols: [BTC, ETH, SOL, AAVE, UNI]
+
+schedule:
+  tz: UTC
+  hourly_cron: "5 * * * *"
+  daily_cron: "15 0 * * *"
+
+providers:
+  primary: binance
+  fallback: okx
+  defillama_mode: bulk_only
+  max_workers: 6
+  rate_limit_weight_per_min: 1200
+  weight_pause_threshold: 3000
+  request_timeout_seconds: 20
+  max_retries: 4
+
+windows:
+  hourly_lookback_hours: 3
+  hourly_init_hours: 168
+  daily_lookback_days: 5
+  daily_init_days: 365
+
+thresholds:
+  tick_min_symbols_pct: 90
+  stale_bar_max_lag_hours: 3
+  cross_exchange_max_diff_pct: 1.0
+  quarantine_retention_days: 90
+
+state:
+  schema: state
+  table_prefix: ""

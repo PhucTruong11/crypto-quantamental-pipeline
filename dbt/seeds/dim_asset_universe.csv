@@ -1,0 +1,51 @@
+symbol,binance_symbol,okx_inst_id,name,sector,chain_name,tvl_slug,fees_slug,fallback_exchange,is_active
+BTC,BTCUSDT,BTC-USDT,Bitcoin,Layer1,bitcoin,,bitcoin,okx,true
+ETH,ETHUSDT,ETH-USDT,Ethereum,Layer1,ethereum,,ethereum,okx,true
+SOL,SOLUSDT,SOL-USDT,Solana,Layer1,solana,,solana,okx,true
+BNB,BNBUSDT,BNB-USDT,BNB Chain,Layer1,bsc,,bsc,okx,true
+AVAX,AVAXUSDT,AVAX-USDT,Avalanche,Layer1,avalanche,,avalanche,okx,true
+SUI,SUIUSDT,SUI-USDT,Sui,Layer1,sui,,sui,okx,true
+ADA,ADAUSDT,ADA-USDT,Cardano,Layer1,cardano,,cardano,okx,true
+TRX,TRXUSDT,TRX-USDT,Tron,Layer1,tron,,tron,okx,true
+DOT,DOTUSDT,DOT-USDT,Polkadot,Layer1,polkadot,,polkadot,okx,true
+NEAR,NEARUSDT,NEAR-USDT,NEAR Protocol,Layer1,near,,near,okx,true
+APT,APTUSDT,APT-USDT,Aptos,Layer1,aptos,,aptos,okx,true
+ATOM,ATOMUSDT,ATOM-USDT,Cosmos Hub,Layer1,cosmos,,cosmos,okx,true
+SEI,SEIUSDT,SEI-USDT,Sei,Layer1,sei,,sei,okx,true
+INJ,INJUSDT,INJ-USDT,Injective,Layer1,injective,,injective,okx,true
+HBAR,HBARUSDT,HBAR-USDT,Hedera,Layer1,hedera,,hedera,okx,true
+AAVE,AAVEUSDT,AAVE-USDT,Aave,DeFi,,aave,aave,okx,true
+UNI,UNIUSDT,UNI-USDT,Uniswap,DeFi,,uniswap,uniswap,okx,true
+LDO,LDOUSDT,LDO-USDT,Lido DAO,DeFi,,lido,lido,okx,true
+ENA,ENAUSDT,ENA-USDT,Ethena,DeFi,,ethena,ethena,okx,true
+PENDLE,PENDLEUSDT,PENDLE-USDT,Pendle,DeFi,,pendle,pendle,okx,true
+CRV,CRVUSDT,CRV-USDT,Curve Finance,DeFi,,curve-dex,curve-dex,okx,true
+COMP,COMPUSDT,COMP-USDT,Compound,DeFi,,compound-finance,compound-finance,okx,true
+SUSHI,SUSHIUSDT,SUSHI-USDT,SushiSwap,DeFi,,sushiswap,sushiswap,okx,true
+JUP,JUPUSDT,JUP-USDT,Jupiter,DeFi,,jupiter,jupiter,okx,true
+RAY,RAYUSDT,RAY-USDT,Raydium,DeFi,,raydium,raydium,okx,true
+CAKE,CAKEUSDT,,PancakeSwap,DeFi,,pancakeswap,pancakeswap,bybit,true
+RUNE,RUNEUSDT,,THORChain,DeFi,,thorchain-dex,thorchain,bybit,true
+DYDX,DYDXUSDT,DYDX-USDT,dYdX,DeFi,,dydx,dydx,okx,true
+GMX,GMXUSDT,GMX-USDT,GMX,DeFi,,gmx,gmx,okx,true
+ONDO,ONDOUSDT,ONDO-USDT,Ondo Finance,DeFi,,ondo-finance,ondo-finance,okx,true
+ARB,ARBUSDT,ARB-USDT,Arbitrum,Layer2,arbitrum,,arbitrum,okx,true
+OP,OPUSDT,OP-USDT,OP Mainnet,Layer2,op mainnet,,op-mainnet,okx,true
+POL,POLUSDT,POL-USDT,Polygon PoS,Layer2,polygon,,polygon,okx,true
+STRK,STRKUSDT,STRK-USDT,Starknet,Layer2,starknet,,starknet,okx,true
+ZK,ZKUSDT,ZK-USDT,ZKsync Era,Layer2,zksync era,,zksync-era,okx,true
+IMX,IMXUSDT,IMX-USDT,Immutable,Layer2,immutable zkevm,,immutable-zkevm,okx,true
+METIS,METISUSDT,METIS-USDT,Metis,Layer2,metis,,metis,okx,true
+STX,STXUSDT,STX-USDT,Stacks,Layer2,stacks,,stacks,okx,true
+LINK,LINKUSDT,LINK-USDT,Chainlink,Infra,,,,okx,true
+RENDER,RENDERUSDT,RENDER-USDT,Render,Infra,,,,okx,true
+FET,FETUSDT,,Artificial Superintelligence,Infra,,,,bybit,true
+TAO,TAOUSDT,TAO-USDT,Bittensor,Infra,,,,okx,true
+GRT,GRTUSDT,GRT-USDT,The Graph,Infra,,,,okx,true
+FIL,FILUSDT,FIL-USDT,Filecoin,Infra,filecoin,,filecoin,okx,true
+AR,ARUSDT,AR-USDT,Arweave,Infra,,,,okx,true
+XRP,XRPUSDT,XRP-USDT,XRP,Pay/Meme,,,,okx,true
+DOGE,DOGEUSDT,DOGE-USDT,Dogecoin,Pay/Meme,,,,okx,true
+LTC,LTCUSDT,LTC-USDT,Litecoin,Pay/Meme,,,,okx,true
+PEPE,PEPEUSDT,PEPE-USDT,Pepe,Pay/Meme,,,,okx,true
+WIF,WIFUSDT,WIF-USDT,dogwifhat,Pay/Meme,,,,okx,true

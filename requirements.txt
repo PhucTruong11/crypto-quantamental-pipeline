@@ -1,6 +1,10 @@
 dbt-core==1.12.6
 dbt-duckdb==1.11.0
 duckdb==2.0.0
+httpx==0.28.1
 psycopg[binary]==3.3.6
-streamlit==1.62.0
+pyarrow==25.0.1
+pydantic==2.14.4
 python-dotenv==1.2.4
+pyyaml==6.0.3
+streamlit==1.62.0
