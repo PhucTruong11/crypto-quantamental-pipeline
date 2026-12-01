@@ -24,7 +24,10 @@ def psql(sql, db="postgres", role="laplaptech", password=None):
 def verifier(password):
     salt = secrets.token_bytes(16)
     key = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 4096)
-    encode = lambda value: b64encode(value).decode()
+
+    def encode(value):
+        return b64encode(value).decode()
+
     stored = hashlib.sha256(hmac.digest(key, b"Client Key", "sha256")).digest()
     server = hmac.digest(key, b"Server Key", "sha256")
     return f"SCRAM-SHA-256$4096:{encode(salt)}${encode(stored)}:{encode(server)}"

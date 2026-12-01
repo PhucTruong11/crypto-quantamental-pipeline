@@ -29,6 +29,10 @@ Project dùng lại warehouse PostgreSQL của `airflow-platform` qua mạng `la
 - Đọc cách chuẩn bị môi trường, chạy kiểm tra runtime và vận hành từng service. [Runbook Docker](docs/docker-local.md)
 - Đọc các giới hạn tài nguyên, quyền truy cập và cách phối hợp với project dùng chung scheduler. [Quy ước tích hợp platform](AGENTS.md)
 
+## GitHub và kiểm thử
+
+Workflow `CI` kiểm Python, dbt/DuckDB fixture, Docker runtime với PostgreSQL tạm và secret trong lịch sử Git. Các mẫu PR/issue hỗ trợ ghi bằng chứng kiểm thử và công việc theo phase. [Hướng dẫn GitHub và phạm vi CI](docs/github.md)
+
 ## Tài liệu thiết kế
 
 [Mục lục](docs/README.md) · [Yêu cầu](docs/VN_stock_pipeline_requirements.md) · [Ingestion](docs/ingestion_design.md) · [dbt Medallion](docs/dbt_medallion_design.md) · [Airflow và Cosmos](docs/airflow_orchestration_design.md) · [Realtime](docs/kafka_streaming_design.md) · [Triển khai](docs/VN_stock_pipeline_deployment_architecture.md)
