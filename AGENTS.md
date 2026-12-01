@@ -27,3 +27,11 @@ Platform trên máy này ở `D:/Dev/Project/airflow-platform`. Đọc lần lư
 - Kiểm tra effective Compose, Docker thực tế, import và một lượt chạy có kiểm soát trước khi mở lịch DAG mới. DAG kiểm chứng hạ tầng giữ `schedule=None` và paused khi tạo.
 - Kiểm tra run/task toàn platform và client SQL trước khi thay policy, recreate hoặc dừng dịch vụ chung. Dùng wrapper `platform.ps1` khi cần đầy đủ DAG mounts của cả hai repo. Không dùng `down -v` để dừng stack.
 - Trạng thái onboarding hạ tầng và phạm vi kiểm chứng được ghi trong runbook. Thiết kế batch/realtime đầy đủ nằm trong các tài liệu kiến trúc.
+
+## Codex data workflow
+
+- Apply `data-pipeline-engineering` for ingestion/dbt/data-quality work and `market-data-quality` for Binance/OKX/DefiLlama semantics. Add `shared-airflow-operations` for shared infrastructure changes; read the live platform contract above.
+- The folder currently contains a Crypto & DeFi lakehouse; distinguish implemented paths from phase plans. Do not assume stock-model training is present.
+- `project_warehouse` MCP is local/read-only: `crypto_quant_dev` as `crypto_quant_reader`, limited to Serving by database privileges. It reads `.local/reader.env` internally and maps the Docker host to the platform's Windows host port. Do not use `.local/owner.env` for MCP.
+- Confirm UTC candle boundaries, closed/open candle status, instrument/venue units, deduplication key and replay/watermark semantics for affected data. Read docs/ingestion_design.md and docs/dbt_medallion_design.md as relevant.
+- MCP setup does not start Docker, unpause DAGs, ingest market history or implement planned phases. Read the current runbook before any such requested action.

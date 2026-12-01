@@ -2,7 +2,7 @@
 
 **Mục tiêu trong ngày.** Dùng Docker CLI lấy nến thật từ Binance, nến ngày từ OKX và snapshot từ DefiLlama. Ghi Raw/Bronze, lưu watermark trong PostgreSQL và chạy lại trên dữ liệu chồng lấn để đo số dòng trùng. Dùng UTC để xác định nến đóng, ngày snapshot và partition.
 
-[Thiết kế ingestion](ingestion_design.md) · [Runbook Docker](docker-local.md) · [Kiến trúc bảng trắng](diagrams/03-phuong-an-b-bang-trang.svg)
+[Thiết kế ingestion](ingestion_design.md) · [Hướng dẫn code theo từng Slice (1→7)](phase-1a-implementation-plan.md) · [Runbook Docker](docker-local.md) · [Kiến trúc bảng trắng](diagrams/03-phuong-an-b-bang-trang.svg)
 
 ## 1. Chuẩn bị môi trường
 

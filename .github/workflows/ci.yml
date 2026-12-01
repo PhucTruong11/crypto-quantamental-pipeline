@@ -39,7 +39,7 @@ jobs:
       - name: Check Python
         run: |
           python -m ruff check .
-          python -m compileall -q infra tests
+          python -m compileall -q infra src tests
       - name: Run offline tests and isolated dbt builds
         run: python -m pytest -q
 
