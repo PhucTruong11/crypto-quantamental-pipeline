@@ -1,0 +1,157 @@
+# HISTORY — Triển khai và chất lượng dữ liệu
+
+Nhật ký triển khai Crypto & DeFi Quantamental Lakehouse, gồm thay đổi đã làm, phạm vi dữ liệu đã thử, kết quả đo và công việc còn mở. Các mục mới được thêm ở đầu phần lịch sử, giữ nguyên kết quả cũ để đối chiếu giữa các lần chạy.
+
+Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC, khoảng thời gian theo quy ước `[start, end)`. Giờ làm việc local dùng UTC+07:00.
+
+## Quy tắc ghi nhận
+
+- Phân biệt **đã triển khai**, **đã kiểm chứng**, **cần review** và **chưa thực hiện**. HTTP 200 hoặc test hạ tầng đạt chưa đủ để kết luận dữ liệu nghiệp vụ đạt.
+- Mỗi lần chạy ghi nguồn, danh mục, grain/key, cửa sổ, môi trường, số dòng/khóa, độ phủ, lỗi, kiểm thử và đường dẫn bằng chứng.
+- Ghi kết quả trước/sau khi sửa lỗi hoặc chạy lại. Nếu sửa kết luận cũ, thêm mục đính chính có ngày và lý do.
+- Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
+- Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
+
+## 2026-12-02 — Thu thập mẫu API và đánh giá chất lượng
+
+**Kết quả tổng thể: `review_required`.** Binance đủ nến trong cửa sổ thử; OKX và DefiLlama có ngoại lệ cần xử lý trước nghiệm thu ingestion.
+
+### Đã triển khai
+
+- Tạo [script probe API](scripts/probe_market_apis.py) lấy Binance spot OHLCV/orderflow `1h`, `1d`, OKX spot `1Dutc` và DefiLlama bulk TVL/fees/revenue.
+- Đọc [config](config/pipeline.yaml) và [seed 50 mã](dbt/seeds/dim_asset_universe.csv), chạy smoke 5 mã BTC, ETH, SOL, AAVE, UNI trước khi mở rộng 50 mã.
+- Lưu body API trước parse dưới `.json.gz`, metadata từng request và SHA-256 trên body đã giải nén ở tầng HTTP.
+- Kiểm Decimal, OHLC, volume/trade count/taker volume, UTC, nến đóng, khóa trùng, khoảng thiếu và đối soát giá hai sàn.
+- Thêm replay offline để đánh giá lại cùng bộ response, xuất báo cáo JSON/Markdown và [16 test probe](tests/unit/test_api_probe.py).
+
+Đây là script khảo sát nguồn. Raw JSONL nghiệp vụ, Bronze Parquet và state PostgreSQL trong [kế hoạch Phase 1A](docs/phase-1a-implementation-plan.md) chưa được nghiệm thu bởi lần chạy này.
+
+### Phạm vi đo
+
+| Thuộc tính | Giá trị đã ghi nhận |
+|---|---|
+| Môi trường thực thi | Python trên host Windows, HTTPX 0.28.1, request tuần tự, nghỉ 150 ms giữa các request |
+| Danh mục | 50 mã active trong seed; 47 mã có `okx_inst_id` |
+| Khóa nến | `(venue, instrument, interval, open_time_utc)` |
+| Nến giờ | `2026-11-25T09:00:00Z` → trước `2026-12-02T09:00:00Z`, 168 giờ/mã |
+| Nến ngày | `2025-12-02T00:00:00Z` → trước `2026-12-02T00:00:00Z`, 365 ngày/mã |
+| Thời điểm nhận response, lượt 50 mã | `2026-12-02T09:32:17Z` → `09:33:14Z`, khoảng 57 giây |
+| Snapshot DefiLlama | Quan sát tại lúc thu thập; không phải lịch sử fundamentals point-in-time 365 ngày |
+| SHA-256 seed | `08619ab688d448cb1072f4fe79a16c604c169aecab874f6fbc1efd25fe198675` |
+
+Người dùng thông báo đã bật Docker lại ngày 2026-12-02 khi yêu cầu lập nhật ký. Đây là thông tin do người dùng cung cấp, chưa có kiểm tra container/scheduler mới trong lần tạo file này. Chính sách vận hành vẫn là giữ scheduler chung tắt khi thử ingestion để bảo vệ các project dùng chung.
+
+### Đo HTTP và lưu trữ
+
+| Nguồn | Request | HTTP 200 | Latency trung bình | Latency lớn nhất |
+|---|---:|---:|---:|---:|
+| Binance | 101 | 101 | 131,86 ms | 1.234,82 ms |
+| OKX | 95 | 95 | 130,98 ms | 349,93 ms |
+| DefiLlama | 4 | 4 | 371,70 ms | 823,76 ms |
+| Tổng | 200 | 200 | — | — |
+
+Tổng body sau giải nén HTTP **48.960.203 byte**, file Raw nén gzip **7.324.686 byte**, **200/200 checksum hợp lệ**. Binance used-weight lớn nhất quan sát được là **176**. Số đo chỉ tính lượt 50 mã, chưa cộng smoke và discovery.
+
+### Đo chất lượng nến
+
+| Dataset | Nến kỳ vọng trong phạm vi cấu hình | Nến hợp lệ duy nhất | Thiếu | Khóa trùng | Dòng sai |
+|---|---:|---:|---:|---:|---:|
+| Binance 1h — 50 mã | 8.400 | 8.400 | 0 | 0 | 0 |
+| Binance 1d — 50 mã | 18.250 | 18.250 | 0 | 0 | 0 |
+| OKX 1d — 47 mã | 17.155 | 16.945 | 210 | 0 | 0 |
+
+- CAKE, RUNE, FET chưa cấu hình instrument OKX trong seed, được ghi `not_configured` và nằm ngoài mẫu 47 mã.
+- TAO có 155/365 nến ngày, độ phủ **42,47%**. Ngày đầu có dữ liệu là 2026-06-30, cùng ngày niêm yết theo metadata OKX. Khoảng 210 ngày trước đó cần phân loại theo khả năng cung cấp lịch sử, chưa có bằng chứng là outage.
+- Đối soát Binance 24 nến giờ với nến ngày trên **300 ngày đầy đủ** không có chênh OHLC/base volume/quote volume vượt sai số tuyệt đối `1e-8`.
+- Khóa trùng bằng 0 là kết quả trên dữ liệu đầu vào của probe, chưa chứng minh merge Bronze hoặc rerun ingestion idempotent.
+
+### Đối soát Binance–OKX
+
+Chỉ so giá đóng cửa spot USDT cùng ngày UTC đã đóng. Chênh lệch tính bằng `abs(binance_close - okx_close) / binance_close * 100`, ngưỡng review **1%**.
+
+| Mã | Số cặp vượt ngưỡng | Chênh lớn nhất | Ngày có chênh lớn nhất |
+|---|---:|---:|---|
+| TRX | 2 | 2,7476% | 2026-10-30 |
+| ZK | 1 | 4,5839% | 2026-02-01 |
+| METIS | 8 | 1,6588% | 2026-11-29 |
+| Tổng | 11 / 16.945 cặp | — | — |
+
+Nguyên nhân chưa xác định. Giữ giá từng sàn và cờ đối soát để khảo sát tiếp, chưa tự thay dữ liệu hoặc tăng ngưỡng để loại cảnh báo.
+
+### Đo chất lượng fundamentals
+
+| Metric | Hợp lệ | Thiếu mapping | Thiếu metric trong nhóm đã map | Chưa cấu hình |
+|---|---:|---:|---:|---:|
+| TVL | 31 | 2 | 6 | 11 |
+| Fees 24h | 34 | 1 | 4 | 11 |
+| Revenue 24h | 33 | 2 | 4 | 11 |
+
+Tổng 350 tổ hợp mã/metric, gồm TVL và fees/revenue 24h, 7d, 30d: **234 `ok`**, **11 `missing_mapping`**, **28 `missing_metric`**, **77 `not_configured`**.
+
+Giá trị thiếu được giữ `null`, số 0 thực tế được giữ là 0. Khi có tổng cha trực tiếp, probe ưu tiên hàng cha; nếu dùng các hàng con thì giữ danh sách nguồn và không đánh dấu tổng đầy đủ khi có con thiếu metric. `not_configured` chưa đồng nghĩa metric không áp dụng về mặt nghiệp vụ.
+
+### Kiểm thử và sửa lỗi
+
+- **16 test probe offline đạt**, gồm dữ liệu sai, phân trang, HTTP 200 chứa lỗi nghiệp vụ, schema drift, Retry-After, giới hạn weight, tổng cha/con, null/zero, checksum và replay.
+- **Toàn suite local 25 test đạt**, gồm dbt smoke với DuckDB tạm. Ruff và compile Python đạt trong lượt triển khai script.
+- Replay cả mẫu 5 và 50 mã cho report JSON giống bản gốc; test end-to-end chặn tạo HTTP client trong replay.
+- Đã sửa lỗi so sánh `Decimal` trong bộ nhớ với chuỗi Decimal đã serialize trong report, có test tái hiện. Số liệu JSON gốc không đổi.
+- Lần lập `HISTORY.md` đối chiếu lại artifact có sẵn; các kết quả test trên là bằng chứng của lượt triển khai script, không phải một lượt chạy mới.
+
+### Vấn đề còn mở
+
+| ID | Case | Hướng xử lý tiếp theo | Trạng thái |
+|---|---|---|---|
+| DQ-001 | TAO thiếu lịch sử trước niêm yết | Lưu `listed_at/available_from`, tách coverage toàn cửa sổ và sau niêm yết, nhận diện ngày đầu giao dịch một phần | Cần triển khai |
+| DQ-002 | 11 cặp TRX/ZK/METIS lệch giá trên 1% | Kiểm tra thanh khoản, giao dịch cuối ngày, ngừng giao dịch hoặc sửa lịch sử trước khi kết luận nguồn sai | Cần điều tra |
+| DQ-003 | DOT/ATOM thiếu mapping TVL; ATOM thiếu fees/revenue | Xác minh định danh chain/ecosystem và khả năng cung cấp dữ liệu của nguồn | Cần xác minh |
+| DQ-004 | METIS chưa khớp revenue | Phân biệt mapping sai với metric không được nguồn hỗ trợ | Cần xác minh |
+| DQ-005 | Nhóm con AAVE, UNI, JUP, RAY, CAKE, DYDX, GMX, ONDO có metric thiếu | Chốt phạm vi sản phẩm theo từng metric, lưu completeness/thành phần, cân nhắc tổng partial có nhãn | Cần chốt chính sách |
+| DQ-006 | CAKE/RUNE/FET chưa cấu hình OKX | Ghi coverage dự kiến, xác minh instrument trước khi bổ sung mapping hay nguồn fallback | Theo dõi |
+
+### Bằng chứng và bước tiếp theo
+
+- [Báo cáo khảo sát chi tiết](docs/api-quality-2026-12-02.md) giải thích số đo, ngoại lệ và cách chạy script.
+- Mẫu cục bộ tại `.local/api-quality/{discovery,2026-12-02-smoke,2026-12-02-universe}/`.
+- Lượt 50 mã có `run.json`, `manifest.jsonl`, `raw/`, `report.json`, `report.md` và `report-replay.*`.
+- Tiếp theo cần kiểm chứng Raw JSONL/Bronze, watermark sau ghi bền vững, gap/lookback, lỗi ghi/commit và rerun trên dữ liệu chồng lấn theo [kế hoạch nghiệm thu Phase 1A](docs/phase-1a-plan-2026-11-30.md).
+
+## 2026-12-01 — Cấu hình Phase 1A và nền tảng repository
+
+**Đã triển khai Slice 1**, theo commit `c802340` và [kế hoạch các slice](docs/phase-1a-implementation-plan.md).
+
+- Pin dependencies, bổ sung `src/config/sql` vào Docker context và cấu hình import/test.
+- Tạo `config/pipeline.yaml`, danh mục 50 mã thuộc 5 ngành và test kiểm tra cấu hình/seed.
+- Thiết lập CI Python/dbt fixture, Docker runtime với PostgreSQL tạm và quét secret; kết quả GitHub được dẫn tại [README](README.md).
+- Bổ sung cấu trúc thư mục, README và MIT License. Các thay đổi scaffold đã được merge, mốc main `2b9c390` xuất hiện trong lịch sử local.
+
+Slice 1 xác nhận cấu hình và danh mục. Logic LakeWriter, validator, PostgreSQL state, adapters và runner nghiệp vụ thuộc các slice sau; probe ngày 2026-12-02 là bằng chứng khảo sát bổ sung.
+
+## 2026-11-29 — Kiểm chứng tích hợp local
+
+**Kết quả lịch sử lấy từ [runbook Docker](docs/docker-local.md), chưa chạy lại khi lập nhật ký.**
+
+- DAG thủ công `crypto_quant_platform_check` thành công qua `BudgetDockerOperator`, khoảng 21 giây, giới hạn 1 GiB RAM / 1 CPU.
+- Kiểm identity/quyền PostgreSQL, rollback dữ liệu thử, dbt/DuckDB fixture và đọc lại Parquet.
+- Reader đọc Serving, quyền INSERT/UPDATE/DELETE bị từ chối. Streamlit/Airflow API trả HTTP 200.
+- Redpanda qua kiểm tra gửi/nhận payload trên topic tạm.
+- Scheduler chung tắt, DAG Crypto paused tại thời điểm kiểm chứng được ghi trong runbook.
+
+Đây là bằng chứng hạ tầng local, chưa phải bằng chứng ingestion dữ liệu thị trường vào các lớp nghiệp vụ.
+
+## Mẫu ghi cho lần triển khai hoặc đo tiếp theo
+
+```markdown
+## YYYY-MM-DD — Tên thay đổi hoặc phép đo
+
+- Trạng thái và mục tiêu thực tế
+- Commit/run ID, môi trường, target/lake/schema
+- Nguồn, danh mục, grain/key, cửa sổ UTC, timestamp quan sát
+- Thay đổi và lý do
+- Số dòng kỳ vọng/thực tế, số khóa, duplicate, null/invalid, coverage, freshness
+- Đối soát giá/volume/tổng và ngưỡng dùng để đánh giá
+- Watermark trước/sau, gap/lookback, kết quả rerun/replay nếu đã thử
+- Kiểm thử đã chạy, kết quả, phần chưa kiểm chứng
+- Lỗi/ngoại lệ và hướng xử lý, liên kết bằng chứng
+- Trạng thái scheduler/DAG nếu đã kiểm tra hoặc thay đổi hạ tầng
+```
