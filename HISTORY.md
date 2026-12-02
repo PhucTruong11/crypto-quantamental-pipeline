@@ -12,6 +12,51 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-02 — Xử lý TAO, lệch giá hai sàn và DefiLlama
+
+**Đã triển khai và kiểm thử lại logic xử lý ngoại lệ. Dữ liệu tổng thể vẫn `review_required`.** [Báo cáo follow-up](docs/data-quality-followup-2026-12-02.md) giữ số đo trước/sau và hướng dẫn chạy lại.
+
+### Thay đổi
+
+- TAO dùng ngày niêm yết từ metadata OKX để tách 210 ngày trước niêm yết khỏi gap bất thường. Giữ coverage toàn cửa sổ 42,47%; bổ sung coverage sau niêm yết 155/155 nến, **100%**, không có gap bất thường.
+- Sửa mapping ATOM sang `cosmoshub` cho chain TVL và fees/revenue, dựa trên identity hàng nguồn. Từ 0/7 lên **7/7 metric có tổng đầy đủ**.
+- Metric DefiLlama có phần thiếu giữ total null, xuất `observed_partial_sum`, thành phần thiếu, coverage và `is_complete`. Toàn bộ con null giữ trạng thái `unavailable`.
+- Ghi annotation có selector/ngày review cho DOT TVL và METIS revenue trong `config/source_quality.yaml`. Hàng nguồn xuất hiện trở lại có ưu tiên; lỗi HTTP/parse được phân biệt thành `source_error`.
+- Thêm script kiểm tra lại 11 case giá bằng nến ngày và giờ của từng sàn. Giữ threshold 1%, Binance primary, giá hai sàn và cờ review; không tự chuyển nguồn vì giá chênh.
+- Thêm `--reassess` tạo báo cáo mới từ Raw cũ bằng policy/seed hiện tại. Report cũ được giữ để đối chiếu.
+
+### Phạm vi và kết quả mới
+
+Giữ cùng cửa sổ baseline: 168 giờ từ `2026-11-25T09:00:00Z` đến trước `2026-12-02T09:00:00Z`; 365 ngày từ `2025-12-02T00:00:00Z` đến trước `2026-12-02T00:00:00Z`. Chạy Python trên host, lake khảo sát riêng. Kiểm tra cả trước và sau lượt chạy xác nhận scheduler chung ở trạng thái `created`, `Running=false`.
+
+| Phép đo | Kết quả |
+|---|---|
+| Thu thập lại 50 mã | 200/200 HTTP 200, nhận response `09:56:52Z`–`09:57:48Z` |
+| Binance 1h / 1d | Đủ 8.400 / 18.250 nến, 0 duplicate, 0 invalid |
+| OKX 1d | 16.945 nến, 0 duplicate, 0 invalid, 0 gap bất thường sau niêm yết |
+| Dataset nến | 147 đạt, 3 OKX chưa cấu hình |
+| Audit 11 ngày lệch giá | 44/44 HTTP 200, nhận response `09:56:22Z`–`09:56:33Z` |
+| Chênh giá tái hiện | 11/11; 0/22 giá close thay đổi so với baseline |
+| Tổng hợp giờ → ngày của từng sàn | 22/22 khớp OHLC/base volume/quote volume trong sai số `1e-8` |
+| Tổng hợp giờ → ngày Binance trong mẫu 168h | 300 ngày đầy đủ, 0 mismatch |
+| Checksum | 200 body mới và 44 body audit hợp lệ |
+| Kiểm thử | 35 test local đạt, Ruff/compile đạt, replay offline khớp report |
+
+Trạng thái 350 metric DefiLlama từ **234 ok / 11 thiếu mapping / 28 thiếu metric / 77 chưa cấu hình** sang **241 ok / 4 source unavailable / 27 partial / 1 unavailable / 77 chưa cấu hình**. Không còn selector chưa được phân loại trong mẫu này, nhưng 32 metric có giới hạn nguồn/thiếu thành phần vẫn được giữ null ở trường total.
+
+### Disposition các case
+
+| ID | Kết quả xử lý | Phần tiếp tục theo dõi |
+|---|---|---|
+| DQ-001 | Đã xử lý coverage theo niêm yết TAO | Ngày giao dịch đầu là ngày một phần, cần giữ cờ khi phân tích volume |
+| DQ-002 | Đã tái hiện và bổ sung policy giữ giá/cảnh báo | Nguyên nhân kinh tế của 11 chênh lệch chưa xác định; chưa kết luận sàn sai |
+| DQ-003 | ATOM đã sửa mapping; DOT TVL vắng hàng nguồn đã được phân loại | Theo dõi khả năng cung cấp dữ liệu DOT, không cộng parachain thay thế |
+| DQ-004 | METIS revenue được phân loại source unavailable có lý do | Tự ưu tiên hàng thật nếu API bổ sung |
+| DQ-005 | Đã xử lý null/partial bằng metadata completeness và subtotal | Quyết định phạm vi kinh tế sản phẩm, metric chưa đủ vẫn null; ONDO TVL hiện toàn con null |
+| DQ-006 | Giữ nguyên CAKE/RUNE/FET chưa cấu hình OKX | Chưa bổ sung instrument hoặc nguồn fallback trong lần này |
+
+Artifact mới tại `.local/api-quality/2026-12-02-quality-v2/` và `.local/api-quality/2026-12-02-price-audit/`. Kiểm thử Bronze/watermark/commit recovery vẫn thuộc Phase 1A, chưa được phép suy từ replay report.
+
 ## 2026-12-02 — Thu thập mẫu API và đánh giá chất lượng
 
 **Kết quả tổng thể: `review_required`.** Binance đủ nến trong cửa sổ thử; OKX và DefiLlama có ngoại lệ cần xử lý trước nghiệm thu ingestion.

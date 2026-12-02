@@ -19,7 +19,7 @@ Xây dựng một hệ thống **Data Engineering Lakehouse End-to-End** hoàn c
 
 Để chạy trên máy này, xem [Docker local và Airflow dùng chung](docker-local.md). Runbook ghi các cổng thật, biến môi trường, quyền PostgreSQL và cách thử riêng DAG Crypto.
 
-Khảo sát nguồn mới nhất: [API và chất lượng dữ liệu ngày 02/12/2026](api-quality-2026-12-02.md), gồm script, kết quả 50 mã, replay offline và các ngoại lệ cần xử lý trước ingestion.
+Khảo sát nguồn: [baseline ngày 02/12/2026](api-quality-2026-12-02.md) và [xử lý ngoại lệ, kiểm thử lại](data-quality-followup-2026-12-02.md). Các mốc triển khai và số đo trước/sau nằm trong [HISTORY.md](../HISTORY.md).
 
 ### Sơ đồ kiến trúc
 

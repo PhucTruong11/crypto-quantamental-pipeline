@@ -150,3 +150,7 @@ python -m ruff check .
 - [HTTPX 0.28.1](https://github.com/encode/httpx/blob/0.28.1/docs/quickstart.md) giải thích `response.content` đã tự giải nén gzip/deflate ở tầng HTTP.
 
 Các con số khảo sát trong báo cáo lấy từ artifact cục bộ ngày 02/12/2026. Tài liệu API giải thích hợp đồng và cách gọi, không phải nguồn của kết quả khảo sát.
+
+## 2026-12-02 — Bổ sung kết quả xử lý ngoại lệ
+
+[Báo cáo follow-up](data-quality-followup-2026-12-02.md) ghi kết quả sửa mapping, phân loại coverage/null và lấy dữ liệu lại. Báo cáo baseline này giữ số đo trước xử lý. Với code report version 2, dùng `--reassess` để áp dụng policy mới lên archive version 1 trong thư mục mới; dùng `--replay` cho report version 2 để kiểm tra tính lặp lại.
