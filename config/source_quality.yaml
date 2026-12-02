@@ -1,0 +1,15 @@
+version: 1
+
+# Absence in a reviewed bulk snapshot is a source limit, not a substitute value.
+# A row appearing later automatically takes precedence over these annotations.
+defillama_snapshot_absences:
+  DOT:
+    tvl:
+      selector: polkadot
+      reviewed_on: "2026-12-02"
+      reason: "No exact Polkadot relay-chain row in /v2/chains; parachain TVLs are not interchangeable."
+  METIS:
+    revenue:
+      selector: metis
+      reviewed_on: "2026-12-02"
+      reason: "chain#metis exists in dailyFees but is absent from dailyRevenue in the reviewed bulk responses."
