@@ -123,18 +123,19 @@ class ReplayCapture:
         return decode_payload(body, url)
 
 
-def fetch_candles(capture, venue, instrument, interval, start, end):
+def fetch_candles(capture, venue, instrument, interval, start, end, label_prefix=""):
     rows, cursor, step = [], start if venue == "binance" else end, HOUR if interval == "1h" else DAY
     # Bounded pages also detect an API that ignores its pagination cursor.
     for page in range((end - start) // (step * (1000 if venue == "binance" else 300)) + 3):
         if venue == "binance":
             path = "/api/v3/klines"
             params = {"symbol": instrument, "interval": interval, "startTime": cursor,
-                      "endTime": end - 1, "limit": 1000, "timeZone": "0"}
+                      "endTime": end - 1, "limit": min(1000, max(1, (end - cursor) // step)), "timeZone": "0"}
         else:
             path = "/api/v5/market/history-candles"
-            params = {"instId": instrument, "bar": "1Dutc", "after": cursor, "limit": 300}
-        payload = capture.get(f"{venue}/{instrument}/{interval}/{page}", BASES[venue] + path, params)
+            params = {"instId": instrument, "bar": "1H" if interval == "1h" else "1Dutc",
+                      "after": cursor, "limit": min(300, max(1, (cursor - start) // step))}
+        payload = capture.get(f"{label_prefix}{venue}/{instrument}/{interval}/{page}", BASES[venue] + path, params)
         batch = payload if venue == "binance" else payload["data"]
         if not isinstance(batch, list):
             raise ValueError("expected candle array")
@@ -211,6 +212,23 @@ def candle_profile(rows, venue, interval, start, end):
     return profile, bars
 
 
+def listing_coverage(profile, bars, start, end, listed_at):
+    listed_day = int(listed_at) // DAY * DAY if listed_at else start
+    available_start = min(end, max(start, listed_day))
+    expected = set(range(available_start, end, DAY))
+    missing = sorted(expected - bars.keys())
+    return profile | {
+        "listed_at": iso(int(listed_at)) if listed_at else None,
+        "partial_listing_day": iso(listed_day) if listed_at and int(listed_at) % DAY else None,
+        "pre_listing_bars": (available_start - start) // DAY,
+        "expected_available_bars": len(expected),
+        "unexpected_missing_bars": len(missing),
+        "unexpected_missing_sample": [iso(t) for t in missing[:10]],
+        "bars_before_listing": len(set(bars) - expected),
+        "available_coverage_pct": 100 * len(expected & bars.keys()) / len(expected) if expected else None,
+    }
+
+
 def mapped_rows(rows, slug, chain=False):
     if not slug:
         return []
@@ -221,7 +239,8 @@ def mapped_rows(rows, slug, chain=False):
 
 def metric(rows, key, configured):
     result = {"value": None, "source_rows": len(rows),
-              "sources": [r.get("slug", r.get("name")) for r in rows]}
+              "sources": [r.get("slug", r.get("name")) for r in rows],
+              "is_complete": False, "observed_partial_sum": None, "coverage_pct": None}
     if not configured:
         return result | {"status": "not_configured"}
     if not rows:
@@ -229,18 +248,22 @@ def metric(rows, key, configured):
     ids = [r.get("id", r.get("slug", r.get("name"))) for r in rows]
     if len(set(ids)) != len(ids):
         return result | {"status": "ambiguous_mapping"}
-    if any(r.get(key) is None for r in rows):
-        return result | {"status": "missing_metric"}
     try:
-        values = [Decimal(str(r[key])) for r in rows]
+        missing = [r.get("slug", r.get("name")) for r in rows if r.get(key) is None]
+        values = [Decimal(str(r[key])) for r in rows if r.get(key) is not None]
         if any(not v.is_finite() or v < 0 for v in values):
             raise ValueError("invalid metric")
-        return result | {"status": "ok", "value": str(sum(values, Decimal(0)))}
+        result |= {"missing_sources": missing, "valid_source_rows": len(values),
+                   "coverage_pct": 100 * len(values) / len(rows)}
+        if missing:
+            return result | {"status": "partial" if values else "unavailable",
+                             "observed_partial_sum": str(sum(values, Decimal(0))) if values else None}
+        return result | {"status": "ok", "value": str(sum(values, Decimal(0))), "is_complete": True}
     except (InvalidOperation, ValueError):
         return result | {"status": "invalid_metric"}
 
 
-def fundamental_profile(asset, protocols, chains, fees, revenue):
+def fundamental_profile(asset, protocols, chains, fees, revenue, absences=None):
     chain, tvl_slug, fees_slug = asset["chain_name"], asset["tvl_slug"], asset["fees_slug"]
     tvl_rows = mapped_rows(chains, chain, chain=True) if chain else mapped_rows(protocols, tvl_slug)
     result = {"tvl_usd": metric(tvl_rows, "tvl", chain or tvl_slug)}
@@ -248,6 +271,13 @@ def fundamental_profile(asset, protocols, chains, fees, revenue):
         selected = mapped_rows(rows, fees_slug)
         for period in ["24h", "7d", "30d"]:
             result[f"{name}_{period}_usd"] = metric(selected, f"total{period}", fees_slug)
+    for family, absence in (absences or {}).items():
+        names = ["tvl_usd"] if family == "tvl" else [f"{family}_{p}_usd" for p in ["24h", "7d", "30d"]]
+        selector = (chain or tvl_slug) if family == "tvl" else fees_slug
+        for name in names:
+            if selector == absence["selector"] and result[name]["status"] == "missing_mapping":
+                result[name] |= {"status": "source_unavailable", "reason": absence["reason"],
+                                 "reviewed_on": absence["reviewed_on"]}
     return result
 
 
@@ -255,10 +285,12 @@ def reconcile(left, right, threshold):
     differences = [{"bar_ts": iso(ts), "binance_close": str(left[ts]["close"]),
                     "okx_close": str(right[ts]["close"]),
                     "diff_pct": abs(left[ts]["close"] - right[ts]["close"]) / left[ts]["close"] * 100}
-                   for ts in left.keys() & right.keys()]
+                   for ts in sorted(left.keys() & right.keys())]
     return {"matched_bars": len(differences),
             "over_threshold": sum(r["diff_pct"] > threshold for r in differences),
             "max_close_diff_pct": str(max((r["diff_pct"] for r in differences), default=Decimal(0))),
+            "outliers": [r for r in differences if r["diff_pct"] > threshold],
+            "primary_venue": "binance", "automatic_fallback_allowed": False,
             "worst_samples": sorted(differences, key=lambda r: r["diff_pct"], reverse=True)[:5]}
 
 
@@ -283,7 +315,7 @@ def rollup_check(hourly, daily):
 
 
 def probe(capture, context):
-    report = {"as_of": iso(context["end"]), "windows": context["windows"],
+    report = {"report_version": 2, "as_of": iso(context["end"]), "windows": context["windows"],
               "assets": {}, "errors": [], "scope": "isolated API discovery, no warehouse/watermark publication"}
 
     def attempt(label, url, params=None):
@@ -306,7 +338,7 @@ def probe(capture, context):
             status = info.get("status" if venue == "binance" else "state")
             base, quote = info.get("baseAsset", info.get("baseCcy")), info.get("quoteAsset", info.get("quoteCcy"))
             item["instruments"][venue] = {"instrument": instrument, "status": status,
-                                          "base": base, "quote": quote}
+                                          "base": base, "quote": quote, "listed_at_ms": info.get("listTime")}
             ready = status == ("TRADING" if venue == "binance" else "live") and base == symbol and quote == "USDT"
             for interval in (["1h", "1d"] if venue == "binance" else ["1d"]):
                 key = f"{venue}_{interval}"
@@ -317,7 +349,13 @@ def probe(capture, context):
                 try:
                     rows = fetch_candles(capture, venue, instrument, interval, start, end)
                     profile, bars = candle_profile(rows, venue, interval, start, end)
-                    profile["status"] = "ok" if not any(profile[k] for k in ["missing_bars", "invalid_rows", "duplicate_keys"]) else "review"
+                    missing_key = "missing_bars"
+                    if venue == "okx":
+                        profile = listing_coverage(profile, bars, start, end, info.get("listTime"))
+                        missing_key = "unexpected_missing_bars"
+                    profile["status"] = "ok" if not any(profile[k] for k in [missing_key, "invalid_rows", "duplicate_keys"]) else "review"
+                    if venue == "okx" and (profile["bars_before_listing"] or not profile["expected_available_bars"]):
+                        profile["status"] = "review"
                     item["candles"][key], bar_sets[key] = profile, bars
                 except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
                     item["candles"][key] = {"status": "error", "reason": str(exc)}
@@ -326,16 +364,24 @@ def probe(capture, context):
                                             Decimal(str(context["threshold_pct"])))
         item["hourly_daily"] = rollup_check(bar_sets.get("binance_1h", {}), bar_sets.get("binance_1d", {}))
         print(symbol, {k: v["status"] for k, v in item["candles"].items()}, flush=True)
-    bulk = {}
+    bulk, failed_bulk = {}, set()
     for name, path in [("protocols", "/protocols"), ("chains", "/v2/chains"),
                        ("fees", "/overview/fees"), ("revenue", "/overview/fees")]:
         params = {"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true",
                   "dataType": "dailyRevenue" if name == "revenue" else "dailyFees"} if name in {"fees", "revenue"} else None
         payload = attempt(f"defillama/{name}", BASES["defillama"] + path, params)
+        if payload is None:
+            failed_bulk.add(name)
         bulk[name] = payload.get("protocols", []) if isinstance(payload, dict) else (payload or [])
     for asset in context["universe"]:
         report["assets"][asset["symbol"]]["fundamentals"] = fundamental_profile(
-            asset, bulk["protocols"], bulk["chains"], bulk["fees"], bulk["revenue"])
+            asset, bulk["protocols"], bulk["chains"], bulk["fees"], bulk["revenue"],
+            context.get("quality_policy", {}).get("defillama_snapshot_absences", {}).get(asset["symbol"], {}))
+        for name, value in report["assets"][asset["symbol"]]["fundamentals"].items():
+            source = ("chains" if asset["chain_name"] else "protocols") if name == "tvl_usd" else name.split("_")[0]
+            if source in failed_bulk and value["status"] != "not_configured":
+                value.update(status="source_error", value=None, is_complete=False,
+                             observed_partial_sum=None, reason=f"Failed DefiLlama {source} request; inspect errors")
     assets = list(report["assets"].values())
     report["summary"] = {
         "symbols": len(assets),
@@ -374,12 +420,16 @@ def main(argv=None):
     parser.add_argument("--symbols", help="Comma-separated seed symbols")
     parser.add_argument("--as-of", help="UTC cutoff, e.g. 2026-12-02T09:00:00Z")
     parser.add_argument("--output", type=Path, help="New output directory; refuses an existing path")
-    parser.add_argument("--replay", type=Path, help="Re-evaluate an existing capture, entirely offline")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--replay", type=Path, help="Verify an existing report using its archived inputs, offline")
+    mode.add_argument("--reassess", type=Path, help="Apply current seed/policy to an archive, write a new report offline")
     args = parser.parse_args(argv)
     if args.replay:
         folder = args.replay
         context = json.loads((folder / "run.json").read_text(encoding="utf-8"))
-        report = probe(ReplayCapture(folder), context)
+        if json.loads((folder / "report.json").read_text(encoding="utf-8")).get("report_version") != 2:
+            parser.error("Legacy report: use --reassess to preserve its original measurements")
+        report = probe(ReplayCapture(Path(context.get("source_archive", folder))), context)
         write_report(folder, report, "report-replay")
         original = json.loads((folder / "report.json").read_text(encoding="utf-8"))
         if json.loads(json_text(report)) != original:
@@ -405,13 +455,25 @@ def main(argv=None):
                "threshold_pct": config["thresholds"]["cross_exchange_max_diff_pct"],
                "seed_sha256": hashlib.sha256(seed.read_bytes()).hexdigest(),
                "created_at": datetime.now(UTC).isoformat(), "config": config}
+    context["quality_policy"] = yaml.safe_load((ROOT / "config/source_quality.yaml").read_text(encoding="utf-8"))
+    if args.reassess:
+        archived = json.loads((args.reassess / "run.json").read_text(encoding="utf-8"))
+        context["universe"] = [a for a in universe if a["symbol"] in {x["symbol"] for x in archived["universe"]}]
+        for asset, original in zip(context["universe"], archived["universe"], strict=True):
+            if any(asset[k] != original[k] for k in ["symbol", "binance_symbol", "okx_inst_id"]):
+                parser.error("Reassessment requires unchanged archived instrument identities")
+        context |= {"end": archived["end"], "windows": archived["windows"],
+                    "source_archive": str(args.reassess.resolve())}
     folder = args.output or ROOT / ".local/api-quality" / (datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6])
     folder.mkdir(parents=True, exist_ok=False)
     (folder / "run.json").write_text(json_text(context) + "\n", encoding="utf-8")
     print("Output", folder.resolve(), "windows", context["windows"], flush=True)
-    with httpx.Client(timeout=config["providers"]["request_timeout_seconds"],
+    if args.reassess:
+        report = probe(ReplayCapture(args.reassess), context)
+    else:
+        with httpx.Client(timeout=config["providers"]["request_timeout_seconds"],
                       headers={"Accept-Encoding": "gzip", "User-Agent": "crypto-quantamental-source-probe/1.0"}) as client:
-        report = probe(Capture(folder, client, retries=config["providers"]["max_retries"],
+            report = probe(Capture(folder, client, retries=config["providers"]["max_retries"],
                                weight_threshold=config["providers"]["weight_pause_threshold"]), context)
     write_report(folder, report, "report")
     print(json_text(report["summary"]), report["assessment"], flush=True)

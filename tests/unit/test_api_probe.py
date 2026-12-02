@@ -82,7 +82,9 @@ def test_defi_parent_aggregation_nulls_and_ambiguous_keys():
                  "tvl": 20, "total24h": 2, "total7d": 0, "total30d": 5}]
     result = fundamental_profile(asset, children, [], children, children)
     assert result["tvl_usd"]["value"] == "30"
-    assert result["fees_24h_usd"]["status"] == "missing_metric"
+    assert result["fees_24h_usd"]["status"] == "partial"
+    assert result["fees_24h_usd"]["value"] is None
+    assert result["fees_24h_usd"]["observed_partial_sum"] == "2"
     assert result["fees_7d_usd"]["value"] == "0"
     parent = {"id": "p", "slug": "aave", "tvl": 100}
     assert fundamental_profile(asset, [parent, *children], [], [], [])["tvl_usd"]["value"] == "100"
