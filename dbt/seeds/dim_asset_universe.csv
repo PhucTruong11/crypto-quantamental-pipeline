@@ -10,7 +10,7 @@ TRX,TRXUSDT,TRX-USDT,Tron,Layer1,tron,,tron,okx,true
 DOT,DOTUSDT,DOT-USDT,Polkadot,Layer1,polkadot,,polkadot,okx,true
 NEAR,NEARUSDT,NEAR-USDT,NEAR Protocol,Layer1,near,,near,okx,true
 APT,APTUSDT,APT-USDT,Aptos,Layer1,aptos,,aptos,okx,true
-ATOM,ATOMUSDT,ATOM-USDT,Cosmos Hub,Layer1,cosmos,,cosmos,okx,true
+ATOM,ATOMUSDT,ATOM-USDT,Cosmos Hub,Layer1,cosmoshub,,cosmoshub,okx,true
 SEI,SEIUSDT,SEI-USDT,Sei,Layer1,sei,,sei,okx,true
 INJ,INJUSDT,INJ-USDT,Injective,Layer1,injective,,injective,okx,true
 HBAR,HBARUSDT,HBAR-USDT,Hedera,Layer1,hedera,,hedera,okx,true

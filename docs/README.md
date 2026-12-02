@@ -19,6 +19,8 @@ Xây dựng một hệ thống **Data Engineering Lakehouse End-to-End** hoàn c
 
 Để chạy trên máy này, xem [Docker local và Airflow dùng chung](docker-local.md). Runbook ghi các cổng thật, biến môi trường, quyền PostgreSQL và cách thử riêng DAG Crypto.
 
+Khảo sát nguồn: [baseline ngày 02/12/2026](api-quality-2026-12-02.md) và [xử lý ngoại lệ, kiểm thử lại](data-quality-followup-2026-12-02.md). Các mốc triển khai và số đo trước/sau nằm trong [HISTORY.md](../HISTORY.md).
+
 ### Sơ đồ kiến trúc
 
 [![Kiến trúc Crypto và DeFi. Ba API cấp dữ liệu cho batch trong Docker Compose. Radar ghép nến WebSocket với baseline do batch công bố.](diagrams/01-kien-truc-tong-the.png)](diagrams/01-kien-truc-tong-the.svg)

@@ -238,6 +238,8 @@ flowchart TB
 
 - **Hạ tầng local đã kiểm chứng ngày 29/11/2026.** Airflow chạy thành công một DAG thủ công để kiểm tra quyền PostgreSQL, build model mẫu bằng dbt/DuckDB và đọc lại kết quả Parquet. Streamlit kết nối được bằng tài khoản reader, Redpanda đã qua kiểm tra gửi và nhận message. [Runbook Docker](docs/docker-local.md)
 - **Kết nối nguồn đã qua preflight từ Docker.** Tài liệu ghi nhận Binance trả dữ liệu nến `1h`/`1d`, OKX trả nến `1Dutc`, DefiLlama trả bốn response bulk. Việc ghi và đối soát dữ liệu nghiệp vụ thuộc Phase 1A. [Thiết kế ingestion](docs/ingestion_design.md)
+- **Đã khảo sát dữ liệu thật 50 mã ngày 02/12/2026.** Script lấy 168 giờ và 365 ngày Binance, lịch sử ngày OKX và bốn response DefiLlama bulk, lưu bằng chứng cùng checksum và hỗ trợ replay offline. Binance đủ 26.650 nến. Kết quả tổng thể cần review lịch sử TAO, 11 cặp giá lệch ngưỡng và fundamentals thiếu. [Báo cáo và cách chạy](docs/api-quality-2026-12-02.md)
+- **Đã xử lý ngoại lệ và đo lại cùng cửa sổ.** TAO đủ dữ liệu từ niêm yết, ATOM sửa mapping CosmosHub, DefiLlama có trạng thái partial/source unavailable rõ ràng. Cả 11 chênh lệch giá được tái hiện và giữ cờ review. [Kết quả follow-up](docs/data-quality-followup-2026-12-02.md) · [Nhật ký triển khai](HISTORY.md)
 - **CI đã chạy thành công trên GitHub ngày 01/12/2026.** Ba job kiểm Python/dbt fixture, Docker runtime với PostgreSQL tạm và secret trong lịch sử Git. [Kết quả CI](https://github.com/PhucTruong11/crypto-quantamental-pipeline/actions/runs/46599027541)
 - **Phase 1A có kế hoạch triển khai.** Mục tiêu là ghi dữ liệu thật vào Raw/Bronze, kiểm watermark, khoảng thiếu và kết quả chạy lại. Các module ingestion và model nghiệp vụ đang ở giai đoạn chuẩn bị cấu trúc. [Kế hoạch Phase 1A](docs/phase-1a-plan-2026-11-30.md)
 
@@ -299,7 +301,7 @@ crypto-quantamental-pipeline/
 │   ├── integration/         # Kiểm thử giữa các thành phần dự kiến
 │   ├── ci/                  # PostgreSQL fixture và kiểm quyền reader
 │   └── test_dbt_smoke.py    # Build lại fixture và đọc Parquet
-├── scripts/                 # Công cụ backfill, replay và kiểm chứng dự kiến
+├── scripts/                 # Probe API và báo cáo chất lượng; backfill nghiệp vụ theo phase
 ├── docs/
 │   ├── adr/                 # Nhật ký quyết định kiến trúc
 │   ├── diagrams/            # SVG và PNG kiến trúc
