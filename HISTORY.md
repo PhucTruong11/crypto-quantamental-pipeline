@@ -12,6 +12,61 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-03 — Lấy mẫu 10 mã trong Docker, chờ duyệt mở rộng
+
+**Đã lấy dữ liệu thật đúng 10 mã; chưa có xác nhận chạy 50 mã cho lượt này.** Kết quả tổng thể `review_required` do các chênh giá và giới hạn fundamentals được giữ rõ trong báo cáo.
+
+### Phạm vi được yêu cầu
+
+- Danh mục: **BTC, ETH, ATOM, TRX, AAVE, UNI, ZK, METIS, TAO, PEPE**, phủ 5 ngành và các case chất lượng đã xử lý.
+- Binance `1h`: `[2026-11-26T10:00:00Z, 2026-12-03T10:00:00Z)`, 168 giờ/mã.
+- Binance/OKX `1d`: `[2025-12-03T00:00:00Z, 2026-12-03T00:00:00Z)`, 365 ngày/mã trước điều chỉnh ngày niêm yết.
+- DefiLlama dùng bốn request bulk theo thiết kế. Raw giữ response bulk đầy đủ; phần tổng hợp và CSV review chỉ chọn thành phần của 10 mã nêu trên.
+- Việc mở rộng sang 50 mã cần người dùng xem bộ mẫu và xác nhận trước, không tự suy từ kết quả test.
+
+### Môi trường và dữ liệu thực
+
+- Bật Docker Desktop, xác nhận scheduler chung `Running=false` trước khi chạy. Các shared service khác không được bật cho lượt API này.
+- Container `crypto-quant-api-review-10-20261203`, image `sha256:135e5dd74d68c97b7bae2e7d0725b978dfeed38fb0f00b2511e65640f2ea1fa7`, chạy bằng user `quant`.
+- Caps thực tế đã đối chiếu: RAM **1.073.741.824 byte**, memory+swap cùng giá trị, **1.000.000.000 nanoCPU**, **256 PID**, network `laplaptech-lab`.
+- Trong image đã import và kiểm phiên bản Python 3.13.17, HTTPX 0.28.1, Pydantic 2.14.4, PyYAML 6.0.3, PyArrow 25.0.1, DuckDB 2.0.0, dbt-core 1.12.6.
+- Thu thập API trong Docker; xuất CSV và replay offline bằng Python trên host. Code/config/seed được mount đọc, đầu ra có bind mount riêng; không cấp credentials warehouse cho container này.
+- Nhận response từ **2026-12-03T10:27:49Z đến 10:28:07Z**. **46/46 HTTP 200**, tổng body sau giải nén HTTP **42.875.142 byte**, 0 lỗi HTTP/parse.
+
+| Dataset | Dòng hợp lệ | Khóa trùng | Dòng sai | Khoảng thiếu |
+|---|---:|---:|---:|---|
+| Binance 1h | 1.680 | 0 | 0 | 0 |
+| Binance 1d | 3.650 | 0 | 0 | 0 |
+| OKX 1d | 3.441 | 0 | 0 | 209 ngày TAO trước niêm yết; 0 gap bất thường sau niêm yết |
+
+Tổng **8.771 nến** của 30 dataset đạt kiểm tra. TAO có **156/156 nến từ ngày niêm yết**, coverage khả dụng **100%**. Đối soát Binance giờ/ngày trên **60 ngày đầy đủ** không có mismatch quá `1e-8`.
+
+Có **11/3.441 cặp giá vượt 1%**: TRX 2, ZK 1, METIS 8. Giữ giá hai sàn và cờ review. 70 metric DefiLlama gồm **46 ok, 7 partial, 3 source unavailable, 14 not configured**; phần total thiếu được giữ null.
+
+### Bộ mẫu để duyệt
+
+Thư mục cục bộ `.local/api-quality/2026-12-03-ten-docker/capture/`, giữ ngoài Git, có `run.json`, `manifest.jsonl`, `raw/`, `report.*`, `report-replay.*` và `review/`.
+
+| File CSV trong `review/` | Dòng | Thông tin giữ lại |
+|---|---:|---|
+| `binance_1h.csv` | 1.680 | Toàn bộ 12 trường nguồn, gồm trade count, taker buy base/quote, cùng UTC và provenance |
+| `binance_1d.csv` | 3.650 | Toàn bộ 12 trường nguồn, cùng UTC và provenance |
+| `okx_1d.csv` | 3.441 | Toàn bộ 9 trường nguồn, gồm vol/volCcy/volCcyQuote/confirm, cùng provenance |
+| `defillama_metrics.csv` | 70 | Total, subtotal, trạng thái, completeness, thành phần thiếu và provenance |
+| `defillama_protocols.csv` | 13 | Các thành phần TVL khớp selector, giữ mọi trường nguồn có trong response, gồm mcap/category/chains/parentProtocol |
+| `defillama_chains.csv` | 6 | Hàng chain khớp selector, giữ mọi trường nguồn |
+| `defillama_fees.csv` | 14 | Thành phần fees, các kỳ 24h/7d/30d và mọi trường nguồn |
+| `defillama_revenue.csv` | 13 | Thành phần revenue, các kỳ 24h/7d/30d và mọi trường nguồn |
+
+[export_api_review.py](scripts/export_api_review.py) đọc archive, xác minh SHA-256, lọc đúng danh mục/cửa sổ và xuất bảng để kiểm tra thủ công. Giá/volume giữ các chữ số từ response. Không cộng mcap các phiên bản thành market cap mới. Bảng review không thay thế Bronze hoặc Serving.
+
+### Kiểm chứng
+
+- **37 test local đạt**, Ruff và compile đạt. Hai test export bao phủ Decimal/orderflow, scope thành phần bulk, null/zero, provenance, checksum lỗi và từ chối ghi đè.
+- **46/46 checksum hợp lệ**; replay offline khớp report gốc.
+- Đọc lại ba CSV nến, xác minh tập mã đúng 10 mã, khóa nghiệp vụ không trùng và các cột trade count/taker buy có đầy đủ.
+- Raw baseline cũ được giữ nguyên. Lượt này chưa kiểm chứng Bronze merge, PostgreSQL watermark, backfill TVL lịch sử hoặc crash recovery.
+
 ## 2026-12-02 — Xử lý TAO, lệch giá hai sàn và DefiLlama
 
 **Đã triển khai và kiểm thử lại logic xử lý ngoại lệ. Dữ liệu tổng thể vẫn `review_required`.** [Báo cáo follow-up](docs/data-quality-followup-2026-12-02.md) giữ số đo trước/sau và hướng dẫn chạy lại.
