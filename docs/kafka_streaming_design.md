@@ -2,17 +2,19 @@
 
 > Phiên bản: 2.0 | Phạm vi: Phase 2 (Tùy chọn, bật/tắt bằng Docker Compose profile `streaming`) | Liên kết: [architecture.md](architecture.md) · [dbt_medallion_design.md](dbt_medallion_design.md) · [airflow_orchestration_design.md](airflow_orchestration_design.md)
 
+> **Trạng thái:** Thiết kế Phase 2 tùy chọn. Broker/topic local đã được kiểm chứng hạ tầng; producer, detector và luồng cảnh báo chưa triển khai. Tài nguyên thực theo [AGENTS.md](../AGENTS.md).
+
 ---
 
 ## 1. Tầm nhìn & Vì sao dùng Kafka/Redpanda đúng chỗ (Project Vision)
 
-Trong nhiều dự án portfolio, Kafka thường bị "nhồi" một cách gượng ép vào đường Batch (ví dụ dùng Kafka để nhắn Airflow đi kéo 50 mã cổ phiếu mỗi ngày). Dự án này **tách bạch rạch ròi** theo đúng bản chất hệ thống thực tế:
+Batch `1h`/`1d` và radar nến đóng `5m` có hai đường xử lý riêng trong project:
 
 - **Phase 1 (Batch `1h`/`1d`):** Chạy thuần Airflow + Lake + dbt (nhanh, đơn giản, không cần Kafka).
 - **Phase 2 (Streaming — đúng 1 Insight Realtime):** Dùng **Binance WebSocket → Kafka/Redpanda → Anomaly Detector** để xây tính năng **Live 5m Anomaly Radar** (phát hiện nổ volume, gom hàng âm thầm / Iceberg Absorption, bán tháo cực điểm chỉ sau vài giây khi nến `5m` đóng).
 - **Tại sao chọn Redpanda thay vì Apache Kafka JVM trên VPS 4 GB?**
   - **Tương thích 100% giao thức Kafka API:** Mọi code Python (`confluent-kafka` / `aiokafka`), khái niệm topic, partition, key ordering, consumer group, manual offset commit, DLQ đều giống hệt Apache Kafka; sau này đổi sang Kafka thật hoặc Confluent Cloud chỉ cần đổi 1 biến `KAFKA_BOOTSTRAP`.
-  - **Cực nhẹ hạ tầng:** Redpanda viết bằng C++ (không JVM, không ZooKeeper), tốn chỉ **~300–512 MB RAM** (nhẹ hơn 3–4 lần so với Kafka broker), chạy êm ái cùng Airflow và Postgres trên VPS 4 GB RAM.
+  - **Giới hạn tài nguyên:** broker là service tùy chọn, phải đăng ký theo resource policy chung và kiểm budget trước khi bật. Không suy ra cả stack chạy được trên VPS chỉ từ mức dùng RAM của broker.
 
 ---
 

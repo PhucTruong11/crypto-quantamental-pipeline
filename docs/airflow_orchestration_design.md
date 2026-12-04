@@ -2,6 +2,8 @@
 
 > Phiên bản: 2.0 | Phạm vi: Phase 1 (4 DAG cốt lõi) & giám sát Phase 2 | Liên kết: [architecture.md](architecture.md) · [ingestion_design.md](ingestion_design.md) · [dbt_medallion_design.md](dbt_medallion_design.md)
 
+> **Trạng thái:** Thiết kế DAG nghiệp vụ chưa triển khai; hiện chỉ có DAG kiểm chứng `crypto_quant_platform_check`. Shared scheduler giữ tắt. Tên pool/cron trong thiết kế không tự đăng ký hay bật lịch; vận hành theo [AGENTS.md](../AGENTS.md) và [Docker local](docker-local.md).
+
 ---
 
 ## 1. Tầm nhìn & Triết lý Điều phối (Project Vision)
@@ -23,7 +25,7 @@ Trong các dự án Data Engineering nhỏ đến vừa, sai lầm phổ biến 
 | `batch_hourly` | `5 * * * *` *(dev laptop: `5 */6 * * *`)* | `False` | `1` | 5 phút | Kéo nến `1h` + build `tag:hourly` + cập nhật `asset_baseline_7d` (**p95 < 30s**) |
 | `batch_daily` | `15 0 * * *` | `True` | `1` | 20 phút | Kéo `1d` (Binance + OKX) + 3 bulk DefiLlama + compaction + Cosmos full `dbt` + đối soát chéo + publish Gold (**p95 < 5m**) |
 | `watchdog` | `30 * * * *` | `False` | `1` | 3 phút | Kiểm tra độ trễ `watermark`, mã `STALE_SYMBOL`, Kafka consumer lag (P2), kích thước đĩa/DB → bắn alert P1/P2/P3 |
-| `maintenance` | `0 2 * * *` | `False` | `1` | 15 phút | Compaction bổ sung, `airflow db clean` (>30d), dọn log (>3d), dọn `_quarantine` (>90d), `pg_dump` state DB |
+| `maintenance` | `0 2 * * *` | `False` | `1` | 15 phút | Compaction, retention artifact Crypto, dọn `_quarantine` (>90d), backup state project; không dọn metadata dùng chung |
 
 > [!TIP]
 > **Tại sao `batch_hourly` đặt `catchup=False`, còn `batch_daily` đặt `catchup=True`?**
@@ -129,24 +131,22 @@ Airflow 3 đã loại bỏ cơ chế SLA cũ thiếu tin cậy; thay vào đó `
 ### 5.2 DAG `maintenance` (`0 2 * * *`) — Giữ hệ thống chạy bền 4–6 tháng
 
 1. **Compaction kiểm tra chéo:** Quét các ngày `dt < today - 1` chưa có trong `_meta/compaction_manifest/`, gộp tất cả file `part-*.parquet` thành `part-compacted.parquet` (ZSTD, `ORDER BY symbol, bar_ts`), so `count(*)` khớp tuyệt đối rồi mới xoá file lẻ.
-2. **Dọn dẹp Airflow Metadata DB:** Chạy `airflow db clean --clean-before-timestamp <now - 30 days> --yes` để Postgres không bị đầy sau vài tháng chạy 24 lần/ngày.
+2. **Ranh giới platform:** dọn Airflow metadata thuộc quản trị shared platform; DAG maintenance Crypto chỉ xử lý dữ liệu/artifact của project, không chạy `airflow db clean` trên metadata dùng chung.
 3. **Dọn log & Quarantine:** Xoá Airflow task logs cũ hơn `3 ngày` (đủ để debug sự cố gần nhất) và các file `_quarantine` cũ hơn `90 ngày`.
 4. **Sao lưu State DB:** Chạy `pg_dump` schema `state` (`watermark`, `task_state`, `run_log`) nén `.sql.gz` và đẩy lên Object Storage (`_meta/backups/state_YYYY-MM-DD.sql.gz`).
 
 ---
 
-## 6. Chiến lược Tài nguyên, Kết nối & Kiểm thử DAG
+## 6. Ranh giới platform, tài nguyên và kiểm thử DAG
 
-- **Tách 3 Database/Role trong cùng 1 Postgres container:**
-  - `airflow`: metadata của Airflow (chỉ Airflow đọc/ghi).
-  - `state`: `ingestion_watermark`, `ingestion_task_state`, `pipeline_run_log` (Ingestion + Airflow đọc/ghi).
-  - `serving`: bảng Gold & `realtime_alerts` (`serving_rw` cho Airflow/Detector; `serving_ro` chỉ `SELECT` cho Dashboard).
-- **Cấu hình Pool khởi tạo tự động trong `airflow-init`:**
-  ```bash
-  airflow pools set dbt_duckdb 1 "Single writer lock for local DuckDB"
-  airflow pools set external_api 1 "Prevent overlapping bulk API runs"
-  ```
-- **Kiểm thử bắt buộc trong CI (`tests/test_dagbag.py`):**
-  - Import toàn bộ `orchestration/dags/` bằng `DagBag(include_examples=False)` và assert `len(dagbag.import_errors) == 0`.
-  - Assert mọi DAG đều có `max_active_runs == 1`, `tags`, `on_failure_callback`, và không bị vòng lặp phụ thuộc (cycle).
-  - Assert thời gian parse 1 file DAG `< 2 giây` (chặn lỗi gọi API hay truy vấn DB ngay ở cấp độ top-level của file DAG).
+- Airflow metadata nằm ở instance riêng, database `airflow_meta`. Dữ liệu Crypto nằm trong `crypto_quant_dev`, schema `state` và `serving`, với owner/reader theo [AGENTS.md](../AGENTS.md).
+- Runtime nghiệp vụ dùng image riêng và `BudgetDockerOperator`; RAM/CPU/pool lấy từ registry platform hiện hành. Không tạo pool trong `airflow-init` hoặc dùng pool mới để vượt ngân sách chung.
+- DuckDB cần một writer cho cùng file; CLI và DAG phải dùng writer lock của project. Cơ chế serialize DAG nghiệp vụ phải được kiểm chứng khi triển khai, không suy từ tên pool trong sơ đồ.
+- DAG source ở `infra/dags/`, prefix `crypto_quant_`; wrapper `platform.ps1` giữ đủ các mounts dùng chung. Không tạo thêm cây `orchestration/dags/`.
+- DagBag thật và các kiểm tra import/concurrency/cycle/parse time là tiêu chí khi thêm DAG nghiệp vụ. CI hiện tại mới compile DAG và kiểm runtime/fixtures; xem [github.md](github.md).
+- Khi triển khai kiểm thử DagBag: `include_examples=False`, 0 lỗi import/cycle; mỗi DAG có `max_active_runs=1`, tags và failure callback; parse mỗi file dưới 2 giây, không gọi API/SQL ở top-level. Đây là tiêu chí dự kiến, chưa phải test CI hiện có.
+- Giữ scheduler chung tắt khi chạy CLI theo cửa sổ đã được phép. Chỉ mở lịch sau khi kiểm import, identity, effective Compose, resource caps và một run có đối soát.
+
+## Lịch sử chỉnh tài liệu
+
+- **2026-12-04:** Bỏ mô hình ba database trong một Postgres riêng và lệnh tạo pool từ template. Giới hạn maintenance vào dữ liệu Crypto; metadata, service lifecycle và registry vẫn do shared platform quản lý.

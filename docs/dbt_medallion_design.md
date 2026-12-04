@@ -2,6 +2,8 @@
 
 > Phiên bản: 2.0 | Phạm vi: `dbt-duckdb` (dev/CI) + `dbt-bigquery` (prod) | Liên kết: [architecture.md](architecture.md) · [ingestion_design.md](ingestion_design.md) · [airflow_orchestration_design.md](airflow_orchestration_design.md)
 
+> **Trạng thái:** Thiết kế model nghiệp vụ và target cloud chưa triển khai. Hiện repo có `platform_probe` trên DuckDB; các ví dụ SQL/profile ở dưới là thiết kế, không thay [profile hiện có](../dbt/profiles.yml).
+
 ---
 
 ## 1. Tầm nhìn & Vai trò trong dự án (Project Vision)
@@ -17,10 +19,10 @@ Nếu **Ingestion** đưa dữ liệu sạch vào Lake và **Airflow** lo lịch
 
 ---
 
-## 2. Cấu trúc Project dbt (`dbt/crypto_quant/`)
+## 2. Cấu trúc Project dbt (`dbt/`)
 
 ```text
-dbt/crypto_quant/
+dbt/
   dbt_project.yml              # Cấu hình materialization, tags (hourly/daily), store_failures
   packages.yml                 # dbt-labs/dbt_utils
   profiles.yml                 # dev (duckdb file), ci (duckdb :memory:), prod (bigquery)
@@ -215,7 +217,7 @@ qualify row_number() over (
 - **Chiến lược chống khóa file `.duckdb`:**
   - `dbt` chỉ chạy dưới pool `dbt_duckdb = 1 slot`.
   - Sau khi toàn bộ test `error` pass, script `src/load/export_gold.py` mở DuckDB **read-only** trong vài trăm mili-giây để xuất Parquet ra `gold_export/_tmp/*.parquet` → `os.replace()` (atomic) và upsert Postgres Serving.
-  - Streamlit / Looker Studio **chỉ đọc `gold_export` hoặc Postgres/BigQuery**, tuyệt đối không mount hay mở file `.duckdb`.
+  - Streamlit **chỉ đọc `gold_export` hoặc Postgres/BigQuery**, tuyệt đối không mount hay mở file `.duckdb`.
 - **Kiểm thử Idempotency trong CI (`scripts/check_idempotency.py`):**
   1. Chạy `ingest + dbt build --target ci` lần 1 trên offline fixtures → lưu `row_count` và `md5` toàn bảng các model Silver/Gold.
   2. Chạy lặp lại lần 2 trên cùng bộ fixtures (mô phỏng retry/lookback trùng lặp) → assert `row_count` và `md5` **khớp 100%**.
