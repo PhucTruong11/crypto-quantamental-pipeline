@@ -12,6 +12,13 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-04 — Dọn phạm vi và cấu trúc tài liệu
+
+- Đổi ba file mang tên domain cũ thành `docs/architecture.md`, `docs/requirements.md`, `docs/deployment.md`; cập nhật mục lục và liên kết tương đối để đọc trên GitHub hoặc máy khác.
+- Bỏ phần so sánh chứng khoán và lựa chọn công nghệ/dataset ngoài phạm vi hiện tại; giữ roadmap model quantamental, radar Phase 2 và cloud Phase 3 dưới trạng thái dự kiến.
+- Thay template tự dựng Airflow/PostgreSQL riêng bằng tham chiếu tới runbook/config đang dùng. Maintenance Crypto chỉ xử lý dữ liệu project; quản trị metadata và service lifecycle vẫn thuộc shared platform.
+- Giữ nguyên các báo cáo chất lượng, số đo lịch sử, tiêu chí dữ liệu chưa đạt và artifact ngoài Git. Lần dọn tài liệu không gọi API, chạy ingestion hoặc thay hạ tầng/lịch DAG.
+
 ## 2026-12-04 — Kiểm tra offline bộ mẫu 10 mã trước khi duyệt mở rộng
 
 **Giữ kết luận `review_required`; chưa kéo 50 mã.** [Báo cáo chi tiết](docs/api-review-10-2026-12-04.md) đối chiếu với ingestion design, implementation plan và requirements. Kiểm tra ngày 04/12 trên archive nhận ngày 03/12, không phải snapshot API mới.

@@ -1,6 +1,8 @@
 # Ingestion Layer: Kiến trúc, Hợp đồng Dữ liệu và Chống lỗi Thực chiến
 
-> Phiên bản: 2.0 | Phạm vi: Phase 1 (Batch `1h`/`1d` + DefiLlama Bulk + Backfill) | Liên kết: [VN_stock_pipeline_architecture.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_architecture.md) · [airflow_orchestration_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/airflow_orchestration_design.md) · [dbt_medallion_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/dbt_medallion_design.md)
+> Phiên bản: 2.0 | Phạm vi: Phase 1 (Batch `1h`/`1d` + DefiLlama Bulk + Backfill) | Liên kết: [architecture.md](architecture.md) · [airflow_orchestration_design.md](airflow_orchestration_design.md) · [dbt_medallion_design.md](dbt_medallion_design.md)
+
+> **Trạng thái:** Thiết kế Phase 1A. Probe/export API đã có riêng trong `scripts/`; Raw/Bronze/state nghiệp vụ chưa nghiệm thu. Xem [review 10 mã](api-review-10-2026-12-04.md) và [plan triển khai](phase-1a-implementation-plan.md).
 
 ---
 
@@ -54,7 +56,7 @@ flowchart TB
     BRZ -->|"sau khi ghi thành công"| PG_W[("Postgres state: GREATEST(watermark) + ingestion_task_state")]
 ```
 
-### 2.1 Cấu trúc module & Interface (dễ mở rộng sang Bybit / Deribit / Cloud)
+### 2.1 Cấu trúc module cho ba nguồn của project
 
 ```text
 src/
@@ -65,7 +67,7 @@ src/
     lake_writer.py    # Abstract LakeWriter -> LocalLakeWriter / S3LakeWriter (R2) / GCSLakeWriter
   providers/
     base.py           # Protocol MarketDataProvider & FundamentalProvider
-    binance.py        # REST klines (1h, 1d), exchangeInfo, (tuỳ chọn P1.5: fapi funding/OI)
+    binance.py        # REST klines (1h, 1d), exchangeInfo
     okx.py            # REST candles 1d (44/50 mã) phục vụ fallback & cross-check
     defillama.py      # Daily Bulk (/protocols, /v2/chains, /overview/fees) + One-time History Backfill
   ingestion/
@@ -103,12 +105,11 @@ src/
 | `10` | `taker_buy_quote_vol` | `NUMERIC(28, 10)` | Giá trị mua chủ động USDT → tính **`taker_buy_ratio`** (Orderflow) |
 | `11` | *(unused)* | Bỏ qua | Trường dự phòng của Binance |
 
-- **Khả năng mở rộng không cần API key (Phase 1.5 / Bonus):** Nếu sau này muốn thêm tín hiệu phái sinh & tâm lý thị trường, cùng kiến trúc `BinanceProvider` có thể gọi thêm `fapi.binance.com/fapi/v1/fundingRate`, `/fapi/v1/openInterest`, `/futures/data/topLongShortPositionRatio` và `api.alternative.me/fng/` (Fear & Greed Index) — tất cả đều public 0 API key.
 
 ### 3.2 OKX Public API (`https://www.okx.com`) — Fallback & Đối soát chéo
 
 - Endpoint: `GET /api/v5/market/candles?instId={BASE}-USDT&bar=1Dutc&limit=10` (chú ý `1Dutc` để khớp mốc đóng nến `00:00 UTC` của Binance).
-- Độ phủ thực tế đã kiểm chứng: **44/50 mã** (chênh lệch giá đóng cửa `< 0,43%`). Các mã đặc thù hệ sinh thái khác (`CAKE`, `RUNE`, ...) được gắn `fallback_exchange=bybit` (hoặc để trống) trong `dim_asset_universe.csv` để không báo lỗi giả.
+- Độ phủ theo `okx_inst_id` trong seed và metadata spot thực tế. Mã chưa cấu hình được ghi `not_configured`; không tự thêm sàn hoặc đổi primary vì giá chênh. Số đo từng cửa sổ nằm trong [báo cáo chất lượng](api-quality-2026-12-02.md) và [review 10 mã](api-review-10-2026-12-04.md).
 
 ### 3.3 DefiLlama Public API (`https://api.llama.fi`) — On-chain Fundamentals
 

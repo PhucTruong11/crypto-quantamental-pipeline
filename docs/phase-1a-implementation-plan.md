@@ -23,13 +23,13 @@
 ## Slice 1 — Plumbing, Cấu hình & Danh mục 50 mã *(✅ Đã hoàn thành)*
 
 Các hạng mục đã thiết lập sẵn trong repo:
-- [requirements.txt](file:///d:/Dev/Project/Stock_Prediction/requirements.txt): đã pin `httpx==0.28.1`, `pydantic==2.14.4`, `pyarrow==25.0.1`, `pyyaml==6.0.3` tương thích tuyệt đối với `dbt-core==1.12.6`, `duckdb==2.0.0`, `streamlit==1.62.0`.
-- [pyproject.toml](file:///d:/Dev/Project/Stock_Prediction/pyproject.toml): `pythonpath = [".", "infra/runtime"]` để `pytest` import được `src.*`.
-- [.dockerignore](file:///d:/Dev/Project/Stock_Prediction/.dockerignore) & [Dockerfile](file:///d:/Dev/Project/Stock_Prediction/Dockerfile): mở whitelist & copy `config/`, `sql/`, `src/` vào `/app` cùng `ENV PYTHONPATH=/app`.
-- [.github/workflows/ci.yml](file:///d:/Dev/Project/Stock_Prediction/.github/workflows/ci.yml): bổ sung `src` vào `python -m compileall -q infra src tests`.
-- [config/pipeline.yaml](file:///d:/Dev/Project/Stock_Prediction/config/pipeline.yaml): tham số concurrency, weight budget, lookback và ngưỡng gate.
-- [dbt/seeds/dim_asset_universe.csv](file:///d:/Dev/Project/Stock_Prediction/dbt/seeds/dim_asset_universe.csv): đủ **50 mã curated thuộc 5 ngành** (`15 Layer1`, `15 DeFi`, `8 Layer2`, `7 Infra`, `5 Pay/Meme`), không chứa mã delist (`MATIC`/`MKR`/`TON`).
-- [tests/unit/test_slice1_config.py](file:///d:/Dev/Project/Stock_Prediction/tests/unit/test_slice1_config.py): test kiểm tra config và seed 50 mã.
+- [requirements.txt](../requirements.txt): đã pin `httpx==0.28.1`, `pydantic==2.14.4`, `pyarrow==25.0.1`, `pyyaml==6.0.3` tương thích tuyệt đối với `dbt-core==1.12.6`, `duckdb==2.0.0`, `streamlit==1.62.0`.
+- [pyproject.toml](../pyproject.toml): `pythonpath = [".", "infra/runtime"]` để `pytest` import được `src.*`.
+- [.dockerignore](../.dockerignore) & [Dockerfile](../Dockerfile): mở whitelist & copy `config/`, `sql/`, `src/` vào `/app` cùng `ENV PYTHONPATH=/app`.
+- [.github/workflows/ci.yml](../.github/workflows/ci.yml): bổ sung `src` vào `python -m compileall -q infra src tests`.
+- [config/pipeline.yaml](../config/pipeline.yaml): tham số concurrency, weight budget, lookback và ngưỡng gate.
+- [dbt/seeds/dim_asset_universe.csv](../dbt/seeds/dim_asset_universe.csv): đủ **50 mã curated thuộc 5 ngành** (`15 Layer1`, `15 DeFi`, `8 Layer2`, `7 Infra`, `5 Pay/Meme`), không chứa mã delist (`MATIC`/`MKR`/`TON`).
+- [tests/unit/test_slice1_config.py](../tests/unit/test_slice1_config.py): test kiểm tra config và seed 50 mã.
 
 ---
 
@@ -153,7 +153,7 @@ Viết `tests/unit/test_validator.py`:
 **Mục tiêu:** Lưu watermark, trạng thái từng mã và log phiên chạy vào PostgreSQL `crypto_quant_dev` bằng quyền `crypto_quant_owner`.
 
 ### 4.1 Lưu ý quyền quan trọng trên `airflow-platform`
-- Theo [AGENTS.md](file:///d:/Dev/Project/Stock_Prediction/AGENTS.md), `crypto_quant_owner` có quyền `CREATE` trong schema **`state`** và **`serving`** (nhưng là non-superuser nên không tự `CREATE SCHEMA` cấp database).
+- Theo [AGENTS.md](../AGENTS.md), `crypto_quant_owner` có quyền `CREATE` trong schema **`state`** và **`serving`** (nhưng là non-superuser nên không tự `CREATE SCHEMA` cấp database).
 - Vì vậy, để cô lập lượt thử Phase 1A mà không phải đụng admin provision schema mới, hãy hỗ trợ **`table_prefix`** trong `StateStore` (ví dụ chạy thử đặt `--state-table-prefix p1a_` → tạo `state.p1a_ingestion_watermark`, `state.p1a_ingestion_task_state`, `state.p1a_pipeline_run_log`; chạy thật để rỗng `""` → dùng bảng chính trong `state`).
 
 ### 4.2 Chi tiết file cần viết
