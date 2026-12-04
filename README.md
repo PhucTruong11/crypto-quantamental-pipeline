@@ -240,6 +240,7 @@ flowchart TB
 - **Kết nối nguồn đã qua preflight từ Docker.** Tài liệu ghi nhận Binance trả dữ liệu nến `1h`/`1d`, OKX trả nến `1Dutc`, DefiLlama trả bốn response bulk. Việc ghi và đối soát dữ liệu nghiệp vụ thuộc Phase 1A. [Thiết kế ingestion](docs/ingestion_design.md)
 - **Đã khảo sát dữ liệu thật 50 mã ngày 02/12/2026.** Script lấy 168 giờ và 365 ngày Binance, lịch sử ngày OKX và bốn response DefiLlama bulk, lưu bằng chứng cùng checksum và hỗ trợ replay offline. Binance đủ 26.650 nến. Kết quả tổng thể cần review lịch sử TAO, 11 cặp giá lệch ngưỡng và fundamentals thiếu. [Báo cáo và cách chạy](docs/api-quality-2026-12-02.md)
 - **Đã xử lý ngoại lệ và đo lại cùng cửa sổ.** TAO đủ dữ liệu từ niêm yết, ATOM sửa mapping CosmosHub, DefiLlama có trạng thái partial/source unavailable rõ ràng. Cả 11 chênh lệch giá được tái hiện và giữ cờ review. [Kết quả follow-up](docs/data-quality-followup-2026-12-02.md) · [Nhật ký triển khai](HISTORY.md)
+- **Đã review bộ mẫu 10 mã ngày 04/12/2026.** Archive nhận ngày 03/12 có 8.771 nến, checksum/replay/CSV đã đối chiếu; vẫn giữ `review_required` cho chênh giá, fundamentals và precision trước khi ghi Bronze. [Review và case còn mở](docs/api-review-10-2026-12-04.md)
 - **CI đã chạy thành công trên GitHub ngày 01/12/2026.** Ba job kiểm Python/dbt fixture, Docker runtime với PostgreSQL tạm và secret trong lịch sử Git. [Kết quả CI](https://github.com/PhucTruong11/crypto-quantamental-pipeline/actions/runs/46599027541)
 - **Phase 1A có kế hoạch triển khai.** Mục tiêu là ghi dữ liệu thật vào Raw/Bronze, kiểm watermark, khoảng thiếu và kết quả chạy lại. Các module ingestion và model nghiệp vụ đang ở giai đoạn chuẩn bị cấu trúc. [Kế hoạch Phase 1A](docs/phase-1a-plan-2026-11-30.md)
 
@@ -362,7 +363,7 @@ Phase 1A dùng cửa sổ thử nghiệm với scheduler chung tắt. Thực hi�
 
 Workflow `CI` kiểm Python, dbt/DuckDB fixture, Docker runtime với PostgreSQL tạm và secret trong lịch sử Git. Các mẫu PR/issue hỗ trợ ghi bằng chứng kiểm thử và công việc theo phase. [Hướng dẫn GitHub và phạm vi CI](docs/github.md)
 
-CI hiện kiểm chứng các đường chạy hạ tầng và fixture trong repo. Test ingestion, đối soát nghiệp vụ, DagBag đầy đủ và phát hành cloud sẽ được bổ sung theo lộ trình.
+CI hiện kiểm chứng runtime, dbt fixture và các test offline của probe/export API. Test Bronze/state, idempotency ingestion, DagBag đầy đủ và phát hành cloud sẽ được bổ sung theo lộ trình.
 
 ## Tài liệu thiết kế
 

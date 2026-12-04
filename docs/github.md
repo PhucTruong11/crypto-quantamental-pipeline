@@ -10,7 +10,7 @@ Workflow `CI` chạy khi có PR vào `main` hoặc `develop`, khi push vào hai 
 
 | Check | Phạm vi kiểm chứng |
 |---|---|
-| `Python & dbt` | Ruff, compile Python, kiểm tra identity guard của runtime và build lại `platform_probe` hai lần trên DuckDB tạm. Đối chiếu giá trị fixture, checksum nghiệp vụ và kết quả đọc Parquet. |
+| `Python & dbt` | Ruff, compile Python, identity guard, test offline probe/export API và build lại `platform_probe` hai lần trên DuckDB tạm. Kiểm Decimal, nến đóng, null/partial, checksum/replay và đọc Parquet fixture. |
 | `Docker runtime` | Build Dockerfile của project. Tạo PostgreSQL 16 riêng trong job với owner/reader fixture, chạy entrypoint hiện có dưới giới hạn 1 GiB / 1 CPU, kiểm rollback, dbt và Parquet. Thử reader đọc Serving và bị từ chối ghi hoặc đọc schema State. |
 | `Secrets` | Gitleaks v8.30.1 quét toàn bộ lịch sử Git mà checkout tải về, che giá trị phát hiện trong log. |
 
@@ -18,9 +18,9 @@ Mỗi job tự tạo môi trường thử. Các mật khẩu `ci-*-only` trong f
 
 ## Phạm vi hiện tại và phần cần bổ sung
 
-Code hiện có gồm runtime hạ tầng, model `platform_probe` và DAG kiểm chứng `crypto_quant_platform_check`. CI xác nhận các đường chạy đó cùng quyền đọc của reader. Kiểm tra build lại model fixture chỉ chứng minh tính lặp lại của model mẫu.
+Code hiện có gồm runtime hạ tầng, model `platform_probe`, DAG kiểm chứng `crypto_quant_platform_check` và ba script khảo sát/điều tra/xuất mẫu API trong `scripts/`. CI kiểm các đường chạy fixture cùng quyền đọc của reader. Kiểm tra build lại model fixture chỉ chứng minh tính lặp lại của model mẫu.
 
-Các kiểm tra ingestion, nến đóng, watermark, khoảng thiếu, replay Raw và deduplication sẽ được bổ sung cùng code Phase 1A. Kế hoạch kiểm chứng nằm trong [plan Phase 1A](phase-1a-plan-2026-11-30.md). Đưa fixture hữu hạn vào `tests/fixtures`, thêm test trong `tests/`, rồi workflow sẽ chạy chúng bằng `pytest`.
+Các test probe đã kiểm nến đóng, khoảng thiếu, mapping/null và replay archive offline. Test nghiệp vụ ghi Bronze, watermark, merge lookback và crash recovery vẫn cần triển khai theo [plan Phase 1A](phase-1a-plan-2026-11-30.md). Test API được gom trong `tests/unit/test_api_probe.py` và `test_export_api_review.py`; fixture hữu hạn không gọi nguồn live từ CI.
 
 `BudgetDockerOperator` và resource policy thuộc repo `airflow-platform`. Check Python hiện biên dịch cú pháp file DAG. Kiểm tra DagBag thật cần image platform và policy đúng phiên bản. Khi triển khai DAG nghiệp vụ, tích hợp bước import riêng theo hợp đồng platform và đối chiếu với [runbook local](docker-local.md).
 
