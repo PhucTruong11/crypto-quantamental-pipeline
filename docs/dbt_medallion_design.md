@@ -1,6 +1,6 @@
 # dbt Medallion, Mô hình Dữ liệu & Data Quality: Thiết kế Chi tiết
 
-> Phiên bản: 2.0 | Phạm vi: `dbt-duckdb` (dev/CI) + `dbt-bigquery` (prod) | Liên kết: [VN_stock_pipeline_architecture.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_architecture.md) · [ingestion_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/ingestion_design.md) · [airflow_orchestration_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/airflow_orchestration_design.md)
+> Phiên bản: 2.0 | Phạm vi: `dbt-duckdb` (dev/CI) + `dbt-bigquery` (prod) | Liên kết: [architecture.md](architecture.md) · [ingestion_design.md](ingestion_design.md) · [airflow_orchestration_design.md](airflow_orchestration_design.md)
 
 ---
 

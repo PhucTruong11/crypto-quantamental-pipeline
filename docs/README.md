@@ -32,17 +32,17 @@ Sơ đồ tổng thể mô tả thiết kế v2.0. Batch ở Phase 1 cung cấp 
 ### A. Tài liệu Tổng thể (High-Level & Operations)
 | Tài liệu | Nội dung cốt lõi | Đọc khi nào? |
 |---|---|---|
-| [VN_stock_pipeline_architecture.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_architecture.md) | Kiến trúc tổng thể v2.0, luồng dữ liệu, 10 bài học từ Stress-Test 50 mã, lộ trình Phase 1–3 | Bắt đầu dự án / trình bày tổng quan |
-| [VN_stock_pipeline_requirements.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_requirements.md) | Yêu cầu chức năng (`FR`), phi chức năng (`NFR`), từ điển khái niệm, Decision Log & câu hỏi nghiệp vụ | Đối chiếu tiêu chí hoàn thành (Definition of Done) |
-| [VN_stock_pipeline_deployment_architecture.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_deployment_architecture.md) | `docker-compose.yml` theo profile, cấu hình Cloud (VPS SG/EU + R2/GCS + BigQuery), CI offline & Runbook | Khi dựng Docker, viết CI hoặc đưa lên Cloud |
+| [architecture.md](architecture.md) | Kiến trúc tổng thể v2.0, luồng dữ liệu, 10 bài học từ Stress-Test 50 mã, lộ trình Phase 1–3 | Bắt đầu dự án / trình bày tổng quan |
+| [requirements.md](requirements.md) | Yêu cầu chức năng (`FR`), phi chức năng (`NFR`), từ điển khái niệm, Decision Log & câu hỏi nghiệp vụ | Đối chiếu tiêu chí hoàn thành (Definition of Done) |
+| [deployment.md](deployment.md) | `docker-compose.yml` theo profile, cấu hình Cloud (VPS SG/EU + R2/GCS + BigQuery), CI offline & Runbook | Khi dựng Docker, viết CI hoặc đưa lên Cloud |
 
 ### B. Tài liệu Chuyên sâu 4 Trụ cột Kỹ thuật (Component Deep-Dives)
 | Trụ cột | Tài liệu | Điểm nhấn Kỹ thuật DE cần nắm |
 |---|---|---|
-| **1. Ingestion** | [ingestion_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/ingestion_design.md) | 12 cột Binance + OKX cross-check + 3 bulk API DefiLlama (`parentProtocol`); `ThreadPool(6)` + `TokenBucket`; 5 lớp phòng thủ (`exchangeInfo`, `close_time < now`, `STALE_SYMBOL`, `Decimal`, `dt = date(bar_ts)`); atomic write & Replay từ Raw `.jsonl.gz` |
-| **2. Airflow & Cosmos** | [airflow_orchestration_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/airflow_orchestration_design.md) | 4 DAG (`batch_hourly`, `batch_daily`, `watchdog`, `maintenance`); tối ưu `< 20s` (không map 50 task); tự phục hồi sau mất điện qua `lookback_days` động; Cosmos `LoadMode.DBT_MANIFEST` chỉ ở `batch_daily`; pool `dbt_duckdb=1` & WAP gate |
-| **3. dbt Medallion** | [dbt_medallion_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/dbt_medallion_design.md) | 1 bộ SQL chạy cả `DuckDB` (dev/CI) & `BigQuery` (prod); Hive Partition Pruning động; SCD2 `snap_dim_asset`; `safe_ratio` & `asset_baseline_7d`; 4 singular cross-check tests + Data Contracts + tách hẳn Serving khỏi `.duckdb` |
-| **4. Kafka / Redpanda** | [kafka_streaming_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/kafka_streaming_design.md) | Phase 2 **Live 5m Anomaly Radar** theo Mini-Lambda Pattern; WebSocket `:443` (`x=true`); topic `raw.kline_5m` (3 partitions, key=`symbol`) & `dlq.kline_5m`; manual offset commit + idempotent Postgres upsert; 4 luật phát hiện bất thường & giám sát lag |
+| **1. Ingestion** | [ingestion_design.md](ingestion_design.md) | 12 cột Binance + OKX cross-check + 3 bulk API DefiLlama (`parentProtocol`); `ThreadPool(6)` + `TokenBucket`; 5 lớp phòng thủ (`exchangeInfo`, `close_time < now`, `STALE_SYMBOL`, `Decimal`, `dt = date(bar_ts)`); atomic write & Replay từ Raw `.jsonl.gz` |
+| **2. Airflow & Cosmos** | [airflow_orchestration_design.md](airflow_orchestration_design.md) | 4 DAG (`batch_hourly`, `batch_daily`, `watchdog`, `maintenance`); tối ưu `< 20s` (không map 50 task); tự phục hồi sau mất điện qua `lookback_days` động; Cosmos `LoadMode.DBT_MANIFEST` chỉ ở `batch_daily`; pool `dbt_duckdb=1` & WAP gate |
+| **3. dbt Medallion** | [dbt_medallion_design.md](dbt_medallion_design.md) | 1 bộ SQL chạy cả `DuckDB` (dev/CI) & `BigQuery` (prod); Hive Partition Pruning động; SCD2 `snap_dim_asset`; `safe_ratio` & `asset_baseline_7d`; 4 singular cross-check tests + Data Contracts + tách hẳn Serving khỏi `.duckdb` |
+| **4. Kafka / Redpanda** | [kafka_streaming_design.md](kafka_streaming_design.md) | Phase 2 **Live 5m Anomaly Radar** theo Mini-Lambda Pattern; WebSocket `:443` (`x=true`); topic `raw.kline_5m` (3 partitions, key=`symbol`) & `dlq.kline_5m`; manual offset commit + idempotent Postgres upsert; 4 luật phát hiện bất thường & giám sát lag |
 
 ---
 

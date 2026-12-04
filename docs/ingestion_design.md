@@ -1,6 +1,6 @@
 # Ingestion Layer: Kiến trúc, Hợp đồng Dữ liệu và Chống lỗi Thực chiến
 
-> Phiên bản: 2.0 | Phạm vi: Phase 1 (Batch `1h`/`1d` + DefiLlama Bulk + Backfill) | Liên kết: [VN_stock_pipeline_architecture.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_architecture.md) · [airflow_orchestration_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/airflow_orchestration_design.md) · [dbt_medallion_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/dbt_medallion_design.md)
+> Phiên bản: 2.0 | Phạm vi: Phase 1 (Batch `1h`/`1d` + DefiLlama Bulk + Backfill) | Liên kết: [architecture.md](architecture.md) · [airflow_orchestration_design.md](airflow_orchestration_design.md) · [dbt_medallion_design.md](dbt_medallion_design.md)
 
 ---
 

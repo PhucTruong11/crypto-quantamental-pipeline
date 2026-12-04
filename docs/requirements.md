@@ -2,7 +2,7 @@
 
 > Phiên bản: 2.0 (chốt Phương án 1: Crypto + DeFi Quantamental) | Ngày: 2026-11-27 | Trạng thái: sẵn sàng triển khai Phase 1
 > Tài liệu này ghi nhận **yêu cầu** (làm cái gì, đạt chuẩn nào), **các khái niệm**, và **nhật ký quyết định** bao gồm lý do chuyển từ chứng khoán VN (v1.0) sang Crypto + DeFi (v2.0).
-> Xem thêm: [VN_stock_pipeline_architecture.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_architecture.md) và [VN_stock_pipeline_deployment_architecture.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_deployment_architecture.md).
+> Xem thêm: [architecture.md](architecture.md) và [deployment.md](deployment.md).
 
 ---
 

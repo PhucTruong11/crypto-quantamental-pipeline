@@ -16,7 +16,7 @@ Hướng phân tích **quantamental** kết hợp đặc điểm định lượn
 | Số liệu đang xem mới đến đâu và đáng tin cậy đến mức nào? | Theo dõi freshness, khoảng thiếu, khóa trùng, mã stale, đối soát nến `1h`/`1d` và Binance/OKX. | `pipeline_health`, màn hình Data Quality & Pipeline Ops |
 | Mã nào vừa xuất hiện nến 5 phút có giá hoặc volume bất thường? | Phase 2 đối chiếu nến đóng với baseline 7 ngày do batch công bố, lưu loại tín hiệu và thời điểm phát hiện. | Live 5m Anomaly Radar, `realtime_alerts` |
 
-Danh mục dự kiến gồm Layer1, Layer2, DeFi, Infrastructure và Payments/Meme. Các chỉ tiêu TVL, phí và doanh thu được áp dụng theo đặc điểm từng tài sản. Giá trị thiếu được giữ cùng lý do và độ phủ để người xem diễn giải kết quả. Thiết kế screener và các câu hỏi nghiệp vụ chi tiết nằm trong [tài liệu yêu cầu](docs/VN_stock_pipeline_requirements.md).
+Danh mục dự kiến gồm Layer1, Layer2, DeFi, Infrastructure và Payments/Meme. Các chỉ tiêu TVL, phí và doanh thu được áp dụng theo đặc điểm từng tài sản. Giá trị thiếu được giữ cùng lý do và độ phủ để người xem diễn giải kết quả. Thiết kế screener và các câu hỏi nghiệp vụ chi tiết nằm trong [tài liệu yêu cầu](docs/requirements.md).
 
 ## Kiến trúc
 
@@ -366,7 +366,7 @@ CI hiện kiểm chứng các đường chạy hạ tầng và fixture trong rep
 
 ## Tài liệu thiết kế
 
-[Mục lục](docs/README.md) · [Yêu cầu](docs/VN_stock_pipeline_requirements.md) · [Ingestion](docs/ingestion_design.md) · [dbt Medallion](docs/dbt_medallion_design.md) · [Airflow và Cosmos](docs/airflow_orchestration_design.md) · [Realtime](docs/kafka_streaming_design.md) · [Triển khai](docs/VN_stock_pipeline_deployment_architecture.md)
+[Mục lục](docs/README.md) · [Yêu cầu](docs/requirements.md) · [Ingestion](docs/ingestion_design.md) · [dbt Medallion](docs/dbt_medallion_design.md) · [Airflow và Cosmos](docs/airflow_orchestration_design.md) · [Realtime](docs/kafka_streaming_design.md) · [Triển khai](docs/deployment.md)
 
 ## License
 

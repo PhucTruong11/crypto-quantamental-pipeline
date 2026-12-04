@@ -1,6 +1,6 @@
 # Airflow & Cosmos Orchestration: Kiến trúc Điều phối Hiệu năng cao
 
-> Phiên bản: 2.0 | Phạm vi: Phase 1 (4 DAG cốt lõi) & giám sát Phase 2 | Liên kết: [VN_stock_pipeline_architecture.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_architecture.md) · [ingestion_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/ingestion_design.md) · [dbt_medallion_design.md](file:///d:/Dev/Project/Stock_Prediction/docs/dbt_medallion_design.md)
+> Phiên bản: 2.0 | Phạm vi: Phase 1 (4 DAG cốt lõi) & giám sát Phase 2 | Liên kết: [architecture.md](architecture.md) · [ingestion_design.md](ingestion_design.md) · [dbt_medallion_design.md](dbt_medallion_design.md)
 
 ---
 

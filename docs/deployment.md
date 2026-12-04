@@ -2,7 +2,7 @@
 
 > Phiên bản: 2.0 (chốt Phương án 1 + áp dụng toàn bộ bản vá từ Stress-Test 50 mã) | Ngày: 2026-11-27 | Trạng thái: sẵn sàng dựng code Phase 1
 > File này đi sâu vào **cách dựng, cấu hình, vận hành bền 4–6 tháng và chuyển lên cloud**.
-> Xem thêm: [VN_stock_pipeline_architecture.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_architecture.md) và [VN_stock_pipeline_requirements.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_requirements.md).
+> Xem thêm: [architecture.md](architecture.md) và [requirements.md](requirements.md).
 
 ---
 
