@@ -1,8 +1,8 @@
 # Crypto & DeFi Quantamental Pipeline: Yêu cầu chức năng, phi chức năng và khái niệm
 
-> Phiên bản: 2.0 (chốt Phương án 1: Crypto + DeFi Quantamental) | Ngày: 2026-11-27 | Trạng thái: sẵn sàng triển khai Phase 1
-> Tài liệu này ghi nhận **yêu cầu** (làm cái gì, đạt chuẩn nào), **các khái niệm**, và **nhật ký quyết định** bao gồm lý do chuyển từ chứng khoán VN (v1.0) sang Crypto + DeFi (v2.0).
-> Xem thêm: [VN_stock_pipeline_architecture.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_architecture.md) và [VN_stock_pipeline_deployment_architecture.md](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_deployment_architecture.md).
+> Phiên bản tài liệu: 2.1 | Rà soát phạm vi: 2026-12-04 | Phạm vi: Crypto & DeFi Quantamental
+> Đây là yêu cầu đích, khái niệm và quyết định của project. Tiến độ thực tế nằm trong [HISTORY.md](../HISTORY.md); các giới hạn chưa nghiệm thu ở [review 10 mã](api-review-10-2026-12-04.md).
+> Xem thêm: [architecture.md](architecture.md) và [deployment.md](deployment.md).
 
 ---
 
@@ -13,21 +13,15 @@
 | `FR-xxx-nn` | Functional Requirement (yêu cầu chức năng), nhóm `xxx`, số thứ tự `nn` |
 | `NFR-xxx-nn` | Non-Functional Requirement (yêu cầu phi chức năng) |
 | Ưu tiên `M` / `S` / `C` | Must (bắt buộc) / Should (nên có) / Could (có thì tốt) |
-| Phase `P1` / `P2` / `P3` | P1: Batch `1h`/`1d` local; P2: 1 nhánh WS + Kafka/Redpanda (`Live 5m Anomaly Radar`); P3: Cloud bền 4–6 tháng (VPS SG/EU + R2/GCS + BigQuery + Looker/Streamlit Cloud) |
+| Phase `P1` / `P2` / `P3` | P1: Batch `1h`/`1d` local; P2: radar WS + Kafka/Redpanda tùy chọn; P3: staging/production với object storage, BigQuery/PostgreSQL và Streamlit sau nghiệm thu local |
 
 ---
 
 ## 1. Bối cảnh và mục tiêu
 
-### 1.1 Bối cảnh chuyển đổi (v1.0 → v2.0)
+### 1.1 Bối cảnh dự án
 
-Phiên bản 1.0 dự kiến dùng dữ liệu chứng khoán Việt Nam qua `vnstock`. Tuy nhiên, kiểm chứng thực tế ngày `27/11/2026` chỉ ra 4 rào cản lớn:
-1. Gói `vnstock` đã gỡ khỏi PyPI (HTTP 404); các bản trước thế hệ 6 ngừng hoạt động từ `10/11/2026`.
-2. Thế hệ 6 dùng mô hình BYOK (bắt buộc tự mở tài khoản và xin Open API key ở từng công ty chứng khoán); phần chuẩn hoá dữ liệu thuộc bản Mở rộng trả phí.
-3. Báo cáo tài chính chỉ còn 1 nguồn duy nhất (`fhsc`) không có fallback và API key hết hạn mỗi 30 ngày.
-4. Điều khoản sử dụng của SSI, DNSE, TCBS và FHSC đều **cấm cung cấp dữ liệu cho bên thứ ba** → không thể public dashboard portfolio.
-
-Sau khi stress-test trực tiếp 50 mã ở cả hai phương án thay thế (**Phương án 1: Crypto + DeFi** và **Phương án 2: US Stocks + SEC EDGAR**), dự án chốt **Phương án 1** để giữ nguyên ~85% kiến trúc gốc, 0 API key, public dashboard hợp lệ và có dữ liệu thật để học trọn vẹn cả **Batch `1h`/`1d`** lẫn **1 nhánh Streaming WebSocket → Kafka**.
+Project xây lakehouse cho danh mục mục tiêu 50 tài sản Crypto & DeFi. Binance cung cấp giá/orderflow, OKX phục vụ đối soát nến ngày và DefiLlama cung cấp TVL/fees/revenue. Batch `1h`/`1d` là phần cốt lõi; radar nến WebSocket `5m` là Phase 2 tùy chọn.
 
 ### 1.2 Mục tiêu
 
@@ -36,7 +30,7 @@ Sau khi stress-test trực tiếp 50 mã ở cả hai phương án thay thế (*
 | G1 | Pipeline end-to-end chạy bền 4–6 tháng: ingest → raw bất biến → dbt 3 lớp → serving | Chạy liên tục nhiều tuần không can thiệp tay |
 | G2 | Sản phẩm phân tích Quantamental & Insight thực chiến | Dashboard 4 tab trả lời đủ các câu hỏi ở Phụ lục B |
 | G3 | Portfolio Data Engineering thuyết phục nhà tuyển dụng | Có README, sơ đồ, ADR (ghi rõ các problem stress-test), CI idempotency, test, runbook |
-| G4 | Chi phí gần 0 | P1–P2: 0 đồng; P3: Free Tier Cloud (R2/GCS + BigQuery + Neon) + Oracle Free hoặc VPS nhẹ |
+| G4 | Kiểm soát chi phí | Local dùng hạ tầng có sẵn; ngân sách compute/storage/query cloud được chốt và đo ở Phase 3 |
 | G5 | Mọi công nghệ có lý do tồn tại rõ ràng, tối ưu hiệu năng | Tránh anti-pattern (không map 50 task Airflow, không khóa file DuckDB, không full-scan lake) |
 | G6 | Chuyển local lên cloud bằng cấu hình | Đổi `LAKE_URI`, target dbt, biến kết nối không sửa logic |
 
@@ -64,15 +58,15 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 - **Dữ liệu Batch (Phase 1):**
   - Binance `1h` & `1d` OHLCV + `quote_asset_volume`, `number_of_trades`, `taker_buy_quote_vol`.
   - OKX `1d` (fallback và đối soát chéo giá).
-  - DefiLlama Bulk Daily (`/protocols`, `/v2/chains`, `/overview/fees` gồm Fees & Revenue, Stablecoins).
+  - DefiLlama Bulk Daily: `/protocols`, `/v2/chains`, `/overview/fees` cho fees và revenue — 3 loại endpoint, 4 request. Chỉ có TVL, fees và revenue; không có dataset stablecoin/yield riêng trong phạm vi hiện tại.
 - **1 Insight Realtime (Phase 2 tùy chọn):** Binance WebSocket `5m` đóng (`x=true`) → Kafka/Redpanda → Anomaly Detector đối chiếu `asset_baseline_7d` → bảng `realtime_alerts` + cảnh báo Telegram/Discord.
-- **Triển khai:** Local (Docker Compose) → Cloud 4–6 tháng (VPS Singapore/EU + R2/GCS + BigQuery + Looker/Streamlit Cloud).
+- **Triển khai:** Local trên shared Airflow/Docker → staging và production dự kiến với object storage, BigQuery/PostgreSQL và Streamlit; xem [deployment](deployment.md).
 
 ### 3.2 Ngoài phạm vi
 
 - Đặt lệnh tự động, bot giao dịch, khuyến nghị đầu tư.
 - Dữ liệu tick-by-tick / sổ lệnh L2/L3 (orderbook depth) và phái sinh/funding rate (có thể mở rộng sau).
-- Apache Spark (dữ liệu 6 tháng < 150 MB Parquet; DuckDB/Polars nhanh và gọn hơn, tránh over-engineering).
+- Spark, huấn luyện mô hình ML và hệ thống agent/LLM.
 - Chạy Airflow/dbt mỗi 5 phút.
 - Đăng nhập đa người dùng / phân quyền phức tạp.
 
@@ -153,7 +147,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 |---|---|---|---|---|
 | FR-ORC-01 | `batch_hourly` chạy 1 task fetch đa luồng + 1 task `dbt build -s tag:hourly` | M | P1 | 1 vòng `1h` hoàn tất dưới 30 giây (mục tiêu < 20s) |
 | FR-ORC-02 | `batch_daily` chạy Cosmos `DbtTaskGroup` (`LoadMode.DBT_MANIFEST`, `pool=dbt_duckdb=1`) | M | P1 | Retry được từng model Gold khi có sự cố |
-| FR-ORC-03 | `watchdog` (1h) và `maintenance` (đêm: compaction, `airflow db clean`, `pg_dump`) | M | P1 | Vận hành ổn định 4–6 tháng không đầy đĩa |
+| FR-ORC-03 | `watchdog` (1h) và `maintenance` cho dữ liệu Crypto (compaction, retention artifact, backup state project) | M | P1 | Vận hành ổn định, không đầy đĩa; việc dọn Airflow metadata thuộc quản trị platform |
 | FR-DQ-01 | Đối soát chéo: `sum(vol 24 nến 1h)` vs `vol 1d` (`< 1%`) và `close Binance` vs `close OKX` (`< 1%`) | M | P1 | Singular tests chạy mỗi ngày trong `batch_daily` |
 | FR-DQ-02 | Cổng Write–Audit–Publish: dbt test `error` chặn publish sang Serving | M | P1 | Dashboard không bao giờ hiện dữ liệu hỏng |
 | FR-DQ-03 | Kiểm thử Idempotency tự động trong CI (chạy 2 lần so checksum) | M | P1 | PR không đạt checksum bị chặn merge |
@@ -172,7 +166,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 | Hiệu năng | NFR-PERF-02 | Thời gian `batch_daily` (kèm Cosmos) | p95 < 5 phút |
 | Hiệu năng | NFR-PERF-03 | Không khóa file `.duckdb` | 0 lỗi `Database locked` do dashboard đọc riêng từ Serving/Parquet |
 | Hiệu năng | NFR-PERF-04 | Truy vấn dashboard | p95 < 2 giây |
-| Chi phí | NFR-COST-01 | Chi phí dữ liệu & hạ tầng 4–6 tháng | P1–P2: \$0; P3: Cloud Data \$0 (Free Tier R2/BigQuery/Neon) + Oracle Free (\$0) hoặc VPS nhẹ |
+| Chi phí | NFR-COST-01 | Theo dõi chi phí dữ liệu & hạ tầng | Local theo resource policy; cloud có ngân sách, cảnh báo và số đo thực tế trước production |
 | Di chuyển | NFR-PORT-01 | Local → Cloud không sửa logic | Đổi `LAKE_URI`, target dbt, biến môi trường |
 | Bảo mật | NFR-SEC-01 | Không lộ secret, bind `127.0.0.1`, dashboard chỉ đọc | Quét secret trong CI (`gitleaks`), role Postgres `SELECT`-only cho UI |
 | Tuân thủ | NFR-LEG-01 | Hợp lệ public portfolio | Dữ liệu public không key (Binance Vision, OKX Public, DefiLlama), ghi rõ nguồn & disclaimer |
@@ -184,7 +178,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 
 | # | Chủ đề | Quyết định (v2.0) | Lý do chính (có số liệu kiểm chứng) | Phương án khác đã loại |
 |---|---|---|---|---|
-| 1 | Domain dữ liệu | **Crypto + DeFi (`Binance` + `OKX` + `DefiLlama`)** | 100% free, 0 API key, public dashboard hợp lệ, có cả Batch `1h`/`1d` lẫn WebSocket `5m` thật | Chứng khoán VN (`vnstock` 404 PyPI, BYOK, BCTC 1 nguồn key 30 ngày, ToS cấm chia sẻ); US Stocks (`SEC EDGAR` rất tốt cho BCTC nhưng không có free 5m/streaming chuẩn và cần key giá riêng) |
+| 1 | Domain dữ liệu | **Crypto + DeFi (`Binance` + `OKX` + `DefiLlama`)** | Kết hợp giá/orderflow với hoạt động giao thức; Batch là cốt lõi và radar WebSocket là phase tùy chọn | Mở rộng domain hoặc thêm nguồn khi chưa có hợp đồng dữ liệu |
 | 2 | Universe | **Curated 50 mã phân ngành rõ** | Tránh nhiễu stablecoin ẩn, wrapped token, cổ phiếu mã hóa, ký tự đặc biệt (`牛来USDT`) đã gặp khi test top 50 volume | Tự động lấy top 50 volume 24h |
 | 3 | Tần suất Batch | **`1h` (Giá/Orderflow) + `1d` (DefiLlama)** | Đủ sâu để học incremental/watermark/compaction & insight phiên Á–Âu–Mỹ; 6 tháng chỉ < 150 MB Parquet | `1m` (13 triệu dòng, quá nhiễu); Airflow `5m` (288 run/ngày nặng scheduler); chỉ `1d` (ít cơ hội tối ưu incremental) |
 | 4 | Fetch 50 mã trên Airflow | **1 task Python (`ThreadPoolExecutor`)** | Test thật mất **6,7 giây**; giữ cô lập lỗi qua `ingestion_task_state` | Dynamic Task Mapping 50 task Airflow (tốn 2–4 phút overhead fork process) |
@@ -192,8 +186,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 | 6 | DefiLlama Ingestion | **3 bulk API hằng ngày; `/protocol/{slug}` chỉ backfill 1 lần (`concurrency=1`)** | Test thật `/protocol/curve-dex` nặng **80,75 MB**, 5/20 mã timeout >25s khi gọi song song | Gọi `/protocol/{slug}` từng mã mỗi ngày |
 | 7 | Chống khóa DuckDB | **Dashboard chỉ đọc `gold_export/*.parquet` hoặc Postgres/BigQuery** | Triệt tiêu xung đột khóa file `.duckdb` khi `batch_hourly` đang chạy | Streamlit mở thẳng file `.duckdb` |
 | 8 | Kafka / Streaming | **Tách riêng ở Phase 2 cho đúng 1 insight (`Live 5m Anomaly Radar`)** | Dùng Kafka/Redpanda đúng bản chất streaming (WS `:443` → Topic → Detector ghép `asset_baseline_7d`) | Dùng Kafka làm claim-check kéo batch 50 mã (gượng ép) |
-| 9 | Spark | **Không dùng** | Dữ liệu 6 tháng < 150 MB; DuckDB + Polars nhanh hơn và không tốn 2–4 GB RAM JVM | Nhồi Spark vào stack nhỏ (over-engineering) |
-| 10 | Hosting 4–6 tháng | **VPS Singapore/EU/VN + R2/GCS + BigQuery + Looker/Streamlit Cloud** | Tránh IP Mỹ/GitHub Actions bị Binance chặn `HTTP 451/403`; dữ liệu nằm toàn bộ trên Cloud Managed | Chạy fetcher trên GitHub Actions US runner |
+| 9 | Hosting | **Local trước, staging/production sau nghiệm thu** | Kiểm API tại region chọn, backup/restore, quyền và ngân sách trước khi mở lịch | Dùng runner CI để vận hành ingestion live |
 
 ---
 
@@ -205,3 +198,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 4. Dòng tiền mua chủ động (**Taker Buy Ratio**) và kích thước lệnh trung bình (**Avg Trade Size**) đang tập trung ở mã nào và vào phiên nào (**Á / Âu / Mỹ**)?
 5. *(Phase 2)* Trong 3 giờ gần nhất, mã nào vừa có nến `5m` **nổ volume ≥ 3x baseline 7 ngày** hoặc **gom ngầm (`STEALTH_ACCUM` / `Iceberg Absorption`)**?
 6. Mã nào đang bị `STALE`, thiếu dữ liệu on-chain (`PARTIAL` / `NOT_RANKABLE`), và tỷ lệ pass của các bài test đối soát chéo (`1h` vs `1d`, `Binance` vs `OKX`) hiện ra sao?
+
+## Lịch sử chỉnh tài liệu
+
+- **2026-12-04:** Đổi tên theo Crypto & DeFi, bỏ so sánh domain cũ, dataset stablecoin/yield và lựa chọn hạ tầng chưa chốt. Giữ FR/NFR và các giới hạn chất lượng; phân định maintenance dữ liệu Crypto với quản trị Airflow metadata dùng chung.

@@ -1,11 +1,11 @@
 # Crypto & DeFi Quantamental Pipeline: System Architecture và Data Flow
 
-> Phiên bản: 2.0 (đã chốt Phương án 1 sau kiểm chứng nguồn dữ liệu thực tế) | Ngày: 2026-11-27 | Trạng thái: sẵn sàng triển khai Phase 1
+> Phiên bản tài liệu: 2.1 | Rà soát phạm vi: 2026-12-04 | Thiết kế đích Crypto & DeFi
+> Trạng thái thực tế: hạ tầng local và probe API đã kiểm chứng; Raw/Bronze/state, model nghiệp vụ, DAG, radar và cloud vẫn theo phase. Xem [HISTORY.md](../HISTORY.md), [Docker local](docker-local.md) và [review 10 mã](api-review-10-2026-12-04.md).
 > Các sơ đồ dùng Mermaid, xem được trên GitHub hoặc VS Code (extension Markdown Preview Mermaid Support).
 >
-> **Bộ tài liệu chi tiết theo từng thành phần:** [Tổng mục lục (README)](file:///d:/Dev/Project/Stock_Prediction/docs/README.md) · [Ingestion Layer](file:///d:/Dev/Project/Stock_Prediction/docs/ingestion_design.md) · [Airflow & Cosmos](file:///d:/Dev/Project/Stock_Prediction/docs/airflow_orchestration_design.md) · [dbt Medallion & DQ](file:///d:/Dev/Project/Stock_Prediction/docs/dbt_medallion_design.md) · [Kafka / Redpanda Streaming](file:///d:/Dev/Project/Stock_Prediction/docs/kafka_streaming_design.md) · [Triển khai Local → Cloud](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_deployment_architecture.md) · [Yêu cầu FR/NFR](file:///d:/Dev/Project/Stock_Prediction/docs/VN_stock_pipeline_requirements.md).
+> **Bộ tài liệu chi tiết theo từng thành phần:** [Tổng mục lục (README)](README.md) · [Ingestion Layer](ingestion_design.md) · [Airflow & Cosmos](airflow_orchestration_design.md) · [dbt Medallion & DQ](dbt_medallion_design.md) · [Kafka / Redpanda Streaming](kafka_streaming_design.md) · [Triển khai Local → Cloud](deployment.md) · [Yêu cầu FR/NFR](requirements.md).
 >
-> **Ghi chú chuyển đổi từ v1.0 (Chứng khoán VN → Crypto + DeFi):** Trong kiểm chứng ngày 27/11/2026, thư viện `vnstock` đã gỡ khỏi PyPI (404), bản trước thế hệ 6 ngừng hoạt động từ 10/11/2026, bản thế hệ 6 yêu cầu BYOK tài khoản công ty chứng khoán, BCTC chỉ còn 1 nguồn (`fhsc`, key hết hạn sau 30 ngày) và điều khoản cả 4 nguồn (SSI, DNSE, TCBS, FHSC) đều cấm chia sẻ dữ liệu ra bên thứ ba (vướng public portfolio). Dự án giữ lại ~85% kiến trúc lakehouse gốc và chuyển sang **Phương án 1: Crypto + DeFi Quantamental** (`Binance` + `OKX` + `DefiLlama`) — miễn phí 100%, không cần API key, chạy 24/7 và hợp lệ public portfolio.
 
 ---
 
@@ -22,7 +22,7 @@
 | Nhóm | Nội dung | Nguồn | Tần suất |
 |---|---|---|---|
 | Nến, Volume & Orderflow | OHLCV `1h` và `1d`, `quote_asset_volume`, `number_of_trades`, `taker_buy_quote_vol` | `Binance` (`data-api.binance.vision`, chính) + `OKX` (`okx.com`, fallback/đối soát chéo) | Batch **`1h`** (cấu hình linh hoạt 2–4 lần/ngày khi chạy laptop, vẫn kéo nến `interval=1h`) + chốt **`1d`** |
-| On-chain Fundamentals | TVL theo protocol/chain, Fees 30d, Protocol Revenue 30d, Stablecoins, Yields | `DefiLlama` (3 bulk API: `/protocols`, `/v2/chains`, `/overview/fees`) | Batch **`1d`** (`00:15 UTC`) |
+| On-chain Fundamentals | TVL theo protocol/chain, Fees 30d, Protocol Revenue 30d | `DefiLlama` (3 bulk API: `/protocols`, `/v2/chains`, `/overview/fees`) | Batch **`1d`** (`00:15 UTC`) |
 | Tương quan ngành & Beta | Rolling correlation 30d giữa 5 nhóm ngành, BTC-beta & Residual Return (Alpha riêng) | Tự tính trong dbt Gold | Theo batch `1d` |
 | Danh mục tài sản | Trạng thái `TRADING`/delist, phân ngành, mapping `tvl_slug`/`fees_slug` | `Binance exchangeInfo` + seed `dim_asset_universe.csv` (SCD2) | Kiểm tra đầu mỗi DAG + cập nhật hằng tuần |
 | Live Anomaly Radar *(Phase 2 tùy chọn)* | Nến `5m` đóng (`x=true`) so với `asset_baseline_7d` của tầng Batch | `Binance WebSocket` (cổng `443`, 1 kết nối, `0 weight`) → Kafka/Redpanda | Realtime (`5m` event-driven), **không chạy Airflow/dbt 5 phút** |
@@ -31,7 +31,7 @@
 
 ### 1.3 Ràng buộc
 
-- Chi phí gần 0; chạy bền 4–6 tháng không phụ thuộc bật máy cá nhân (dữ liệu nằm trên Cloud Managed: R2/GCS + BigQuery/Neon).
+- Chi phí gần 0; chạy bền 4–6 tháng không phụ thuộc bật máy cá nhân (dữ liệu nằm trên Cloud Managed: R2/GCS + BigQuery/PostgreSQL).
 - Không cần API key; giới hạn rate: Binance `6.000 weight/phút/IP` (50 mã chỉ tốn ~`100–200 weight`, <4%); DefiLlama rate limit mềm nhưng endpoint chi tiết `/protocol/{slug}` rất nặng nên hằng ngày **chỉ dùng bulk API**.
 - Thị trường giao dịch **24/7 theo UTC** (không có lịch nghỉ lễ hay giờ nghỉ trưa).
 - **Ràng buộc địa lý (Geo-block):** Binance chặn một số dải IP Mỹ/Azure (bao gồm GitHub-hosted runner mặc định) bằng HTTP 451/403 → server kéo data **phải đặt tại Singapore (`asia-southeast1`), Châu Âu hoặc Việt Nam**.
@@ -44,12 +44,12 @@
 |---|---|---|---|
 | D1 | Local phát triển, ổn định rồi đưa lên VPS Singapore/EU + Cloud Data | Chi phí gần 0, chạy bền 4–6 tháng, tránh IP Mỹ bị Binance chặn | Chuyển bằng cấu hình (`LAKE_URI`, target dbt) |
 | D2 | **Phase 1: Batch `1h` (Giá/Orderflow) + `1d` (DefiLlama + Full Gold)**; bỏ Airflow/dbt 5 phút | `1h` đủ học incremental, watermark, lookback, compaction & insight phiên Á–Âu–Mỹ mà cực nhẹ (~30 MB/6 tháng) | Trên laptop có thể chạy cron 2 lần/ngày nhưng vẫn kéo `interval=1h` |
-| D3 | **Raw bất biến lưu JSONL.gz (nguyên bản + SHA-256) và Bronze Parquet** trên Object Storage | Replay được khi đổi logic parse mà không gọi lại API | Local: thư mục hoặc SeaweedFS/Garage; Cloud: Cloudflare R2 hoặc GCS |
-| D4 | Không dùng MinIO community | Bản community đã vào maintenance mode, không còn image chính thức | Dùng thư mục local, SeaweedFS (Apache 2.0) hoặc Garage nếu học S3 local |
-| D5 | dbt + DuckDB cho dev/CI, BigQuery (hoặc MotherDuck) cho prod | DuckDB đọc Parquet/S3 trực tiếp; BigQuery Always Free 10 GB + 1 TB query/tháng | DuckDB 1 writer: **chốt cứng Dashboard KHÔNG đọc trực tiếp file `.duckdb`** |
+| D3 | **Raw bất biến và Bronze Parquet** qua `LAKE_URI` | Giữ checksum/provenance để replay mà không gọi lại API | Local: bind mount riêng project; cloud: adapter R2/GCS dự kiến |
+| D4 | Local dùng filesystem của project | Dùng `.local/lake` và `.local/duckdb` đã có, tránh thêm service lưu trữ khi chưa cần | Vận hành theo `docker-local.md` |
+| D5 | dbt + DuckDB cho dev/CI; BigQuery là target cloud dự kiến | Giữ logic mô hình và kiểm chứng dialect/precision khi đổi engine | Dashboard chỉ đọc bản Serving/Parquet đã publish |
 | D6 | **Tối ưu Airflow & Cosmos (tránh overhead)** | Dynamic task mapping 50 task mất 2–4 phút overhead; 1 task batch đa luồng chỉ mất **6,7 giây** | Fetch gom 1 task (`ThreadPoolExecutor` + ghi `task_state` theo mã); DAG `1h` dùng 1 task `dbt build`, Cosmos tách model chỉ ở DAG `1d` |
 | D7 | **Phase 2 (tùy chọn): WebSocket → Kafka/Redpanda cho đúng 1 Insight Realtime** | Dùng Kafka đúng chất streaming (Live Anomaly Radar), không gượng ép làm claim-check cho batch 50 mã | Đặt sau interface, tắt/bật bằng Docker Compose profile `streaming` |
-| D8 | Postgres giữ state (`watermark`, `task_state`, `run_log`), metadata Airflow và Serving Gold | Nguồn sự thật duy nhất cho trạng thái ingestion; Serving tách biệt khỏi file `.duckdb` | Local/VPS Postgres hoặc Neon Free (đủ cho batch `1h`/`1d`) |
+| D8 | PostgreSQL giữ state/Serving project; Airflow metadata ở instance riêng | DB `crypto_quant_dev`, schema `state`/`serving`, owner/reader riêng | Không ghi dữ liệu project vào `airflow_meta` |
 | D9 | Tách `ingestion-service` thành module/container độc lập | Tập trung rate limiter, retry, kiểm tra `exchangeInfo`, dễ bảo trì & nâng cấp | Phase 1 chạy qua CLI/DockerOperator; Phase 2 thêm WS producer |
 | D10 | Dữ liệu on-chain lưu chuẩn hóa theo `parentProtocol`, giữ `NULL` có kiểm soát | Giao thức DeFi tách nhiều bản (`aave-v2/v3`, `uniswap-v2/v3/v4`); nhóm Infra/Meme không có TVL | Xếp hạng trong cùng ngành; gắn cờ `RANKED` / `PARTIAL` / `NOT_RANKABLE` |
 
@@ -70,7 +70,7 @@ flowchart TB
         D1["batch_hourly (1h: fetch_batch + dbt tag:hourly)"]
         D2["batch_daily (1d: EOD + DefiLlama + full dbt)"]
         D3["watchdog (1h: lag, stale symbol, alert)"]
-        D4["maintenance (đêm: compaction, db clean, dump)"]
+        D4["maintenance (dữ liệu Crypto: compaction, retention, backup)"]
     end
 
     subgraph ING["3. Ingestion Service (Python, ThreadPool + TokenBucket)"]
@@ -78,7 +78,7 @@ flowchart TB
         WSP["WS Producer (Phase 2, x=true)"]
     end
 
-    subgraph LAKE["4. Object Storage Lake (Local / SeaweedFS / R2 / GCS)"]
+    subgraph LAKE["4. Object Storage Lake (Local / R2 / GCS)"]
         RAW[("raw/*.jsonl.gz (nguyên bản + SHA-256)")]
         BRZ[("bronze/*.parquet (partition dt)")]
         QRT[("_quarantine (bản ghi sai schema)")]
@@ -98,7 +98,7 @@ flowchart TB
 
     subgraph STATE["7. State & Serving"]
         PG[("Postgres: watermark, task_state, run_log + Serving Gold & realtime_alerts")]
-        UI["Streamlit / Looker Studio (CHỈ ĐỌC gold_export hoặc Postgres/BQ)"]
+        UI["Streamlit (CHỈ ĐỌC gold_export hoặc Postgres/BQ)"]
     end
 
     ORCH --> FB
@@ -127,39 +127,38 @@ flowchart TB
 
 | Tầng | Thành phần | Trách nhiệm |
 |---|---|---|
-| Nguồn | `Binance` (chính), `OKX` (fallback/đối soát), `DefiLlama` (on-chain) | Cung cấp OHLCV + Orderflow (`1h`/`1d`), TVL, Fees, Revenue, Stablecoins |
+| Nguồn | `Binance` (chính), `OKX` (fallback/đối soát), `DefiLlama` (on-chain) | Cung cấp OHLCV + Orderflow (`1h`/`1d`), TVL, Fees, Revenue |
 | Điều phối | Airflow (+ Cosmos chỉ cho `batch_daily`) | Lập lịch `1h`/`1d`, retry, cổng chất lượng, giám sát, bảo trì |
 | Ingestion | `fetch_ohlcv_batch`, `fetch_defillama_bulk`, Validator Pydantic (`Decimal`) | Check `exchangeInfo`, fetch song song có throttle, lọc nến chưa đóng & mã chết ngầm, ghi Raw + Bronze |
 | Lake | `raw` (JSONL.gz), `bronze` (Parquet), `_quarantine`, `gold_export` | Lưu raw bất biến để replay, tách storage khỏi compute |
 | Transform | `dbt-duckdb` (dev/CI) / `dbt-bigquery` (prod) | `bronze → silver → gold`, partition pruning, tests, contracts, SCD2 |
 | Realtime *(P2)* | `Binance WS :443` → `Kafka/Redpanda` → `Anomaly Detector` | Đúng 1 insight realtime: phát hiện nổ vol / gom ngầm `5m` so với `asset_baseline_7d` |
-| State & Serving | Postgres (`state` + `serving`) / BigQuery + Streamlit / Looker Studio | Giữ watermark/run_log; phục vụ dashboard hoàn toàn tách khỏi file `.duckdb` |
+| State & Serving | Postgres (`state` + `serving`) / BigQuery + Streamlit | Giữ watermark/run_log; phục vụ dashboard hoàn toàn tách khỏi file `.duckdb` |
 
 ---
 
 ## 4. Kiến trúc Cloud cho vận hành bền 4–6 tháng (Phase 3)
 
-Toàn bộ dữ liệu (Raw + Warehouse + State) được lưu trên **Cloud Managed** để máy chạy pipeline hỏng/xóa tạo lại cũng không mất dữ liệu. Compute đặt tại **Singapore / EU / VN** (tránh IP Mỹ bị Binance chặn).
+Đây là thiết kế Phase 3 chưa triển khai. Raw, warehouse và state dự kiến tách khỏi compute, có backup/restore và kiểm truy cập API tại region chọn. Cấu hình cloud phải được kiểm chứng trước khi mở lịch; xem [deployment](deployment.md).
 
 ```mermaid
 flowchart LR
-    subgraph VPS["VPS Singapore / EU / VN (Oracle Always Free hoặc VPS 4GB)"]
+    subgraph VPS["VPS / VM tại region đã kiểm API"]
         AF["Airflow (LocalExecutor)"]
         ING["Ingestion Service (Batch 1h/1d)"]
         RT["WS Producer + Redpanda + Detector (P2)"]
         PGL[("Postgres: Airflow metadata & local cache")]
     end
 
-    subgraph CLOUD["Cloud Data (Always Free / Gần $0)"]
+    subgraph CLOUD["Cloud Data (Phase 3 dự kiến)"]
         R2[("Cloudflare R2 hoặc GCS (asia-southeast1): Raw & Bronze")]
-        BQ["BigQuery: bronze / silver / gold (Always Free 10GB + 1TB/mo)"]
-        PGC[("Neon / Supabase Postgres: state & realtime_alerts")]
+        BQ["BigQuery: bronze / silver / gold (target dự kiến)"]
+        PGC[("PostgreSQL project: state, Serving & realtime_alerts")]
         BUD["Budget Alert + maximum_bytes_billed"]
     end
 
     subgraph USERS["Public Portfolio Users"]
-        LK["Looker Studio (đọc BigQuery Gold)"]
-        ST["Streamlit Community Cloud (đọc BigQuery / R2 / Postgres)"]
+        ST["Streamlit (đọc Gold / Serving đã publish)"]
     end
 
     AF --> ING --> R2
@@ -167,7 +166,6 @@ flowchart LR
     AF -->|"dbt-bigquery prod"| BQ
     ING <--> PGC
     RT --> PGC
-    BQ --> LK
     BQ --> ST
     PGC --> ST
     BUD -.-> BQ
@@ -177,11 +175,11 @@ flowchart LR
 
 | Thành phần | Local (Dev/CI) | Cloud (Prod 4–6 tháng) | Cách đổi |
 |---|---|---|---|
-| Lake Raw/Bronze | Thư mục local (hoặc SeaweedFS) | **Cloudflare R2** (10 GB free, 0 egress) hoặc **GCS** (`asia-southeast1`) | Đổi biến `LAKE_URI` (`file://` → `s3://` hoặc `gs://`) |
-| Engine Transform | `dbt-duckdb` | `dbt-bigquery` (hoặc `MotherDuck` free 10 GB) | Đổi target dbt `dev` → `prod` |
-| Serving | `gold_export/*.parquet` + Postgres local | BigQuery Gold + Postgres (Neon/Supabase) | Đổi biến kết nối của Dashboard |
-| Compute / Orchestration | Docker Compose trên laptop | VPS Singapore/EU/VN (Oracle Free / VPS 4 GB) | Giữ nguyên `docker-compose.yml` |
-| Dashboard | Streamlit local | Looker Studio + Streamlit Community Cloud | Public link 24/7 hợp lệ ToS |
+| Lake Raw/Bronze | Bind mount riêng Crypto | R2 hoặc GCS, chọn một adapter | Kiểm checksum/replay khi đổi `LAKE_URI` |
+| Engine Transform | `dbt-duckdb`, profile `crypto_quant` | `dbt-bigquery` dự kiến | Triển khai target và đối chiếu dialect/precision |
+| Serving | `gold_export` + `crypto_quant_dev.serving` | Gold/Serving riêng môi trường | Kiểm quyền reader/writer và ranh giới publish |
+| Compute / Orchestration | Shared platform + runtime project | VPS/VM theo resource policy đã chọn | Không dùng template stack local độc lập |
+| Dashboard | Streamlit local | Streamlit đọc Gold/Serving đã công bố | Chốt quyền truy cập và freshness |
 
 ---
 
@@ -282,7 +280,7 @@ stateDiagram-v2
 | `batch_hourly` | `5 * * * *` *(hoặc `5 */6 * * *` khi dev trên laptop)* | Check `exchangeInfo`, fetch `1h` (1 task đa luồng), `dbt build -s tag:hourly` (1 task), cập nhật `asset_baseline_7d` | Không dùng Dynamic Task Mapping 50 task; không tách Cosmos |
 | `batch_daily` | `15 0 * * *` | Fetch `1d` (Binance + OKX), fetch 3 bulk DefiLlama, compaction ngày cũ, Cosmos full graph `dbt`, đối soát chéo, publish Gold | Cosmos `LoadMode.DBT_MANIFEST`, `pool=dbt_duckdb` (1 slot) |
 | `watchdog` | `30 * * * *` | Kiểm tra lag `watermark`, phát hiện `STALE_SYMBOL`, lag Kafka (P2), cảnh báo webhook | Thay SLA cũ của Airflow |
-| `maintenance` | `0 2 * * *` | Compaction bổ sung, `airflow db clean`, dọn log > 3 ngày, dọn `_quarantine` > 90 ngày, `pg_dump` state | Giữ VPS & DB gọn nhẹ suốt 4–6 tháng |
+| `maintenance` | `0 2 * * *` | Compaction, retention artifact Crypto, dọn `_quarantine` > 90 ngày, backup state project | Giữ VPS & DB gọn nhẹ suốt 4–6 tháng |
 
 Thiết lập chung: `max_active_runs=1`, `catchup=True` cho `batch_daily`, `catchup=False` cho `batch_hourly` (vì lookback/watermark tự bù nến `1h` trong 1 request duy nhất), `on_failure_callback` gửi Telegram/Discord.
 
@@ -296,7 +294,7 @@ Thiết lập chung: `max_active_runs=1`, `catchup=True` cho `batch_daily`, `cat
 | **P2** | **Nến chưa đóng trong response:** Binance trả luôn cây nến hiện tại đang chạy (`close_time >= now_ms`) | 🔴 Cao | Lọc cứng `close_time < ingest_ts` trước khi ghi Silver và **tuyệt đối không dùng nến chưa đóng để nâng `watermark`** |
 | **P3** | **DefiLlama `/protocol/{slug}` siêu nặng & timeout:** `curve-dex` nặng **80,75 MB**, 5/20 mã timeout >25s khi gọi 4 luồng song song; `thorchain` trả HTTP 400 ở TVL nhưng OK ở Fees | 🔴 Cao | Hằng ngày chỉ gọi **3 bulk API** (~3s). Backfill 1 lần duy nhất với `concurrency=1`, `timeout=60s`, `gzip`, cắt bỏ nhánh `tokens`/`tokensInUsd` (`<100 KB`). Tách `tvl_slug` và `fees_slug` trong seed |
 | **P4** | **Mapping đa phiên bản & lệch tên chain:** `AAVE`/`UNI` tách `v2/v3/v4` (`parentProtocol`); `OP` mang tên `OP Mainnet` | 🟠 Trung bình | Adapter gộp theo `parentProtocol` + bảng seed `dim_asset_universe.csv` khai báo tường minh `chain_name`, `tvl_slug`, `fees_slug` |
-| **P5** | **OKX Fallback chỉ phủ 44/50 mã:** thiếu các mã gắn riêng hệ sinh thái khác (`CAKE`, `RUNE`, ...) | 🟠 Trung bình | Khai báo `fallback_exchange` (`okx`/`bybit`) theo mã trong seed; đối soát chéo chỉ áp dụng cho mã có nguồn thứ 2 (`diff < 1%`) |
+| **P5** | **OKX Fallback chỉ phủ 44/50 mã ở đợt spike:** thiếu các mã gắn riêng hệ sinh thái khác (`CAKE`, `RUNE`, ...) | 🟠 Trung bình | Dùng `okx_inst_id` và metadata instrument trong seed; chỉ đối soát cặp cùng điều kiện. Mã thiếu mapping giữ `not_configured`; số đo mới xem báo cáo chất lượng |
 | **P6** | **Sai số kiểu `float` cho coin giá siêu nhỏ:** Binance trả số dạng string (`"0.00000357"`) | 🟠 Trung bình | Dùng `Decimal` trong Pydantic và `NUMERIC(28, 10)` ở Silver/Gold thay vì `FLOAT` |
 | **P7** | **Airflow Dynamic Task Mapping 50 task & Cosmos 15 task nối đuôi quá chậm:** 50 task Airflow mất 2–4 phút overhead vs 1 task đa luồng mất **6,7s** | 🟠 Trung bình | Gộp fetch vào 1 task `ThreadPoolExecutor(6)` + ghi `task_state` theo mã; `batch_hourly` chạy 1 task `dbt build`, Cosmos tách model chỉ ở `batch_daily` |
 | **P8** | **SQL Incremental thiếu Hive Partition Pruning (`dt`):** quét toàn bộ lake mỗi giờ | 🟠 Trung bình | Bắt buộc lọc `WHERE dt >= current_date - interval 2 day` trước khi lọc `_ingested_at` |
@@ -312,7 +310,7 @@ Thiết lập chung: `max_active_runs=1`, `catchup=True` cho `batch_daily`, `cat
 | Đường dẫn lake qua biến `LAKE_URI` | `file://` → `s3://` (R2) hoặc `gs://` (GCS) |
 | Mọi đọc/ghi đi qua lớp `LakeWriter` | Không hard-code đường dẫn |
 | dbt có 2 target `dev` (DuckDB) và `prod` (BigQuery) | Dùng macro + `adapter.dispatch` |
-| Adapter nguồn sau `MarketDataProvider` | Thêm `Bybit` hoặc đổi nguồn không ảnh hưởng downstream |
+| Adapter nguồn sau `MarketDataProvider` | Cô lập mapping và đơn vị Binance/OKX/DefiLlama; giữ hợp đồng dữ liệu cho downstream |
 | Seed `dim_asset_universe.csv` tách khỏi code | Đổi 50 sang 100 mã chỉ sửa seed/config |
 | CI chạy trên DuckDB + fixtures mẫu | Kiểm thử mọi PR không tốn tiền cloud, không bị Binance geo-block |
 
@@ -467,7 +465,7 @@ CREATE TABLE pipeline_run_log (
 ### 12.1 Cấu trúc project
 
 ```text
-dbt/crypto_quant/
+dbt/
   dbt_project.yml
   profiles.yml                 # target dev (duckdb), ci (duckdb :memory:), prod (bigquery)
   models/
@@ -601,36 +599,11 @@ sources:
 
 ---
 
-## 15. Cấu hình mẫu (`config/pipeline.yaml`)
+## 15. Cấu hình project
 
-```yaml
-universe:
-  seed_file: dbt/crypto_quant/seeds/dim_asset_universe.csv
-  size: 50
-modes:
-  batch_hourly: true
-  batch_daily: true
-  realtime_radar: false        # bật ở Phase 2 (WS -> Redpanda -> Anomaly Detector)
-schedule:
-  hourly_cron: "5 * * * *"     # trên laptop có thể đổi thành "5 */6 * * *" (vẫn kéo interval=1h)
-  daily_cron: "15 0 * * *"
-  tz: UTC
-providers:
-  primary: binance
-  base_url: "https://data-api.binance.vision"
-  fallback: okx
-  defillama_mode: bulk_only    # hằng ngày chỉ gọi /protocols, /v2/chains, /overview/fees
-  max_workers: 6
-  rate_limit_weight_per_min: 1200   # an toàn dưới trần 6000 weight/phút
-lake:
-  uri: "file:///data/lake"     # Cloud: s3://crypto-quant-lake (R2) hoặc gs://crypto-quant-prod
-thresholds:
-  tick_min_symbols_pct: 90
-  stale_bar_max_lag_hours: 3
-  cross_exchange_max_diff_pct: 1.0
-  radar_vol_mult_critical: 4.0
-  radar_vol_mult_watch: 2.5
-```
+[config/pipeline.yaml](../config/pipeline.yaml) là cấu hình hiện có cho danh mục, windows, retry và thresholds. [dim_asset_universe.csv](../dbt/seeds/dim_asset_universe.csv) là seed danh mục; [.env.example](../.env.example) mô tả biến môi trường. Không sao chép một YAML khác có key hoặc đường dẫn không khớp loader của project.
+
+Runtime và resource policy theo [AGENTS.md](../AGENTS.md). Adapter cloud/radar chỉ bổ sung config khi phase tương ứng được triển khai.
 
 ---
 
@@ -644,43 +617,26 @@ thresholds:
 | Gold marts + `realtime_alerts` (7d) | ~100.000 dòng | ~20 MB |
 | **Tổng cộng 6 tháng** | **< 400.000 dòng** | **< 150 MB** (gọn trong Free Tier!) |
 
-- **Lưu trữ & Warehouse Cloud:** Cloudflare R2 (10 GB free, 0 egress) hoặc GCS Singapore (~1 cent/tháng) + BigQuery Always Free (10 GB + 1 TB query/tháng) + Neon Free (1 GB, 100 CU-giờ/tháng).
-- **Compute 24/7 (tránh IP Mỹ):** Oracle Cloud Always Free (Singapore ARM) = **\$0**, hoặc VPS Singapore/EU/VN 4 GB RAM (~100–150k VNĐ/tháng).
-- **Dashboard:** Looker Studio / Streamlit Community Cloud = **\$0**, public portfolio hợp lệ.
+Các số dung lượng ở bảng trên là ước lượng kế hoạch, chưa phải số đo một lake đã vận hành 6 tháng. Lựa chọn dịch vụ cloud, region, quota và ngân sách sẽ được chốt ở Phase 3; xem [deployment](deployment.md).
 
 ---
 
-## 17. Cấu trúc repo đề xuất
+## 17. Cấu trúc repo
 
-```text
-crypto-quant-pipeline/
-  README.md
-  docker-compose.yml           # profiles: core, streaming, ui
-  .env.example
-  config/
-    pipeline.yaml
-  src/
-    common/                    # config, JSON logging, LakeWriter (file/s3/gs), TokenBucket, retry
-    providers/                 # binance.py, okx.py, defillama.py (bulk + single backfill)
-    ingestion/                 # batch_fetcher.py (ThreadPool), validator.py (Decimal), state.py
-    streaming/                 # ws_producer.py (:443), anomaly_consumer.py (Phase 2)
-    load/                      # export_gold.py (atomic parquet + Postgres/BQ upsert)
-  orchestration/
-    dags/                      # batch_hourly.py, batch_daily.py, watchdog.py, maintenance.py
-  dbt/
-    crypto_quant/              # mục 12.1
-  sql/
-    state/                     # DDL watermark, task_state, run_log, serving gold, realtime_alerts
-  dashboard/
-    app.py                     # Streamlit 4 tabs (Insights, Live Radar, Screener, Pipeline Ops)
-  tests/
-    unit/                      # validator, adapter, stale check, Decimal, parentProtocol agg
-    fixtures/                  # dữ liệu mẫu offline cho CI (tránh phụ thuộc mạng/geo-block)
-  docs/
-    adr/                       # ADR-001 (pivot domain), ADR-002 (batch 1h vs mapped task), ...
-  .github/workflows/
-    ci.yml                     # ruff, pytest, DagBag, dbt build (DuckDB fixtures), idempotency check
-```
+Cây thư mục hiện hành nằm trong [README](../README.md). Các đường dẫn chính:
+
+| Vị trí | Vai trò |
+|---|---|
+| `config/`, `dbt/seeds/` | Cấu hình và danh mục tài sản |
+| `scripts/` | Probe API, điều tra lệch giá và xuất CSV review hiện có |
+| `src/providers/`, `src/ingestion/`, `src/common/` | Module ingestion theo [plan Phase 1A](phase-1a-implementation-plan.md); phần nghiệp vụ chưa hoàn tất |
+| `dbt/` | Profile/project hiện có; model nghiệp vụ bổ sung theo phase |
+| `infra/runtime/`, `infra/dags/` | Runtime và DAG kiểm chứng; DAG nghiệp vụ dùng prefix `crypto_quant_` |
+| `tests/`, `.github/workflows/` | Fixtures/test và CI offline |
+| `docs/`, `HISTORY.md` | Thiết kế, runbook, báo cáo và nhật ký |
+| `.local/` | Lake, DuckDB, cấu hình thật và artifact ngoài Git |
+
+Không tạo thêm cây `orchestration/` hoặc bản Compose riêng từ tài liệu cũ. Mỗi module nghiệp vụ được thêm khi có logic và kiểm chứng tương ứng.
 
 ---
 
@@ -691,4 +647,8 @@ crypto-quant-pipeline/
 | **Spike (ĐÃ XONG 27/11/2026)** | Stress-test 50 mã Binance + OKX + DefiLlama + WebSocket `:443` | Đã có số liệu thật và khóa giải pháp cho 10 vấn đề (mục 7) |
 | **Phase 1 (Tuần 1–6)** | Batch `1h` + `1d` (1 task fetch đa luồng); Raw JSONL.gz + Bronze Parquet; dbt 3 lớp (DuckDB + partition pruning + tests đối soát); Postgres State & Serving; Streamlit 4 tab (chỉ đọc Serving/Parquet); CI đầy đủ | Chạy ổn định 2 tuần liên tục không can thiệp tay; 1 vòng `1h` < 20s; dbt tests + idempotency CI xanh; dashboard trả lời đủ insight ngành & screener |
 | **Phase 2 (Tuần 7–9)** | Nhánh 1 Insight Realtime: Binance WS `:443` → Redpanda (`raw.kline_5m`) → `anomaly-detector` đọc `asset_baseline_7d` → `realtime_alerts` + Telegram + Tab Live Radar | Reconnect ổn định qua chu kỳ 24h; phát hiện đúng vol spike/stealth accum; DLQ hoạt động khi mô phỏng message lỗi |
-| **Phase 3 (Tuần 10–12)** | Deploy bền 4–6 tháng: VPS Singapore/EU + R2/GCS + BigQuery (`dbt prod`) + Looker Studio / Streamlit Cloud + Budget Alert | Đối soát local vs cloud khớp tuyệt đối; public link chạy 24/7; chi phí trong ngân sách |
+| **Phase 3 (Tuần 10–12)** | Deploy bền 4–6 tháng: VPS Singapore/EU + R2/GCS + BigQuery (`dbt prod`) + Streamlit + Budget Alert | Đối soát local vs cloud khớp tuyệt đối; public link chạy 24/7; chi phí trong ngân sách |
+
+## Lịch sử chỉnh tài liệu
+
+- **2026-12-04:** Đổi tên tài liệu theo domain Crypto & DeFi, bỏ nội dung chuyển domain và các công nghệ/dataset ngoài phạm vi. Thay config/cây repo giả định bằng tham chiếu tới file hiện có; tách metadata Airflow khỏi DB project và giữ cloud/radar là thiết kế theo phase. Các tiêu chí dữ liệu chưa đạt tiếp tục theo báo cáo review.
