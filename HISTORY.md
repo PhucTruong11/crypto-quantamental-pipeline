@@ -12,6 +12,19 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-04 — Kiểm tra offline bộ mẫu 10 mã trước khi duyệt mở rộng
+
+**Giữ kết luận `review_required`; chưa kéo 50 mã.** [Báo cáo chi tiết](docs/api-review-10-2026-12-04.md) đối chiếu với ingestion design, implementation plan và requirements. Kiểm tra ngày 04/12 trên archive nhận ngày 03/12, không phải snapshot API mới.
+
+- Bật Docker Desktop; scheduler chung trước/sau là `created`, `Running=false`. Không bật shared services hay đổi trạng thái paused của DAG. Effective Compose và audit resource platform đạt; pool/SQL không được kiểm trực tiếp khi metadata/warehouse tắt.
+- Chạy lại trong runtime Docker, network `none`, không cấp credentials warehouse, archive mount chỉ đọc; container kết thúc exit code 0. **46/46 checksum đúng**, replay khớp report gốc, **8 CSV** khớp trường nguồn/metric/provenance; **28 test liên quan đạt**.
+- Xác nhận lại **8.771 nến**, 0 duplicate/invalid, TAO 156/156 ngày khả dụng và 60 ngày rollup Binance không mismatch. Replay report không chứng minh idempotency của Bronze/state.
+- Còn 11 cặp ngày lệch giá >1%, AAVE fees/revenue partial 6 metric, UNI TVL partial, METIS revenue source unavailable 3 metric, TAO/PEPE chưa cấu hình 14 metric. Tổng vẫn 46 ok / 7 partial / 3 source unavailable / 14 not configured.
+- Phát hiện cần chốt schema: OKX có giá scale 10 và volume scale 11; **117 ô OHLC** và **394 ô quote volume** có chữ số khác 0 vượt scale 9 trong implementation plan. Raw/CSV giữ nguyên; chưa sửa schema hoặc làm tròn.
+- Chưa có market cap đầy đủ theo asset; metadata nguồn AAVE/UNI có flag cần xác minh ý nghĩa trước khi dùng vào policy. Yêu cầu coverage 100% và phần Stablecoins trong requirements cần đối chiếu lại phạm vi.
+- Bằng chứng mới ở `.local/api-quality/2026-12-04-ten-review/`. Chưa thực hiện TVL history, Raw/Bronze nghiệp vụ, PostgreSQL watermark, merge lookback hoặc crash recovery; vẫn chờ duyệt trước mở rộng 50.
+- Sau khi người dùng chấp nhận báo cáo, dọn cấu trúc test: gộp hai file follow-up `test_source_quality.py` và `test_price_investigation.py` vào `test_api_probe.py`, giữ nguyên mọi assertion; xóa placeholder `test_slice2_common.py` đang trống. Các kiểm tra regression vẫn chạy trong CI, không xóa chỉ vì từng đạt.
+
 ## 2026-12-03 — Lấy mẫu 10 mã trong Docker, chờ duyệt mở rộng
 
 **Đã lấy dữ liệu thật đúng 10 mã; chưa có xác nhận chạy 50 mã cho lượt này.** Kết quả tổng thể `review_required` do các chênh giá và giới hạn fundamentals được giữ rõ trong báo cáo.
