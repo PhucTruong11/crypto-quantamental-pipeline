@@ -33,9 +33,11 @@ Danh mục dự kiến gồm Layer1, Layer2, DeFi, Infrastructure và Payments/M
 
 ## Kiến trúc hệ thống
 
-[![Kiến trúc đích Crypto & DeFi Lakehouse theo lớp. Luồng batch đi từ API qua Raw, Bronze, Silver, Gold và cổng chất lượng tới Serving. Detector nến 5 phút dùng baseline đã công bố.](docs/diagrams/03-phuong-an-b-bang-trang.png)](docs/diagrams/03-phuong-an-b-bang-trang.svg)
+[![Crypto & DeFi Quantamental Platform: overview — toàn cảnh 3 lớp Data Platform (DP1–DP4 và làn streaming 5 phút), Analytics/UI & Replay, Observability/Cloud Promotion và 7 trụ cột hạ tầng dùng chung.](docs/diagrams/04-overview.png)](docs/diagrams/04-overview.svg)
 
-Sơ đồ mô tả **kiến trúc đích hoàn chỉnh**. Theo mũi tên xanh từ Binance, OKX và DefiLlama đến Bronze Parquet, rồi qua dbt tới Streamlit. Nhánh realtime bên dưới lấy `asset_baseline_7d` từ Serving để đánh giá nến 5 phút vừa đóng. [Mở sơ đồ vector để phóng to](docs/diagrams/03-phuong-an-b-bang-trang.svg)
+Sơ đồ mô tả **kiến trúc đích hoàn chỉnh** kèm nhãn phân biệt phần đã nghiệm thu (`Phase 1A + Bronze`) với các phase kế tiếp (`Silver/Gold`, `Phase 2` streaming 5 phút và `Phase 3` Cloud).
+
+[Mở Overview dạng vector](docs/diagrams/04-overview.svg) · [System diagram (25 luồng)](docs/diagrams/05-system-diagram.svg) · [Deployment Local → Cloud](docs/diagrams/06-deployment-topology.svg) · [CI/CD, WAP & Fault Recovery](docs/diagrams/07-ci-cd-recovery.svg) · [Bản bảng trắng tóm tắt](docs/diagrams/03-phuong-an-b-bang-trang.svg) · [Tất cả sơ đồ](docs/diagrams/README.md)
 
 | Phân vùng | Trách nhiệm và ranh giới |
 |---|---|

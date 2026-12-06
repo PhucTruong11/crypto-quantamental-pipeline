@@ -27,4 +27,9 @@
 
 ## Sơ đồ kiến trúc đích
 
-[Kiến trúc đích theo lớp (bản B)](diagrams/03-phuong-an-b-bang-trang.svg) · [Bản 01 tổng thể](diagrams/01-kien-truc-tong-the.svg) · [Bản A kỹ thuật](diagrams/02-phuong-an-a-so-do-ky-thuat.svg)
+- **Bộ 4 Poster kỹ thuật chi tiết ([Mục lục sơ đồ](diagrams/README.md)):**
+  - [04 — Overview toàn cảnh 3 lớp](diagrams/04-overview.svg)
+  - [05 — System Diagram (Deployable Units & 25 luồng đánh số)](diagrams/05-system-diagram.svg)
+  - [06 — Deployment Topology (Local 8 GB → Non-US Cloud)](diagrams/06-deployment-topology.svg)
+  - [07 — CI/CD, WAP & Fault Recovery](diagrams/07-ci-cd-recovery.svg)
+- **Các bản tóm tắt trước đó:** [Kiến trúc đích theo lớp (bản B)](diagrams/03-phuong-an-b-bang-trang.svg) · [Bản 01 tổng thể](diagrams/01-kien-truc-tong-the.svg) · [Bản A kỹ thuật](diagrams/02-phuong-an-a-so-do-ky-thuat.svg)
