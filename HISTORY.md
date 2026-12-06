@@ -12,6 +12,58 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-06 — Nghiệm thu bốn view dbt Bronze
+
+Commit `2518c7d` đạt 63 test offline. Hai lượt build trên lake đã lưu ngày 05/12 đều đạt 4 model và 39 test dbt. Đối soát toàn bộ cột theo hai chiều cho 8.400 nến Binance giờ, 18.250 nến Binance ngày, 16.948 nến OKX ngày và 50 snapshot DefiLlama có 0 dòng lệch. Checksum của 739 file Parquet giữ nguyên. Fixture bắt được venue NULL, trùng khóa, sai ngày partition và thiếu cột. [Lệnh kiểm và phạm vi](docs/bronze-implementation-guide.md)
+
+## 2026-12-06 — Version/lịch sử danh mục và hướng dẫn Raw, dbt Bronze/Silver
+
+**Đã thêm version danh mục vào ingestion và kiểm ba case thành viên mới/rời/quay lại.** Không đổi seed 50 mã thật, không gọi API live hoặc sửa bộ Raw/Bronze thị trường ngày 05/12 trong lượt này.
+
+### Hợp đồng và implementation
+
+- `src/ingestion/universe.py` tạo snapshot `uv1_<SHA-256>` từ nội dung/mapping đã sort. Đảo thứ tự seed không tạo version mới; đổi nội dung tạo version mới. File snapshot ở `lake/universe/versions/<version>.json` bất biến và được dùng lại khi nội dung quay về bản cũ.
+- Loader kiểm đủ 50 active **trước** filter `--symbols`; chạy riêng BTC vẫn lưu full snapshot 50. Snapshot thiếu/duplicate/tampered bị từ chối. CLI replay lấy scope từ archive, chọn được mã hiện đã inactive; không phụ thuộc current seed để xác nhận mã archive.
+- Migration `002_universe_history.sql` thêm `state.<prefix>universe_version`, `universe_selection` và view `universe_membership`. Mỗi lần đổi version có một selection event; membership có khoảng `[effective_from, effective_to)` và mapping của phiên bản đó.
+- Selection ghi transaction dưới writer lock **trước fetch**, biểu diễn danh mục dự định xử lý; không đồng nghĩa dữ liệu của run đã hoàn tất. Hiệu lực là lúc quan sát config, không lấy từ cutoff nến/backfill và không tự dựng lại membership quá khứ của archive legacy.
+- Context/report và Raw metadata mới mang version. Replay kiểm version/checksum, dùng mapping cũ và **không kích hoạt lại universe cũ**. Row schema Bronze giữ nguyên; trace qua `_run_id` tới context. File version trên lake là bản lưu; selection PostgreSQL mới xác định phiên bản đã được kích hoạt.
+- Mã rời danh sách giữ watermark/dữ liệu; mã quay lại cùng identity dùng watermark cũ để bù. Chưa thêm auto-ranking top 50, asset registry hay tự gộp token migration/ticker reuse. Backfill live vẫn giới hạn active seed; listing coverage cho mã Binance vừa niêm yết cần metadata riêng đã kiểm.
+
+### Kiểm chứng
+
+- **57 test local đạt**, Ruff/compile đạt. Test version ổn định, snapshot immutable, full-scope/subset, archive không phụ thuộc seed hiện tại, invalid/tampered snapshot, đổi danh mục và replay inactive đều đạt. Đảo điều kiện nhận diện returning bị regression test bắt; khôi phục code rồi full suite lại đạt.
+- Chạy fixture HTTPX + **PostgreSQL thật** qua owner identity guard trong container `crypto-quant-universe-20261206`, caps 1 GiB / 1 CPU / 256 PID, không extra swap. Prefix riêng `uv_b3bee5b9_`, lake riêng `.local/universe-history/2026-12-06/lake`; không dùng admin.
+- Fixture dùng cửa sổ nến tổng hợp năm 1970, không phải market history thật: 50 mã A → thay BTC bằng XYZ → trở về A, rồi replay XYZ inactive. Kết quả **2 version / 3 selection event / 150 membership row / 51 ticker lịch sử**, 2.604 nến fixture cuối, BTC 52 / XYZ 4, 0 duplicate. Watermark BTC giữ khi rời và tiếp tục đúng khi quay lại. `effective_from` vẫn là thời điểm quan sát năm 2026, không backdate về cửa sổ fixture.
+- PostgreSQL chứng minh transaction rollback khi activation lỗi FK: không để lại version/event dở dang. Chạy lại cùng version không nhân event. Replay không đổi selection hiện hành hoặc watermark. Log/report/summary giữ trong `.local/universe-history/2026-12-06/`.
+- Docker ban đầu tắt; bật Desktop để kiểm DB, warehouse hiện hữu tự trở lại healthy. Không bật scheduler/control plane hoặc đổi lịch/paused state. Scheduler quan sát vẫn `Running=false`.
+- Rebuild `crypto-quant-runtime:local-v1` thành image `sha256:227e07bb7fd42b8627802618fdf930f24c5a2376d5e85be2ae08d9944805db1a`; kiểm import, full 50 snapshot và migration trong image không mount source, network none đạt. DB acceptance trước build dùng source/SQL bind read-only cùng code mới.
+- Kiểm lại **203/203 Raw checksum thị trường ngày 05/12 vẫn đúng**. Chất lượng nguồn của bộ cũ vẫn `review_required`; không coi fixture mới là một lượt đánh giá lại Binance/OKX/DefiLlama live.
+
+### Tài liệu tự triển khai
+
+- [Raw/columns](docs/raw-data-guide.md): vị trí lake thật, envelope/body archive, map 12/9 field, schema Parquet và trace `_raw_file`/hash/context. Hai ví dụ đọc Raw/schema đã chạy read-only.
+- [Quy ước dbt](docs/dbt-development-guide.md): project/profile, folder config, `ref`/`source`, macro reader/UTC/safe ratio, YAML và generic test khóa ghép. Tham khảo tổ chức từ `laplaptech_pipeline`, giữ dialect DuckDB, UTC và Decimal của Crypto; không sửa/chạy database LapLapTech.
+- [Bronze](docs/bronze-implementation-guide.md) cập nhật macro + universe hiện có. [Silver](docs/silver-implementation-guide.md) bổ sung 4 mẫu incremental, status DefiLlama và đối soát. Không dùng global max event/receipt để bỏ qua khóa lịch sử mới; chưa lọc lịch sử bằng current active seed.
+- Trích SQL/YAML/macro sang project tạm `.local/dbt-guide-validation/2026-12-06-m2h7_0pr/`: hai lượt trên lake thật đều đạt **8 model + 76 test**, row count và business hash ổn định, Decimal giữ `(38,18)`. Fixture riêng nạp được mã mới với event/receipt cũ, cập nhật correction, giữ BTC inactive và từ chối OHLC sai. Đây là kiểm mẫu, **chưa deploy model vào `dbt/` chính**.
+
+## 2026-12-05 — Hoàn thiện ingestion local và nghiệm thu đủ 50 mã
+
+**Đã triển khai và nghiệm thu Raw → Bronze → PostgreSQL State cho toàn danh mục. Chất lượng nguồn vẫn `review_required`.** [Báo cáo đủ 50 mã](docs/reports/phase-1a-acceptance-2026-12-05.md) có bảng coverage/metric từng mã và 11 chênh giá.
+
+- Chốt `DECIMAL(38,18)` thay scale 9/10 không chứa đủ dữ liệu OKX; vượt precision bị reject, không làm tròn. Raw giữ HTTP-decoded bytes gốc, SHA-256 và provenance; merge partition ZSTD giữ receipt mới hơn, replay cũ không hoàn tác bản sửa mới.
+- Viết common config/logger/token bucket/kernel lock/local writer; validator schema/closed/UTC/OHLC/stale/null; migration/state store với identity guard, PG advisory lock và lake UUID; runner/CLI/audit. Tái sử dụng provider đã kiểm chứng tại `src/providers/market.py`, giữ CLI probe tương thích.
+- Bật Docker Desktop và **chỉ warehouse** cần thiết; shared scheduler trước/trong/sau vẫn `Running=false`, không thay paused/lịch DAG. Container `quant`, 1 GiB / 1 CPU / 256 PID, không OOM, không dùng admin.
+- Binance 1h: `[2026-11-28T02:00Z, 2026-12-05T02:00Z)`; Binance/OKX 1d: `[2025-12-05T00:00Z, 2026-12-05T00:00Z)`; DefiLlama là snapshot nhận ngày 05/12 UTC.
+- **8.400 Binance 1h + 18.250 Binance 1d + 16.948 OKX 1d + 50 snapshot**, 0 duplicate/partition sai/quarantine. TAO 158/158 ngày khả dụng, 207 ngày trước listing; OKX CAKE/RUNE/FET `not_configured`. 147 dataset nến đạt, 300 ngày rollup Binance không mismatch quá `1e-8`.
+- Raw full có **203 response: 200 HTTP 200 và 3 HTTP 429**, retry phục hồi, 0 failure HTTP/parse cuối cùng. 203/203 checksum đúng, receipt `02:56:48.545571Z–02:57:09.021988Z`, 48.243.160 byte sau HTTP decoding. Container full khoảng 89 giây; chưa đo p95.
+- **197 task ok và 197 watermark thực PostgreSQL**, 3 task không cấu hình. Rerun cùng cutoff chỉ kéo lookback (153 response), 4 business hash giữ nguyên. Replay vào lake rỗng và replay Raw cũ về lake đã rerun đều **0 HTTP**, hash/row count khớp; watermark không lùi/đổi ngoài dự kiến.
+- Fault BTC 4h trước Bronze: 0 dòng, watermark NULL; sau Bronze trước commit: 4 dòng, watermark vẫn NULL. Hai lượt retry phục hồi 4 dòng duy nhất và commit state. DuckDB đọc độc lập xác minh đúng **331.836 ô số nến và 243 metric non-null** với trường nguồn.
+- **50 test local đạt**, Ruff/compile đạt. Integration offline kiểm cross-midnight, corrected price, cửa sổ Binance/OKX độc lập, rerun/replay và fault recovery. Nghiệm thu StateStore PostgreSQL thực chạy local riêng; chưa có job StateStore integration thực trên GitHub cho code mới.
+- Review kiểm thử: đảo điều kiện receipt cũ làm regression test thất bại đúng dự kiến; đã khôi phục code và full suite lại đạt 50/50. Gitleaks quét riêng các file thay đổi/untracked không phát hiện secret; 94 liên kết Markdown local hợp lệ. Audit resource cuối lượt đạt, không có runtime còn chạy; pool không đọc trực tiếp vì metadata đang tắt.
+- Full window vẫn **11/16.948 cặp giá lệch >1%**: TRX 2, ZK 1, METIS 8. Fundamentals: **243 ok / 25 partial / 4 source_unavailable / 1 unavailable / 77 not_configured**; total thiếu giữ NULL, subtotal và lý do giữ trong metadata. Không coi nguồn đã sạch 100%.
+- Evidence chính `.local/phase1a/2026-12-05/lake/`, prefix `p1a50_`; bản replay/fault riêng cùng evidence root. [Implementation/CLI](docs/ingestion-runbook.md) thay các slice cũ “chờ code”; README và hợp đồng precision được cập nhật.
+- **Chưa làm:** TVL history, Silver/Gold nghiệp vụ, Serving publish, DAG tự động hoặc cloud. Atomic theo partition/task; chưa kiểm hard power-loss. Dữ liệu nghiệm thu nằm ở lake riêng, không tự chép sang `.local/lake` mặc định.
+
 ## 2026-12-04 — Dọn phạm vi và cấu trúc tài liệu
 
 - Đổi ba file mang tên domain cũ thành `docs/architecture.md`, `docs/requirements.md`, `docs/deployment.md`; cập nhật mục lục và liên kết tương đối để đọc trên GitHub hoặc máy khác.
@@ -21,7 +73,7 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 
 ## 2026-12-04 — Kiểm tra offline bộ mẫu 10 mã trước khi duyệt mở rộng
 
-**Giữ kết luận `review_required`; chưa kéo 50 mã.** [Báo cáo chi tiết](docs/api-review-10-2026-12-04.md) đối chiếu với ingestion design, implementation plan và requirements. Kiểm tra ngày 04/12 trên archive nhận ngày 03/12, không phải snapshot API mới.
+**Giữ kết luận `review_required`; chưa kéo 50 mã.** [Báo cáo chi tiết](docs/reports/api-review-10-2026-12-04.md) đối chiếu với ingestion design, implementation plan và requirements. Kiểm tra ngày 04/12 trên archive nhận ngày 03/12, không phải snapshot API mới.
 
 - Bật Docker Desktop; scheduler chung trước/sau là `created`, `Running=false`. Không bật shared services hay đổi trạng thái paused của DAG. Effective Compose và audit resource platform đạt; pool/SQL không được kiểm trực tiếp khi metadata/warehouse tắt.
 - Chạy lại trong runtime Docker, network `none`, không cấp credentials warehouse, archive mount chỉ đọc; container kết thúc exit code 0. **46/46 checksum đúng**, replay khớp report gốc, **8 CSV** khớp trường nguồn/metric/provenance; **28 test liên quan đạt**.
@@ -89,7 +141,7 @@ Thư mục cục bộ `.local/api-quality/2026-12-03-ten-docker/capture/`, giữ
 
 ## 2026-12-02 — Xử lý TAO, lệch giá hai sàn và DefiLlama
 
-**Đã triển khai và kiểm thử lại logic xử lý ngoại lệ. Dữ liệu tổng thể vẫn `review_required`.** [Báo cáo follow-up](docs/data-quality-followup-2026-12-02.md) giữ số đo trước/sau và hướng dẫn chạy lại.
+**Đã triển khai và kiểm thử lại logic xử lý ngoại lệ. Dữ liệu tổng thể vẫn `review_required`.** [Báo cáo follow-up](docs/reports/data-quality-followup-2026-12-02.md) giữ số đo trước/sau và hướng dẫn chạy lại.
 
 ### Thay đổi
 
@@ -144,7 +196,7 @@ Artifact mới tại `.local/api-quality/2026-12-02-quality-v2/` và `.local/api
 - Kiểm Decimal, OHLC, volume/trade count/taker volume, UTC, nến đóng, khóa trùng, khoảng thiếu và đối soát giá hai sàn.
 - Thêm replay offline để đánh giá lại cùng bộ response, xuất báo cáo JSON/Markdown và [16 test probe](tests/unit/test_api_probe.py).
 
-Đây là script khảo sát nguồn. Raw JSONL nghiệp vụ, Bronze Parquet và state PostgreSQL trong [kế hoạch Phase 1A](docs/phase-1a-implementation-plan.md) chưa được nghiệm thu bởi lần chạy này.
+Đây là script khảo sát nguồn. Raw JSONL nghiệp vụ, Bronze Parquet và state PostgreSQL trong [kế hoạch Phase 1A](docs/ingestion-runbook.md) chưa được nghiệm thu bởi lần chạy này.
 
 ### Phạm vi đo
 
@@ -231,14 +283,14 @@ Giá trị thiếu được giữ `null`, số 0 thực tế được giữ là 
 
 ### Bằng chứng và bước tiếp theo
 
-- [Báo cáo khảo sát chi tiết](docs/api-quality-2026-12-02.md) giải thích số đo, ngoại lệ và cách chạy script.
+- [Báo cáo khảo sát chi tiết](docs/reports/api-quality-2026-12-02.md) giải thích số đo, ngoại lệ và cách chạy script.
 - Mẫu cục bộ tại `.local/api-quality/{discovery,2026-12-02-smoke,2026-12-02-universe}/`.
 - Lượt 50 mã có `run.json`, `manifest.jsonl`, `raw/`, `report.json`, `report.md` và `report-replay.*`.
-- Tiếp theo cần kiểm chứng Raw JSONL/Bronze, watermark sau ghi bền vững, gap/lookback, lỗi ghi/commit và rerun trên dữ liệu chồng lấn theo [kế hoạch nghiệm thu Phase 1A](docs/phase-1a-plan-2026-11-30.md).
+- Tiếp theo cần kiểm chứng Raw JSONL/Bronze, watermark sau ghi bền vững, gap/lookback, lỗi ghi/commit và rerun trên dữ liệu chồng lấn theo [kế hoạch nghiệm thu Phase 1A](https://github.com/PhucTruong11/crypto-quantamental-pipeline/blob/35e46da8b7b3c973364972756e3c982690dc1c68/docs/phase-1a-plan-2026-11-30.md).
 
 ## 2026-12-01 — Cấu hình Phase 1A và nền tảng repository
 
-**Đã triển khai Slice 1**, theo commit `c802340` và [kế hoạch các slice](docs/phase-1a-implementation-plan.md).
+**Đã triển khai Slice 1**, theo commit `c802340` và [kế hoạch các slice](docs/ingestion-runbook.md).
 
 - Pin dependencies, bổ sung `src/config/sql` vào Docker context và cấu hình import/test.
 - Tạo `config/pipeline.yaml`, danh mục 50 mã thuộc 5 ngành và test kiểm tra cấu hình/seed.

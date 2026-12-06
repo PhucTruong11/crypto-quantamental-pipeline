@@ -14,6 +14,7 @@ from src.common.rate_limit import request_hook
 from src.ingestion.audit import audit_lake
 from src.ingestion.schemas import CANDLE_ARROW_SCHEMA, DEFILLAMA_ARROW_SCHEMA
 from src.ingestion.validator import fundamental_row, validate_candles
+from src.ingestion.universe import build_snapshot, context_snapshot, save_snapshot
 from src.providers.market import DAY, HOUR, Capture, ReplayCapture, decode_payload, probe
 
 DATASETS = {"binance_1h": "binance_ohlcv_1h", "binance_1d": "binance_ohlcv_1d", "okx_1d": "okx_ohlcv_1d"}
@@ -24,9 +25,10 @@ class InjectedFault(RuntimeError):
 
 
 class RawReplayCapture(ReplayCapture):
-    def __init__(self, folder, source_root):
+    def __init__(self, folder, source_root, universe_version=None):
         super().__init__(folder)
         self.source_root = source_root
+        self.universe_version = universe_version
         self.manifest = [json.loads(line) for line in (folder / "manifest.jsonl").read_text().splitlines()]
 
     def verify(self, record):
@@ -36,6 +38,10 @@ class RawReplayCapture(ReplayCapture):
         metadata, body = LocalLakeWriter.read_raw(path)
         if metadata["body_sha256"] != record["body_sha256"] or metadata["received_at"] != record["received_at"]:
             raise ValueError("Raw manifest provenance mismatch")
+        if metadata.get("universe_version") != record.get("universe_version") or (
+            self.universe_version is not None and record.get("universe_version") != self.universe_version
+        ):
+            raise ValueError("Raw universe version mismatch")
         return body
 
     def get(self, label, url, params=None):
@@ -76,7 +82,9 @@ def make_context(cfg, state, job, end, start=None, dataset=None):
             if own[key][0] % step or own[key][0] >= own[key][1]:
                 raise ValueError("Window must be nonempty and aligned to UTC interval")
         by_asset[asset["symbol"]] = own
+    snapshot = cfg.universe_snapshot or build_snapshot(cfg.universe)
     return {"end": cutoff, "windows": windows, "asset_windows": by_asset, "universe": cfg.universe,
+            "universe_snapshot": snapshot, "universe_version": snapshot["version"],
             "datasets": selected, "include_fundamentals": job in {"all", "daily"},
             "threshold_pct": values["thresholds"]["cross_exchange_max_diff_pct"],
             "quality_policy": cfg.quality_policy, "max_workers": values["providers"]["max_workers"],
@@ -88,6 +96,9 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
     report = {"run_id": run_id, "status": "running", "source_quality": source_report["summary"],
               "assessment": source_report["assessment"], "tasks": [], "errors": [], "windows": context["windows"],
               "asset_windows": context["asset_windows"], "raw_checksums_verified": 0}
+    report |= {"universe_version": context_snapshot(context)["version"],
+               "universe_selection": context.get("universe_selection"),
+               "legacy_universe_context": "universe_snapshot" not in context}
     for record in archive.manifest:
         archive.verify(record)
         report["raw_checksums_verified"] += 1
@@ -211,13 +222,20 @@ def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=No
             state.begin(run_id)
             if replay_run:
                 context = json.loads((replay_run / "context.json").read_text())
+                snapshot = context_snapshot(context)
                 source_report = json.loads((replay_run / "source-report.json").read_text())
                 if replay_symbols:
-                    context["universe"] = [a for a in context["universe"] if a["symbol"] in set(replay_symbols.split(","))]
+                    selected = set(replay_symbols.split(","))
+                    if selected - {a["symbol"] for a in context["universe"]}:
+                        raise ValueError("Replay symbol was not captured by this run")
+                    context["universe"] = [a for a in context["universe"] if a["symbol"] in selected]
                 source_root = source_root or replay_run.parents[1]
-                archive = RawReplayCapture(replay_run, source_root)
+                archive = RawReplayCapture(replay_run, source_root, context.get("universe_version"))
             else:
                 context = make_context(cfg, state, job, end or datetime.now(UTC), start, dataset)
+                snapshot = context_snapshot(context)
+                context["universe_snapshot_path"] = save_snapshot(cfg.lake_root, snapshot)
+                context["universe_selection"] = state.activate_universe(snapshot, run_id)
                 folder = cfg.lake_root / ".runs" / run_id
                 folder.mkdir(parents=True)
                 atomic_write(folder / "context.json", json_bytes(context))
@@ -227,13 +245,13 @@ def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=No
                     event_hooks={"request": [request_hook(cfg.values["providers"]["rate_limit_weight_per_min"])]})
                 try:
                     source_report = probe(Capture(folder, client, retries=cfg.values["providers"]["max_retries"],
-                        pause=0, writer=LocalLakeWriter(cfg.lake_root)), context)
+                        pause=0, writer=LocalLakeWriter(cfg.lake_root), universe_version=snapshot["version"]), context)
                 finally:
                     if owned_client:
                         client.close()
                 atomic_write(folder / "source-report.json", json_bytes(source_report))
                 replay_run, source_root = folder, cfg.lake_root
-                archive = RawReplayCapture(folder, cfg.lake_root)
+                archive = RawReplayCapture(folder, cfg.lake_root, snapshot["version"])
             report = publish(cfg, state, archive, context, source_report, run_id, fault)
             report |= {"archive": str(replay_run), "source_root": str(source_root), "replay": job == "replay-from-raw"}
             report["source_api_requests"] = 0 if job == "replay-from-raw" else len(archive.manifest)

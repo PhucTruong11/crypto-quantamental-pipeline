@@ -61,6 +61,44 @@ docker compose --profile tools run --rm --no-deps runtime
 python -B ../airflow-platform/check_resources.py
 ```
 
+### Ingestion Phase 1A
+
+Nghiệm thu ngày 05/12 dùng lake **`.local/phase1a/2026-12-05/lake`**, prefix **`p1a50_`**; dữ liệu này không nằm trong `.local/lake` mặc định. Giữ `.lake-id` khi backup/copy lake, và dùng cùng prefix khi tiếp tục incremental. Prefix đã gắn một lake không được dùng cho lake rỗng khác. [Báo cáo](reports/phase-1a-acceptance-2026-12-05.md) · [CLI/hợp đồng](ingestion-runbook.md).
+
+Các lệnh ghi dưới đây chỉ chạy khi có yêu cầu ingestion cụ thể, warehouse đã healthy và không có writer khác. Chúng không bật scheduler; không gọi lại provision cho mỗi lần chạy.
+
+```powershell
+# Kiểm scheduler trước; nếu đang bật thì dừng và xem trạng thái platform trước khi tiếp tục.
+$schedulerRunning = docker inspect airflow-platform-airflow-scheduler-1 --format '{{.State.Running}}'
+if ($schedulerRunning -ne 'false') { throw 'Shared scheduler must remain off' }
+
+$ingestionLake = (Resolve-Path .local/phase1a/2026-12-05/lake).Path
+docker run --rm --network laplaptech-lab --memory 1024m --memory-swap 1024m --cpus 1 --pids-limit 256 `
+  --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,size=64m `
+  --env-file .env --env-file .local/owner.env --env LAKE_URI=file:///data/lake `
+  --mount "type=bind,source=$ingestionLake,target=/data/lake" `
+  --entrypoint python crypto-quant-runtime:local-v1 -m src.ingestion.cli all `
+  --to 2026-12-05T02:00:00Z --state-table-prefix p1a50_
+```
+
+Mốc `--to` là cutoff đã nghiệm thu; thay cutoff chỉ khi muốn kéo cửa sổ mới. `all` mặc định 50 mã, `hourly` chỉ Binance 1h, `daily` chỉ hai dataset ngày + snapshot. `audit` đọc Parquet không cần PostgreSQL. Exit 0 chỉ xác nhận execution; đọc riêng `assessment/source_quality` để thấy dữ liệu thiếu và lệch giá.
+
+Đọc lại bằng chứng hiện có bằng DuckDB + PostgreSQL (không gọi API, không ghi state):
+
+```powershell
+$evidenceRoot = (Resolve-Path .local/phase1a/2026-12-05).Path
+$scriptRoot = (Resolve-Path scripts).Path
+docker run --rm --network laplaptech-lab --memory 1024m --memory-swap 1024m --cpus 1 --pids-limit 256 `
+  --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,size=64m `
+  --env-file .env --env-file .local/owner.env `
+  --mount "type=bind,source=$evidenceRoot,target=/evidence" `
+  --mount "type=bind,source=$scriptRoot,target=/validation,readonly" `
+  --entrypoint python crypto-quant-runtime:local-v1 /validation/verify_phase1a.py /evidence `
+  --output /evidence/acceptance-summary.json
+```
+
+`project_warehouse` MCP reader chỉ có Serving nên không dùng để vượt quyền đọc State. Kiểm State ở đây qua runtime owner guard trong phạm vi nghiệm thu đã yêu cầu. Để đọc lake nghiệm thu bằng DuckDB, dùng [hướng dẫn Bronze](bronze-implementation-guide.md). Ingestion hiện chạy thủ công qua CLI.
+
 ### Profile streaming và RAM
 
 Khi bật toàn bộ Airflow, baseline theo policy là 7424/8192 MiB, đã tính pool task và headroom. Redpanda một mình dùng hết 768 MiB còn lại. Kiểm tra cả các service tùy chọn của project khác trước khi bật. Lệnh dưới đây chuyển từ UI của Crypto sang broker và giữ nguyên dữ liệu topic sau khi dừng.

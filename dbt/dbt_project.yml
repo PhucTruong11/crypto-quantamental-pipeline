@@ -3,3 +3,17 @@ version: '1.0'
 config-version: 2
 profile: crypto_quant
 model-paths: [models]
+macro-paths: [macros]
+test-paths: [tests]
+models:
+  crypto_quant:
+    bronze:
+      +enabled: "{{ target.name != 'smoke' }}"
+      +materialized: view
+      +schema: bronze
+      +tags: [bronze]
+    silver:
+      +enabled: "{{ target.name != 'smoke' }}"
+      +materialized: view
+      +schema: silver
+      +tags: [silver]

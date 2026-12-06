@@ -8,8 +8,8 @@
 
 ## Phạm vi và bằng chứng
 
-- Script [probe_market_apis.py](../scripts/probe_market_apis.py) dùng HTTPX đã pin, Python local, xử lý tuần tự với khoảng nghỉ 150 ms giữa các request.
-- Đọc danh mục 50 mã từ [seed](../dbt/seeds/dim_asset_universe.csv) và số lượng giờ/ngày, retry, timeout, threshold từ [pipeline.yaml](../config/pipeline.yaml).
+- Script [probe_market_apis.py](../../scripts/probe_market_apis.py) dùng HTTPX đã pin, Python local, xử lý tuần tự với khoảng nghỉ 150 ms giữa các request.
+- Đọc danh mục 50 mã từ [seed](../../dbt/seeds/dim_asset_universe.csv) và số lượng giờ/ngày, retry, timeout, threshold từ [pipeline.yaml](../../config/pipeline.yaml).
 - Mẫu 5 mã BTC, ETH, SOL, AAVE, UNI chạy trước, sau đó mở rộng 50 mã.
 - Binance dùng spot USDT. OKX kiểm tra `instType=SPOT`, trạng thái `live`, base/quote khớp seed trước khi so sánh.
 - Mốc chốt nến là `2026-12-02T09:00:00Z`. Cửa sổ là nửa mở `[start, end)`.
