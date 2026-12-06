@@ -1,7 +1,7 @@
 ---
 name: Công việc theo phase
 about: Theo dõi một đầu việc và bằng chứng nghiệm thu.
-title: "[Phase 1A] "
+title: "[Phase] "
 ---
 
 ## Mục tiêu
