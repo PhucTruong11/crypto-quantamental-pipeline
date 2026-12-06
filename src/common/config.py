@@ -38,15 +38,20 @@ class PipelineConfig:
     quality_policy: dict
     lake_root: Path
     state_prefix: str = ""
+    universe_snapshot: dict | None = None
 
     @classmethod
-    def load(cls, symbols=None, lake_uri=None, state_prefix=""):
+    def load(cls, symbols=None, lake_uri=None, state_prefix="", archived_universe=None):
+        from src.ingestion.universe import build_snapshot
+
         cfg = yaml.safe_load((ROOT / "config/pipeline.yaml").read_text(encoding="utf-8"))
-        with (ROOT / cfg["universe"]["seed_file"]).open(encoding="utf-8", newline="") as handle:
-            assets = [r for r in csv.DictReader(handle) if r["is_active"] == "true"]
+        if archived_universe is None:
+            with (ROOT / cfg["universe"]["seed_file"]).open(encoding="utf-8", newline="") as handle:
+                assets = [r for r in csv.DictReader(handle) if r["is_active"] == "true"]
+        else:
+            assets = archived_universe
+        snapshot = build_snapshot(assets, cfg["universe"]["size"] if archived_universe is None else None)
         names = [a["symbol"] for a in assets]
-        if len(set(names)) != len(names) or len(assets) != cfg["universe"]["size"]:
-            raise ValueError("Invalid active universe size or duplicate symbols")
         selected = set(symbols.split(",")) if symbols else set(names)
         if selected - set(names):
             raise ValueError("Unknown symbols: " + ",".join(sorted(selected - set(names))))
@@ -56,4 +61,4 @@ class PipelineConfig:
         if state_prefix:
             identifier(state_prefix)
         policy = yaml.safe_load((ROOT / "config/source_quality.yaml").read_text(encoding="utf-8"))
-        return cls(cfg, assets, policy, lake_path(lake_uri or os.getenv("LAKE_URI", ".local/lake")), state_prefix)
+        return cls(cfg, assets, policy, lake_path(lake_uri or os.getenv("LAKE_URI", ".local/lake")), state_prefix, snapshot)

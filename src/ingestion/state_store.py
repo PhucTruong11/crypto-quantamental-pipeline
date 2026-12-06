@@ -1,10 +1,11 @@
 """Project-identity guarded state; no owner/admin fallback on denied access."""
 import json
 import uuid
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 from src.common.config import ROOT, identifier
 from src.common.lake_writer import atomic_write
+from src.ingestion.universe import build_snapshot, membership_changes
 
 try:
     from infra.runtime.db import connect
@@ -32,9 +33,9 @@ class StateStore:
         if not identity_file.exists():
             atomic_write(identity_file, uuid.uuid4().hex.encode())
         lake_id = uuid.UUID(identity_file.read_text().strip()).hex
-        template = (ROOT / "sql/state/001_ingestion_state.sql").read_text()
         with self.connection.transaction():
-            self.connection.execute(template.replace("{prefix}", self.prefix))
+            for path in sorted((ROOT / "sql/state").glob("*.sql")):
+                self.connection.execute(path.read_text().replace("{prefix}", self.prefix))
             self.connection.execute(f"INSERT INTO {self.table('ingestion_scope')} (lake_id) VALUES (%s) ON CONFLICT DO NOTHING", (lake_id,))
             bound = self.connection.execute(f"SELECT lake_id FROM {self.table('ingestion_scope')}").fetchone()[0]
             if bound != lake_id:
@@ -46,6 +47,37 @@ class StateStore:
 
     def begin(self, run_id):
         self.connection.execute(f"INSERT INTO {self.table('pipeline_run_log')} (run_id,status) VALUES (%s,'running')", (run_id,))
+
+    def activate_universe(self, snapshot, run_id):
+        if build_snapshot(snapshot["assets"]) != snapshot:
+            raise ValueError("Universe snapshot checksum mismatch")
+        current = {a["symbol"] for a in snapshot["assets"]}
+        with self.connection.transaction():
+            previous = self.connection.execute(f"""SELECT s.selection_seq,s.universe_version,
+                s.observed_at,s.run_id,v.snapshot FROM {self.table('universe_selection')} s
+                JOIN {self.table('universe_version')} v ON v.version=s.universe_version
+                ORDER BY s.selection_seq DESC LIMIT 1""").fetchone()
+            if previous and previous[1] == snapshot["version"]:
+                if previous[4] != snapshot:
+                    raise ValueError("Stored universe snapshot differs from its version")
+                row, changes = previous[:4], membership_changes(current, current, current)
+            else:
+                seen = {r[0] for r in self.connection.execute(f"""SELECT DISTINCT member->>'symbol'
+                    FROM {self.table('universe_version')} v
+                    CROSS JOIN LATERAL jsonb_array_elements(v.snapshot->'assets') AS member""").fetchall()}
+                prior = {a["symbol"] for a in previous[4]["assets"]} if previous else set()
+                changes = membership_changes(prior, current, seen)
+                self.connection.execute(f"INSERT INTO {self.table('universe_version')} (version,snapshot) VALUES (%s,%s::jsonb) ON CONFLICT DO NOTHING",
+                    (snapshot["version"], json.dumps(snapshot)))
+                stored = self.connection.execute(f"SELECT snapshot FROM {self.table('universe_version')} WHERE version=%s", (snapshot["version"],)).fetchone()[0]
+                if stored != snapshot:
+                    raise ValueError("Immutable stored universe version collision")
+                row = self.connection.execute(f"""INSERT INTO {self.table('universe_selection')}
+                    (universe_version,run_id,changes) VALUES (%s,%s,%s::jsonb)
+                    RETURNING selection_seq,universe_version,observed_at,run_id""",
+                    (snapshot["version"], run_id, json.dumps(changes))).fetchone()
+        return {"selection_seq": row[0], "universe_version": row[1],
+                "effective_from": row[2].astimezone(UTC).isoformat(), "selected_by_run": row[3], **changes}
 
     def record(self, run_id, symbol, dataset, status, rows, detail, watermark=None):
         if watermark is not None and watermark.utcoffset() != timedelta(0):

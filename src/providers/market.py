@@ -55,11 +55,12 @@ def decode_payload(body, url):
 
 
 class Capture:
-    def __init__(self, folder, client, retries=4, pause=0.15, weight_threshold=3000, writer=None):
+    def __init__(self, folder, client, retries=4, pause=0.15, weight_threshold=3000, writer=None, universe_version=None):
         self.folder, self.client, self.retries, self.pause = folder, client, retries, pause
         self.weight_threshold = weight_threshold
         self.blocked = set()
         self.writer, self.manifest_lock = writer, threading.Lock()
+        self.universe_version = universe_version
         (folder / "raw").mkdir(exist_ok=True)
 
     def get(self, label, url, params=None):
@@ -89,6 +90,8 @@ class Capture:
                                            "x-mbx-used-weight-1m", "last-modified", "age"}}}
             if self.writer is not None:
                 record["run_id"] = self.folder.name
+                if self.universe_version is not None:
+                    record["universe_version"] = self.universe_version
                 parts = label.split("/")
                 dataset = f"ohlcv_{parts[2]}" if len(parts) == 4 else parts[-1].lower()
                 record["business_raw_file"] = self.writer.raw(parts[0], dataset, body, record.copy())

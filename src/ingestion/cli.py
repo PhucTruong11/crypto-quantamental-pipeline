@@ -29,7 +29,8 @@ def main(argv=None):
         parser.error("Replay requires --replay-run referencing its archived context")
     if args.job == "backfill" and not (args.dataset and args.start and args.end):
         parser.error("Backfill requires --dataset, --from and --to")
-    cfg = PipelineConfig.load(args.symbols, args.lake_uri, args.state_table_prefix)
+    archived = json.loads((args.replay_run / "context.json").read_text())["universe"] if args.job == "replay-from-raw" else None
+    cfg = PipelineConfig.load(args.symbols, args.lake_uri, args.state_table_prefix, archived_universe=archived)
     if args.job == "audit":
         report = audit_lake(cfg.lake_root)
     else:
@@ -41,7 +42,7 @@ def main(argv=None):
     if args.report:
         atomic_write(args.report, json_bytes(report))
     print(json.dumps(report if args.job == "audit" else {k: report[k] for k in
-        ["run_id", "status", "assessment", "source_quality", "task_status_counts", "configured_success_pct", "source_api_requests", "archive", "audit"]}, default=str, indent=2))
+        ["run_id", "status", "assessment", "universe_version", "universe_selection", "source_quality", "task_status_counts", "configured_success_pct", "source_api_requests", "archive", "audit"]}, default=str, indent=2))
     return 0 if args.job == "audit" or report["status"] == "completed" else 2
 
 
