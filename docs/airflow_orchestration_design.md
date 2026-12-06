@@ -4,6 +4,8 @@
 
 > **Trạng thái:** Thiết kế DAG nghiệp vụ chưa triển khai; hiện chỉ có DAG kiểm chứng `crypto_quant_platform_check`. Shared scheduler giữ tắt. Tên pool/cron trong thiết kế không tự đăng ký hay bật lịch; vận hành theo [AGENTS.md](../AGENTS.md) và [Docker local](docker-local.md).
 
+> `compute_dbt_lookback` bên dưới là phương án tối ưu cho DAG tương lai. Silver local đối soát từng khóa và receipt theo [hướng dẫn Silver](silver-implementation-guide.md). Chỉ giới hạn scan khi danh sách partition bao phủ cả backfill và replay dữ liệu cũ.
+
 ---
 
 ## 1. Tầm nhìn & Triết lý Điều phối (Project Vision)

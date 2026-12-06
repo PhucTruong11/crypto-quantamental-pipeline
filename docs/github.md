@@ -10,19 +10,13 @@ Workflow `CI` chạy khi có PR vào `main` hoặc `develop`, khi push vào hai 
 
 | Check | Phạm vi kiểm chứng |
 |---|---|
-| `Python & dbt` | Ruff, compile Python, identity guard, test offline probe/export API và build lại `platform_probe` hai lần trên DuckDB tạm. Kiểm Decimal, nến đóng, null/partial, checksum/replay và đọc Parquet fixture. |
+| `Python & dbt` | Ruff, compile Python, identity guard, test offline probe/export API và build lại bốn view Bronze cùng `platform_probe` trên DuckDB tạm. Kiểm Decimal, nến đóng, null/partial, checksum/replay và đọc Parquet fixture. |
 | `Docker runtime` | Build Dockerfile của project. Tạo PostgreSQL 16 riêng trong job với owner/reader fixture, chạy entrypoint hiện có dưới giới hạn 1 GiB / 1 CPU, kiểm rollback, dbt và Parquet. Thử reader đọc Serving và bị từ chối ghi hoặc đọc schema State. |
 | `Secrets` | Gitleaks v8.30.1 quét toàn bộ lịch sử Git mà checkout tải về, che giá trị phát hiện trong log. |
 
-Mỗi job tự tạo môi trường thử. Các mật khẩu `ci-*-only` trong fixture chỉ dùng cho PostgreSQL tạm của GitHub-hosted runner. Workflow xử lý fixture offline bằng target `smoke`, lake tạm và database DuckDB tạm. Actions checkout/setup-python được pin commit SHA; Dependabot kiểm cập nhật Actions mỗi tháng.
+Target `smoke` kiểm `platform_probe`. [Test Bronze](../tests/integration/test_dbt_bronze.py) dùng target `dev`, lake Parquet fixture và file DuckDB riêng. [Test ingestion](../tests/integration/test_phase1a_pipeline.py) kiểm watermark, backfill, replay, fault recovery và đổi danh mục bằng nguồn offline. PostgreSQL trong job Docker kiểm runtime và quyền reader. Bằng chứng StateStore trên PostgreSQL thật thuộc [lượt nghiệm thu local](reports/phase-1a-acceptance-2026-12-05.md).
 
-## Phạm vi hiện tại và phần cần bổ sung
-
-Code hiện có gồm runtime hạ tầng, model `platform_probe`, DAG kiểm chứng `crypto_quant_platform_check` và ba script khảo sát/điều tra/xuất mẫu API trong `scripts/`. CI kiểm các đường chạy fixture cùng quyền đọc của reader. Kiểm tra build lại model fixture chỉ chứng minh tính lặp lại của model mẫu.
-
-Các test probe đã kiểm nến đóng, khoảng thiếu, mapping/null và replay archive offline. Test nghiệp vụ ghi Bronze, watermark, merge lookback và crash recovery vẫn cần triển khai theo [plan Phase 1A](phase-1a-plan-2026-11-30.md). Test API được gom trong `tests/unit/test_api_probe.py` và `test_export_api_review.py`; fixture hữu hạn không gọi nguồn live từ CI.
-
-`BudgetDockerOperator` và resource policy thuộc repo `airflow-platform`. Check Python hiện biên dịch cú pháp file DAG. Kiểm tra DagBag thật cần image platform và policy đúng phiên bản. Khi triển khai DAG nghiệp vụ, tích hợp bước import riêng theo hợp đồng platform và đối chiếu với [runbook local](docker-local.md).
+Actions được pin theo SHA. Dependabot kiểm phiên bản Actions hằng tháng. DAG nghiệp vụ cần một lượt import và kiểm chứng riêng trên shared platform khi triển khai.
 
 ## Chạy lại kiểm tra trên máy
 
@@ -41,7 +35,7 @@ Phần Docker/PostgreSQL chạy trên runner CI. File `tests/ci/postgres.sql` t�
 
 Description đề xuất bằng tiếng Anh để người xem GitHub hiểu phạm vi và trạng thái của project.
 
-> Crypto & DeFi quantamental lakehouse in development. Binance, OKX and DefiLlama data with Python, dbt, DuckDB, PostgreSQL and Airflow. Local infrastructure validated; ingestion implementation planned.
+> Crypto & DeFi quantamental lakehouse. Binance, OKX and DefiLlama ingestion with exact Raw/Bronze data, incremental watermarks and replay validation. Built with Python, dbt, DuckDB, PostgreSQL and Airflow; local ingestion validated, analytics in development.
 
 Topics đề xuất là `data-engineering`, `crypto`, `defi`, `quantamental`, `lakehouse`, `python`, `dbt`, `duckdb`, `postgresql`, `apache-airflow` và `docker`. Thêm Website khi có dashboard public đã kiểm chứng.
 

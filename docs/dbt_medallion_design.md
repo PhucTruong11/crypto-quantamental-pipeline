@@ -2,7 +2,7 @@
 
 > Phiên bản: 2.0 | Phạm vi: `dbt-duckdb` (dev/CI) + `dbt-bigquery` (prod) | Liên kết: [architecture.md](architecture.md) · [ingestion_design.md](ingestion_design.md) · [airflow_orchestration_design.md](airflow_orchestration_design.md)
 
-> **Trạng thái:** Thiết kế model nghiệp vụ và target cloud chưa triển khai. Hiện repo có `platform_probe` trên DuckDB; các ví dụ SQL/profile ở dưới là thiết kế, không thay [profile hiện có](../dbt/profiles.yml).
+> DuckDB local có [bốn view Bronze](bronze-implementation-guide.md) và `platform_probe`. Các lớp Silver, Gold, Serving và target BigQuery bên dưới là thiết kế. [Profile đang dùng](../dbt/profiles.yml) · [Quy ước dbt](dbt-development-guide.md) · [Mẫu Silver](silver-implementation-guide.md)
 
 ---
 
@@ -12,67 +12,16 @@ Nếu **Ingestion** đưa dữ liệu sạch vào Lake và **Airflow** lo lịch
 
 **5 nguyên tắc vàng của tầng dbt trong dự án này:**
 1. **Một bộ SQL, chạy 2 Engine (`DuckDB` dev/CI ↔ `BigQuery` prod):** Dùng macro + `adapter.dispatch` để chuyển môi trường chỉ bằng cờ `--target prod`, không sửa logic mô hình.
-2. **Incremental thông minh kèm Hive Partition Pruning động:** Không bao giờ quét toàn bộ lake mỗi giờ; tự mở rộng cửa sổ `lookback_days` khi máy local tắt điện nhiều ngày.
+2. **Incremental thông minh kèm Hive Partition Pruning động:** Local bắt đầu bằng đối soát theo khóa. Partition pruning là mục tiêu tối ưu sau khi đo scan và kiểm backfill.
 3. **Không bịa dữ liệu cho giá trị `NULL`:** Nhóm `Infra` / `Pay/Meme` vốn không có TVL/Fees; mọi tỷ số đi qua macro `safe_ratio` và gắn cờ minh bạch `RANKED` / `PARTIAL` / `NOT_RANKABLE`.
 4. **Kim tự tháp Data Quality & Write–Audit–Publish (WAP):** Mọi model Gold bật `contract: {enforced: true}`; test mức `error` fail sẽ chặn bước xuất Serving (Dashboard giữ bản sạch cũ).
 5. **Triệt tiêu khóa file `.duckdb` (Single-Writer Isolation):** Chỉ Airflow/dbt ghi vào `/data/duckdb/crypto_quant.duckdb`; sau khi test xanh mới xuất nguyên tử ra `gold_export/*.parquet` và upsert Postgres Serving cho Dashboard đọc.
 
 ---
 
-## 2. Cấu trúc Project dbt (`dbt/`)
+## 2. Code hiện có và model dự kiến
 
-```text
-dbt/
-  dbt_project.yml              # Cấu hình materialization, tags (hourly/daily), store_failures
-  packages.yml                 # dbt-labs/dbt_utils
-  profiles.yml                 # dev (duckdb file), ci (duckdb :memory:), prod (bigquery)
-  seeds/
-    dim_asset_universe.csv     # Curated 50 mã: symbol, sector, chain_name, tvl_slug, fees_slug, fallback_exchange
-    factor_weights.csv         # Trọng số 6 nhân tố Quantamental (tách khỏi SQL)
-  snapshots/
-    snap_dim_asset.sql         # SCD Type 2 theo dõi đổi mã (MATIC->POL), đổi trạng thái, đổi ngành
-  macros/
-    safe_ratio.sql             # Chia an toàn: mẫu NULL hoặc <= 0 -> NULL
-    session_bucket.sql         # Phân loại giờ UTC -> Asia (00-08), Europe (08-16), US (16-24)
-    read_lake_parquet.sql      # adapter.dispatch: read_parquet() trên DuckDB vs source() trên BigQuery
-    generate_schema_name.sql   # Giữ tên schema sạch: bronze, silver, gold, ops
-  models/
-    bronze/
-      sources.yml              # Khai báo freshness 24/7 (90m warn / 180m error cho 1h)
-      brz_ohlcv_1h.sql
-      brz_ohlcv_1d.sql
-      brz_okx_ohlcv_1d.sql
-      brz_defillama_daily.sql
-    silver/
-      schema.yml               # Generic tests + unit tests
-      stg_ohlcv_1h.sql         # tag: hourly, incremental delete+insert + dynamic partition pruning
-      stg_ohlcv_1d.sql         # tag: daily, incremental delete+insert
-      stg_okx_ohlcv_1d.sql     # tag: daily, phục vụ đối soát chéo
-      stg_protocol_fundamental.sql  # tag: daily, gộp parentProtocol + join seed mapping
-    gold/
-      schema.yml               # Data contracts (enforced: true) + tests
-      dim_asset.sql            # View/table từ snap_dim_asset (bản hiện hành + lịch sử)
-      dim_sector.sql
-      dim_time_spine.sql       # Trục thời gian UTC liên tục (1h và 1d) phát hiện khoảng trống
-      fact_price_1h.sql        # tag: hourly
-      fact_price_daily.sql     # tag: daily
-      feature_orderflow_1h.sql # tag: hourly (Taker Buy Ratio, Avg Trade Size, Session Á-Âu-Mỹ)
-      asset_baseline_7d.sql    # tag: hourly (cầu nối Lambda cấp nền 7 ngày cho Phase 2 Streaming!)
-      feature_technical_daily.sql   # tag: daily (Momentum 7d/30d, Vol 30d, Drawdown, Liquidity)
-      fact_protocol_fundamental.sql # tag: daily (TVL, Fees 30d, Rev 30d, Fee/TVL, P/S)
-      fact_sector_correlation.sql   # tag: daily (Corr 30d 5 ngành + BTC-Beta + Residual Alpha)
-      insight_sector.sql       # tag: daily (Mart cho Tab 1 Dashboard)
-      screener_score.sql       # tag: daily (OBT Mart cho Tab 3 Dashboard)
-    ops/
-      pipeline_health.sql      # Tổng hợp freshness, stale symbols, chất lượng test cho Tab 4
-  tests/
-    assert_no_unclosed_candles.sql
-    assert_no_stale_active_symbols.sql
-    assert_1h_reconciles_1d.sql
-    assert_binance_okx_close_diff.sql
-```
-
----
+[models/bronze](../dbt/models/bronze/) chứa SQL và YAML đã chạy. [macros](../dbt/macros/) chứa reader Parquet, `utc_date` và `safe_ratio`. [profiles.yml](../dbt/profiles.yml) cấu hình `dev` và `smoke`. Lineage bên dưới mô tả cả các model dự kiến của Silver và Gold.
 
 ## 3. Sơ đồ Lineage & Bảng Grain từng lớp Medallion
 
@@ -85,7 +34,7 @@ flowchart LR
         B4["brz_defillama_daily"]
     end
 
-    subgraph SLV["Silver (Cleaned, Deduped, NUMERIC(28,10))"]
+    subgraph SLV["Silver (Cleaned, Deduped, NUMERIC(38,18))"]
         S1["stg_ohlcv_1h (hourly)"]
         S2["stg_ohlcv_1d (daily)"]
         S3["stg_okx_ohlcv_1d"]
@@ -121,10 +70,9 @@ flowchart LR
 
 | Tầng | Model | Materialization | Tag | Grain (Khoá tự nhiên) | Điểm kỹ thuật nổi bật |
 |---|---|---|---|---|---|
-| **Bronze** | `brz_ohlcv_1h`, `brz_ohlcv_1d`, `brz_defillama_daily` | `view` | `hourly` / `daily` | Dữ liệu thô từ Parquet Hive (`dt`) | Macro `read_lake_parquet` trừu tượng hoá DuckDB vs BigQuery |
-| **Silver** | `stg_ohlcv_1h` | `incremental` (`delete+insert`) | `hourly` | `(symbol, bar_ts)` | Lọc `dt >= current_date - var('lookback_days', 2)` + `_ingested_at` window + `QUALIFY row_number()` |
-| **Silver** | `stg_ohlcv_1d` | `incremental` (`delete+insert`) | `daily` | `(symbol, bar_ts)` | Lookback 5 ngày, ép `NUMERIC(28, 10)` |
-| **Silver** | `stg_protocol_fundamental` | `incremental` (`delete+insert`) | `daily` | `(symbol, dt)` | Cộng dồn đa phiên bản theo `parentProtocol`, tách `tvl_slug` / `fees_slug` / `chain_name` |
+| **Bronze** | `brz_ohlcv_1h`, `brz_ohlcv_1d`, `brz_okx_ohlcv_1d`, `brz_defillama_daily` | view | bronze | Khóa theo dataset bên dưới | Giữ Decimal, NULL và provenance của Parquet |
+| **Silver** | `stg_ohlcv_1h`, `stg_ohlcv_1d`, `stg_okx_ohlcv_1d` | incremental dự kiến | silver | `(symbol, venue, interval, bar_ts)` | Nạp khóa mới hoặc receipt mới hơn, kể cả backfill mã mới |
+| **Silver** | `stg_protocol_fundamental` | incremental dự kiến | silver | `(symbol, snapshot_dt)` | Tách status từng metric, giữ số 0/NULL và lịch sử mã inactive |
 | **Snapshot** | `snap_dim_asset` | `snapshot` (`check`) | `daily` | `(symbol, dbt_valid_from)` | Lưu lịch sử đổi mã (`MATIC → POL`), đổi trạng thái `is_active` |
 | **Gold** | `feature_orderflow_1h` | `incremental` (`delete+insert`) | `hourly` | `(symbol, bar_ts)` | `taker_buy_ratio`, `avg_trade_size_usd`, `session_bucket` (`Asia`/`Europe`/`US`), `is_missing` từ Time Spine |
 | **Gold** | `asset_baseline_7d` | `table` | `hourly` | `(symbol)` | Tính `avg_vol_5m_equiv`, `std_vol_5m_equiv`, `avg_taker_buy_7d`, `vol_7d_std` đẩy sang Postgres cho Phase 2 Streaming |
@@ -137,52 +85,9 @@ flowchart LR
 
 ## 4. Chi tiết Kỹ thuật SQL Cốt lõi
 
-### 4.1 Incremental với Hive Partition Pruning động (`stg_ohlcv_1h.sql`)
+### 4.1 Incremental Silver
 
-```sql
-{{ config(
-    materialized='incremental',
-    incremental_strategy='delete+insert',
-    unique_key=['symbol', 'bar_ts'],
-    tags=['hourly']
-) }}
-
-with src as (
-  select *
-  from {{ ref('brz_ohlcv_1h') }}
-  where close_time < _ingested_at
-  {% if is_incremental() %}
-    and dt >= current_date - interval '{{ var("lookback_days", 2) }} day'
-    and _ingested_at >= (
-      select coalesce(max(_ingested_at), timestamp '1970-01-01') from {{ this }}
-    ) - interval 3 hour
-  {% endif %}
-)
-select
-  symbol,
-  bar_ts,
-  close_time,
-  cast(open as numeric(28, 10))                 as open,
-  cast(high as numeric(28, 10))                 as high,
-  cast(low as numeric(28, 10))                  as low,
-  cast(close as numeric(28, 10))                as close,
-  cast(volume as numeric(28, 10))               as volume,
-  cast(quote_asset_volume as numeric(28, 10))   as quote_asset_volume,
-  cast(number_of_trades as bigint)              as number_of_trades,
-  cast(taker_buy_quote_vol as numeric(28, 10))  as taker_buy_quote_vol,
-  _source,
-  _ingested_at,
-  dt
-from src
-qualify row_number() over (
-  partition by symbol, bar_ts order by _ingested_at desc
-) = 1
-```
-
-**Vì sao phải lọc ĐỒNG THỜI cả `dt` lẫn `_ingested_at`?**
-- Chỉ lọc `_ingested_at` (không lọc `dt`) → DuckDB/BigQuery buộc phải mở **toàn bộ các thư mục `dt=...`** của cả 6 tháng để đọc cột `_ingested_at` (mất tác dụng partition pruning, tốn query cost trên BigQuery).
-- Chỉ lọc `dt >= current_date - 2` (cố định) → nếu laptop tắt điện 5 ngày, các nến kéo bù của ngày thứ 3–5 rơi vào `dt` cũ sẽ bị bỏ sót.
-- **Giải pháp kết hợp:** Airflow tính động `lookback_days = max(2, days_since_min_watermark + 1)` và truyền qua `--vars`, giúp bình thường chỉ quét 2 ngày, còn khi phục hồi sau mất điện dài ngày vẫn tự động quét đúng đủ vùng ngày cần bù!
+[Mẫu Silver](silver-implementation-guide.md) định nghĩa điều kiện nạp theo khóa và receipt cho cả bốn nguồn. Chỉ giới hạn scan vào partition thay đổi khi đã có manifest bao phủ cả backfill/replay và đã đo kết quả ngang với full build.
 
 ### 4.2 Macro chia an toàn (`safe_ratio.sql`) & Cầu nối `asset_baseline_7d.sql`
 

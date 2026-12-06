@@ -1,7 +1,7 @@
 # Crypto & DeFi Quantamental Pipeline: System Architecture và Data Flow
 
 > Phiên bản tài liệu: 2.1 | Rà soát phạm vi: 2026-12-04 | Thiết kế đích Crypto & DeFi
-> Trạng thái thực tế: hạ tầng local và probe API đã kiểm chứng; Raw/Bronze/state, model nghiệp vụ, DAG, radar và cloud vẫn theo phase. Xem [HISTORY.md](../HISTORY.md), [Docker local](docker-local.md) và [review 10 mã](api-review-10-2026-12-04.md).
+> Ingestion local đã nghiệm thu trên danh mục 50 mã. Bốn view [dbt Bronze](bronze-implementation-guide.md) đọc được lake ngày 05/12. Các DAG nghiệp vụ, Silver/Gold, radar và cloud bên dưới là thiết kế. [Lịch sử kiểm chứng](../HISTORY.md)
 > Các sơ đồ dùng Mermaid, xem được trên GitHub hoặc VS Code (extension Markdown Preview Mermaid Support).
 >
 > **Bộ tài liệu chi tiết theo từng thành phần:** [Tổng mục lục (README)](README.md) · [Ingestion Layer](ingestion_design.md) · [Airflow & Cosmos](airflow_orchestration_design.md) · [dbt Medallion & DQ](dbt_medallion_design.md) · [Kafka / Redpanda Streaming](kafka_streaming_design.md) · [Triển khai Local → Cloud](deployment.md) · [Yêu cầu FR/NFR](requirements.md).
@@ -462,73 +462,13 @@ CREATE TABLE pipeline_run_log (
 
 ## 12. dbt (3 lớp chuẩn)
 
-### 12.1 Cấu trúc project
+### 12.1 Bronze hiện có
 
-```text
-dbt/
-  dbt_project.yml
-  profiles.yml                 # target dev (duckdb), ci (duckdb :memory:), prod (bigquery)
-  models/
-    bronze/    sources.yml, brz_*.sql
-    silver/    stg_ohlcv_1h.sql, stg_ohlcv_1d.sql, stg_protocol_fundamental.sql
-    gold/      fact_price_1h.sql, fact_price_daily.sql, feature_orderflow_1h.sql,
-               asset_baseline_7d.sql, feature_technical_daily.sql,
-               fact_protocol_fundamental.sql, fact_sector_correlation.sql,
-               insight_sector.sql, screener_score.sql
-    ops/       pipeline_health.sql
-  macros/      safe_ratio.sql, session_bucket.sql, generate_schema_name.sql
-  seeds/       dim_asset_universe.csv, factor_weights.csv
-  snapshots/   snap_dim_asset.sql
-  tests/       assert_1h_reconciles_1d.sql, assert_binance_okx_close_diff.sql,
-               assert_no_unclosed_candles.sql, assert_no_stale_active_symbols.sql
-```
+[Project dbt](../dbt/dbt_project.yml) dùng hai target DuckDB `dev` và `smoke`. Ingestion giữ lịch sử phiên bản danh mục trong PostgreSQL. Xem [bốn model Bronze và cách chạy](bronze-implementation-guide.md).
 
-### 12.2 Incremental với Partition Pruning `dt` + Lookback (đã sửa lỗi quét toàn bộ lake)
+### 12.2 Incremental Silver dự kiến
 
-```sql
--- models/silver/stg_ohlcv_1h.sql
-{{ config(
-    materialized='incremental',
-    incremental_strategy='delete+insert',
-    unique_key=['symbol', 'bar_ts'],
-    tags=['hourly']
-) }}
-
-with src as (
-  select *
-  from {{ ref('brz_ohlcv_1h') }}
-  where close_time < _ingested_at                           -- chặn nến chưa đóng
-  {% if is_incremental() %}
-    and dt >= current_date - interval '{{ var("lookback_days", 2) }} day'   -- Hive Partition Pruning động (mặc định 2 ngày; tự mở rộng khi tắt máy > 2 ngày)
-    and _ingested_at >= (
-      select coalesce(max(_ingested_at), timestamp '1970-01-01') from {{ this }}
-    ) - interval 3 hour                                                     -- lọc theo _ingested_at để tóm trọn các nến cũ vừa được kéo bù
-  {% endif %}
-)
-select
-  symbol,
-  bar_ts,
-  close_time,
-  cast(open as numeric(28, 10))                 as open,
-  cast(high as numeric(28, 10))                 as high,
-  cast(low as numeric(28, 10))                  as low,
-  cast(close as numeric(28, 10))                as close,
-  cast(volume as numeric(28, 10))               as volume,
-  cast(quote_asset_volume as numeric(28, 10))   as quote_asset_volume,
-  cast(number_of_trades as bigint)              as number_of_trades,
-  cast(taker_buy_quote_vol as numeric(28, 10))  as taker_buy_quote_vol,
-  _source,
-  _ingested_at,
-  dt
-from src
-qualify row_number() over (
-  partition by symbol, bar_ts order by _ingested_at desc
-) = 1
-```
-
-**Cơ chế tự phục hồi khi mất điện / tắt Docker (ví dụ tắt 3 tiếng hoặc vài ngày):**
-- Nhờ `catchup=False`, khi bật lại chỉ chạy **1 lần duy nhất**; fetcher kéo bù toàn bộ nến `1h` từ `watermark - 3h` đến nến đóng mới nhất (1 request lấy tối đa 1.000 nến = 41 ngày) và tách ghi vào đúng thư mục `dt = date(bar_ts)`.
-- Airflow tự tính `lookback_days = max(2, days_since_min_watermark + 1)` và truyền `--vars '{"lookback_days": N}'` cho `dbt build`. Vì mọi nến vừa kéo bù đều mang `_ingested_at` mới nhất, `delete+insert` tự động chèn đủ các giờ bị thiếu và ghi đè idempotent các giờ lookback mà không sinh bản trùng.
+Dùng khóa nến `(symbol, venue, interval, bar_ts)` và khóa snapshot `(symbol, snapshot_dt)`. So từng khóa với target để backfill lịch sử mã mới và tiếp nhận correction có receipt mới hơn. Giữ nguyên giá/volume `DECIMAL(38,18)`. Khi cần tối ưu scan, partition được chọn phải bao gồm cả dữ liệu cũ vừa thay đổi. [SQL mẫu và fixture nghiệm thu](silver-implementation-guide.md)
 
 ### 12.3 Freshness 24/7
 
@@ -580,7 +520,7 @@ sources:
 2. **`tick_id` = `data_interval_start`** (Airflow) — chạy lại cùng interval ghi đè đúng file Parquet/JSONL.gz (atomic rename local / atomic PUT trên S3/R2/GCS).
 3. **Watermark theo `(symbol, dataset)`** chỉ cập nhật bằng `GREATEST(old, max_closed_bar_ts)` **sau khi** ghi thành công — không tăng bằng nến chưa đóng.
 4. **Lookback window:** `1h` lookback **3 giờ**; `1d` lookback **5 ngày**; `DefiLlama` bulk snapshot hằng ngày + dedupe theo `dt`.
-5. **dbt:** `delete+insert` theo `unique_key` + Hive Partition Pruning `dt`.
+5. **dbt Silver dự kiến** đối soát receipt theo từng khóa, kể cả khi khóa mới thuộc partition lịch sử.
 6. **Serving Postgres:** `INSERT ... ON CONFLICT DO UPDATE` trong transaction (hoặc swap bảng tạm).
 7. **Kiểm thử idempotency trong CI:** chạy pipeline 2 lần trên cùng fixtures, đối chiếu số dòng và checksum.
 
@@ -629,8 +569,8 @@ Cây thư mục hiện hành nằm trong [README](../README.md). Các đường 
 |---|---|
 | `config/`, `dbt/seeds/` | Cấu hình và danh mục tài sản |
 | `scripts/` | Probe API, điều tra lệch giá và xuất CSV review hiện có |
-| `src/providers/`, `src/ingestion/`, `src/common/` | Module ingestion theo [plan Phase 1A](phase-1a-implementation-plan.md); phần nghiệp vụ chưa hoàn tất |
-| `dbt/` | Profile/project hiện có; model nghiệp vụ bổ sung theo phase |
+| `src/providers/`, `src/ingestion/`, `src/common/` | Module ingestion theo [plan Phase 1A](ingestion-runbook.md); đã nghiệm thu Raw/Bronze và watermark local |
+| `dbt/` | Bốn view Bronze đã kiểm chứng; Silver/Gold là các lớp tiếp theo |
 | `infra/runtime/`, `infra/dags/` | Runtime và DAG kiểm chứng; DAG nghiệp vụ dùng prefix `crypto_quant_` |
 | `tests/`, `.github/workflows/` | Fixtures/test và CI offline |
 | `docs/`, `HISTORY.md` | Thiết kế, runbook, báo cáo và nhật ký |

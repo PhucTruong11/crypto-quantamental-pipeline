@@ -1,7 +1,7 @@
 # Crypto & DeFi Quantamental Pipeline: Yêu cầu chức năng, phi chức năng và khái niệm
 
 > Phiên bản tài liệu: 2.1 | Rà soát phạm vi: 2026-12-04 | Phạm vi: Crypto & DeFi Quantamental
-> Đây là yêu cầu đích, khái niệm và quyết định của project. Tiến độ thực tế nằm trong [HISTORY.md](../HISTORY.md); các giới hạn chưa nghiệm thu ở [review 10 mã](api-review-10-2026-12-04.md).
+> Đây là yêu cầu đích, khái niệm và quyết định của project. Tiến độ thực tế nằm trong [HISTORY.md](../HISTORY.md); nghiệm thu ingestion và giới hạn nguồn ở [báo cáo 50 mã](reports/phase-1a-acceptance-2026-12-05.md).
 > Xem thêm: [architecture.md](architecture.md) và [deployment.md](deployment.md).
 
 ---
@@ -76,7 +76,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 
 | Nhóm | Khái niệm | Giải thích ngắn trong dự án |
 |---|---|---|
-| Kiến trúc | **Medallion (Raw / Bronze / Silver / Gold)** | Raw lưu JSONL.gz nguyên văn + SHA-256; Bronze là Parquet sạch sơ bộ; Silver dedupe + ép kiểu `NUMERIC(28,10)`; Gold là mart phân tích |
+| Kiến trúc | **Medallion (Raw / Bronze / Silver / Gold)** | Raw lưu JSONL.gz nguyên văn + SHA-256; Bronze là Parquet sạch sơ bộ; Silver dedupe + ép kiểu `NUMERIC(38,18)`; Gold là mart phân tích |
 | Kiến trúc | **Write–Audit–Publish (WAP)** | Ghi & build dbt trước → chạy dbt tests → chỉ publish ra Serving khi test `error` pass; fail thì dashboard giữ bản sạch cũ |
 | Kiến trúc | **Hive Partition Pruning** | Lọc cột partition `dt` trong SQL incremental để DuckDB/BigQuery chỉ đọc 1–2 ngày gần nhất thay vì quét cả lake |
 | Độ tin cậy | **Silent Stale Symbol** | Mã bị delist/đổi tên (như `MATIC`, `MKR`, `TON`) nhưng API vẫn trả HTTP 200 với nến cũ; phải kiểm tra `max(close_time)` |
@@ -122,8 +122,8 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 
 | ID | Yêu cầu | Ưu tiên | Phase | Tiêu chí chấp nhận |
 |---|---|---|---|---|
-| FR-TRF-01 | Silver: dedupe theo `(symbol, bar_ts)`, ép giá/volume sang `NUMERIC(28, 10)`, chuẩn hoá UTC | M | P1 | Không trùng khoá, không lệch thập phân |
-| FR-TRF-02 | Model incremental **bắt buộc có Hive Partition Pruning động (`WHERE dt >= current_date - var('lookback_days', 2)`)** kèm lọc `_ingested_at` | M | P1 | Không quét toàn bộ lịch sử lake mỗi giờ; tự mở rộng `lookback_days` khi máy tắt > 2 ngày |
+| FR-TRF-01 | Silver kiểm khóa nến `symbol, venue, interval, bar_ts`, chuẩn hóa UTC và giữ nguyên `DECIMAL(38,18)` | M | P1 | Không trùng khóa hoặc giảm precision |
+| FR-TRF-02 | Silver incremental nhận cả khóa lịch sử mới lẫn correction có receipt mới hơn. Khi đưa vào lịch theo giờ, dùng Hive partition pruning bao phủ đủ partition thay đổi | M | P1 | Đối soát full build với incremental khi backfill, replay và đổi danh mục. Đo lượng Parquet phải đọc cho vòng chạy theo giờ |
 | FR-TRF-03 | Gộp đa phiên bản DefiLlama theo `parentProtocol` và ánh xạ qua seed `dim_asset_universe.csv` (`tvl_slug`, `fees_slug`, `chain_name`) | M | P1 | 100% mã nhóm `Layer1`, `DeFi`, `Layer2` có đủ TVL & Fees |
 | FR-TRF-04 | Gold `fact_price_1h`, `fact_price_daily`, `feature_orderflow_1h` (Taker Buy, Avg Trade Size, Session Á–Âu–Mỹ), `asset_baseline_7d` | M | P1 | Tính theo `partition by symbol`, không rò rỉ giữa các mã |
 | FR-TRF-05 | Gold `fact_protocol_fundamental`: TVL, Fees 30d, Revenue 30d, `fee_tvl_ann`, `ps_fees_ann` dùng macro `safe_ratio` (mẫu `<= 0` → `NULL`) | M | P1 | Không lỗi chia 0, không bịa giá trị cho nhóm không có TVL |

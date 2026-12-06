@@ -33,7 +33,7 @@ TAO không còn bị đánh dấu thiếu dữ liệu sau niêm yết. Khi thi�
 
 ## Giá Binance–OKX — giữ cảnh báo dựa trên bằng chứng
 
-[investigate_price_discrepancies.py](../scripts/investigate_price_discrepancies.py) dựng lại đủ 11 case từ Raw baseline, rồi gọi lại mỗi ngày với `1d` và `1h` ở cả hai sàn. Request ID logic chứa mã và ngày để replay nhiều ngày của cùng mã không ghi đè nhau. Số lượng nến/request được giới hạn theo cửa sổ cần kiểm tra.
+[investigate_price_discrepancies.py](../../scripts/investigate_price_discrepancies.py) dựng lại đủ 11 case từ Raw baseline, rồi gọi lại mỗi ngày với `1d` và `1h` ở cả hai sàn. Request ID logic chứa mã và ngày để replay nhiều ngày của cùng mã không ghi đè nhau. Số lượng nến/request được giới hạn theo cửa sổ cần kiểm tra.
 
 | Kiểm tra | Kết quả |
 |---|---:|
@@ -69,7 +69,7 @@ Các thành phần đã chọn có `sources`, `missing_sources`, `valid_source_r
 
 Tổng cha trực tiếp tiếp tục có ưu tiên so với cộng các con. Không tự loại con null để biến một subtotal thành tổng đầy đủ. Không chuyển null thành 0. Không suy revenue từ fees.
 
-[source_quality.yaml](../config/source_quality.yaml) ghi hai giới hạn nguồn đã review, có selector và ngày kiểm tra:
+[source_quality.yaml](../../config/source_quality.yaml) ghi hai giới hạn nguồn đã review, có selector và ngày kiểm tra:
 
 - DOT TVL không có hàng Polkadot khớp trong `/v2/chains`. Không thay bằng tổng parachain vì phạm vi khác.
 - METIS có `chain#metis` trong `dailyFees` nhưng không có hàng tương ứng ở `dailyRevenue` đã lấy.

@@ -2,7 +2,7 @@
 
 > Phiên bản: 2.0 | Phạm vi: Phase 1 (Batch `1h`/`1d` + DefiLlama Bulk + Backfill) | Liên kết: [architecture.md](architecture.md) · [airflow_orchestration_design.md](airflow_orchestration_design.md) · [dbt_medallion_design.md](dbt_medallion_design.md)
 
-> **Trạng thái:** Thiết kế Phase 1A. Probe/export API đã có riêng trong `scripts/`; Raw/Bronze/state nghiệp vụ chưa nghiệm thu. Xem [review 10 mã](api-review-10-2026-12-04.md) và [plan triển khai](phase-1a-implementation-plan.md).
+> **Trạng thái 2026-12-05:** CLI Raw/Bronze/state đã nghiệm thu local 50 mã, rerun/replay và fault recovery. Xem [kết quả từng mã](reports/phase-1a-acceptance-2026-12-05.md) và [implementation](ingestion-runbook.md). TVL history, cloud writer và DAG nghiệp vụ chưa triển khai; các phần này bên dưới là thiết kế đích.
 
 ---
 
@@ -12,9 +12,9 @@ Tầng **Ingestion** là "cửa khẩu" duy nhất giao tiếp với thế giớ
 
 **4 mục tiêu thiết kế cốt lõi:**
 1. **Raw bất biến (Immutable Raw Lake):** Mọi response API đều được lưu nguyên văn dạng `.jsonl.gz` kèm `body_sha256` trước khi biến đổi. Sau này đổi logic parse hay thêm cột, ta **replay 100% từ Raw** mà không cần gọi lại API.
-2. **Tách biệt hạ tầng qua Interface:** Code ingestion không biết mình đang ghi xuống ổ cứng laptop (`file://`), Cloudflare R2 (`s3://`) hay Google Cloud Storage (`gs://`) — mọi thao tác đi qua `LakeWriter` và biến `LAKE_URI`.
+2. **Tách IO:** `LocalLakeWriter` nhận root từ `LAKE_URI`. Hiện chỉ hỗ trợ local/file URI; `s3://`, `gs://` bị từ chối rõ ràng. Cloud writer thuộc phase sau.
 3. **Phòng thủ theo dữ liệu thực tế (Stress-Test Driven):** Tích hợp sẵn 5 lớp bảo vệ cho các lỗi đã gặp thật khi test 50 mã ngày 27/11/2026 (`MATIC/MKR/TON` delist ngầm vẫn trả HTTP 200, nến chưa đóng, `/protocol/curve-dex` nặng 80,75 MB, sai số `float`, ghi lệch partition qua mốc `00:00 UTC`).
-4. **Nhanh, nhẹ và cô lập lỗi:** Kéo đủ 50 mã trong **~6–7 giây** bằng 1 tiến trình đa luồng (`ThreadPoolExecutor(6)`) + `TokenBucket`, nhưng vẫn ghi trạng thái độc lập từng mã xuống Postgres để 1 mã lỗi không kéo sập 49 mã còn lại.
+4. **Giới hạn tài nguyên và cô lập lỗi:** `ThreadPoolExecutor(6)` + `TokenBucket`, trạng thái độc lập từng mã/dataset. Full ngày 05/12 mất khoảng **89 giây cả container**, receipt API trải khoảng 20,5 giây; chưa đạt hay đo p95 cho mục tiêu 6–7 giây.
 
 ---
 
@@ -33,7 +33,7 @@ flowchart TB
         TB["TokenBucket (1.200 weight/phút << trần 6.000)"]
         BN["BinanceProvider (data-api.binance.vision)"]
         OKX["OKXProvider (fallback & đối soát 1d)"]
-        DL["DefiLlamaProvider (3 Bulk APIs)"]
+        DL["DefiLlama: 4 bulk response / 3 URL"]
         TB --- BN
     end
 
@@ -45,12 +45,13 @@ flowchart TB
 
     subgraph WRITE["Bước 4: Atomic Partitioned Write (LakeWriter)"]
         RAW[("raw/source=.../dt=.../part-<tick_id>.jsonl.gz")]
-        BRZ[("bronze/<dataset>/dt=date(bar_ts)/part-<tick_id>.parquet")]
+        BRZ[("bronze/<dataset>/dt=date(bar_ts)/part-0.parquet")]
         QRT[("_quarantine/<dataset>/dt=.../part-<tick_id>.jsonl.gz")]
     end
 
-    RUNNER --> PRE --> FETCH --> VAL
-    VAL -->|"payload gốc + SHA-256"| RAW
+    RUNNER --> PRE --> FETCH
+    FETCH -->|"bytes gốc + SHA-256, trước parse"| RAW
+    RAW --> VAL
     VAL -->|"hợp lệ (tách theo dt=date(bar_ts))"| BRZ
     VAL -->|"sai schema / vi phạm luật"| QRT
     BRZ -->|"sau khi ghi thành công"| PG_W[("Postgres state: GREATEST(watermark) + ingestion_task_state")]
@@ -61,20 +62,21 @@ flowchart TB
 ```text
 src/
   common/
-    config.py         # Load pipeline.yaml + .env bằng Pydantic Settings
+    config.py         # YAML + seed + policy; environment runtime
     logging.py        # Structured JSON logger gắn run_id, tick_id, symbol
-    rate_limit.py     # Thread-safe TokenBucket (weight-aware) + Retry-After backoff
-    lake_writer.py    # Abstract LakeWriter -> LocalLakeWriter / S3LakeWriter (R2) / GCSLakeWriter
+    rate_limit.py     # TokenBucket thread-safe; retry ở Capture dùng chung
+    lock.py           # Kernel file lock; PostgreSQL advisory lock ở StateStore
+    lake_writer.py    # LocalLakeWriter: exact Raw bytes, atomic Parquet partition merge
   providers/
-    base.py           # Protocol MarketDataProvider & FundamentalProvider
-    binance.py        # REST klines (1h, 1d), exchangeInfo
-    okx.py            # REST candles 1d (44/50 mã) phục vụ fallback & cross-check
-    defillama.py      # Daily Bulk (/protocols, /v2/chains, /overview/fees) + One-time History Backfill
+    market.py         # Capture/retry, Binance/OKX pagination, DefiLlama bulk, source profile
   ingestion/
     schemas.py        # Pydantic models dùng Decimal (CandleBar, DefiLlamaSnapshot)
     state_store.py    # Đọc/ghi Postgres: ingestion_watermark, ingestion_task_state
+    universe.py       # Snapshot hash, mapping freeze và new/removed/returning; state lưu history
     batch_runner.py   # Điều phối ThreadPool, cô lập lỗi từng mã, ghi Raw/Bronze/Quarantine
-    cli.py            # Entrypoint: python -m src.ingestion.cli --job hourly|daily|backfill-tvl
+    validator.py      # Closed/UTC/Decimal/OHLC/gap/stale và snapshot completeness
+    audit.py          # Key, partition, row count và business hash
+    cli.py            # python -m src.ingestion.cli all|hourly|daily|backfill|replay-from-raw|audit
 ```
 
 ---
@@ -96,20 +98,20 @@ src/
 | Index | Tên cột chuẩn hoá | Kiểu lưu (Silver) | Ý nghĩa phân tích (Insight) |
 |---|---|---|---|
 | `0` | `bar_ts` (`open_time`) | `TIMESTAMPTZ` (UTC) | Khoá tự nhiên cùng `(symbol, interval)` |
-| `1–4` | `open, high, low, close` | `NUMERIC(28, 10)` | Giá OHLC chính xác cho coin giá nhỏ (`0.0000xxxx`) |
-| `5` | `volume` | `NUMERIC(28, 10)` | Khối lượng theo base asset |
+| `1–4` | `open, high, low, close` | `NUMERIC(38, 18)` | Giá OHLC chính xác cho coin giá nhỏ (`0.0000xxxx`) |
+| `5` | `volume` | `NUMERIC(38, 18)` | Khối lượng theo base asset |
 | `6` | `close_time` | `TIMESTAMPTZ` (UTC) | Dùng để lọc cứng nến chưa đóng (`close_time < ingest_ts`) |
-| `7` | `quote_asset_volume` | `NUMERIC(28, 10)` | Thanh khoản quy đổi sang USDT (`USD volume`) |
+| `7` | `quote_asset_volume` | `NUMERIC(38, 18)` | Thanh khoản quy đổi sang USDT (`USD volume`) |
 | `8` | `number_of_trades` | `BIGINT` | Số lệnh khớp → tính **`avg_trade_size_usd`** (dấu vết cá voi) |
-| `9` | `taker_buy_base_vol` | `NUMERIC(28, 10)` | Khối lượng mua chủ động theo base asset |
-| `10` | `taker_buy_quote_vol` | `NUMERIC(28, 10)` | Giá trị mua chủ động USDT → tính **`taker_buy_ratio`** (Orderflow) |
+| `9` | `taker_buy_base_vol` | `NUMERIC(38, 18)` | Khối lượng mua chủ động theo base asset |
+| `10` | `taker_buy_quote_vol` | `NUMERIC(38, 18)` | Giá trị mua chủ động USDT → tính **`taker_buy_ratio`** (Orderflow) |
 | `11` | *(unused)* | Bỏ qua | Trường dự phòng của Binance |
 
 
 ### 3.2 OKX Public API (`https://www.okx.com`) — Fallback & Đối soát chéo
 
-- Endpoint: `GET /api/v5/market/candles?instId={BASE}-USDT&bar=1Dutc&limit=10` (chú ý `1Dutc` để khớp mốc đóng nến `00:00 UTC` của Binance).
-- Độ phủ theo `okx_inst_id` trong seed và metadata spot thực tế. Mã chưa cấu hình được ghi `not_configured`; không tự thêm sàn hoặc đổi primary vì giá chênh. Số đo từng cửa sổ nằm trong [báo cáo chất lượng](api-quality-2026-12-02.md) và [review 10 mã](api-review-10-2026-12-04.md).
+- Lịch sử dùng `GET /api/v5/market/history-candles?instId={BASE}-USDT&bar=1Dutc&limit=300`, phân trang lùi bằng `after`, chỉ nhận `confirm=1`. OKX hiện dùng đối soát; chưa tự thay primary khi Binance lỗi.
+- Độ phủ theo `okx_inst_id` trong seed và metadata spot thực tế. Mã chưa cấu hình được ghi `not_configured`; không tự thêm sàn hoặc đổi primary vì giá chênh. Số đo từng cửa sổ nằm trong [báo cáo chất lượng](reports/api-quality-2026-12-02.md) và [review 10 mã](reports/api-review-10-2026-12-04.md).
 
 ### 3.3 DefiLlama Public API (`https://api.llama.fi`) — On-chain Fundamentals
 
@@ -118,7 +120,7 @@ src/
     1. `GET /protocols` → lấy TVL hiện tại, `parentProtocol`, `mcap`, `category`, `chains`.
     2. `GET /v2/chains` → lấy TVL cấp Layer1 / Layer2 (ví dụ `Bitcoin`, `Solana`, `OP Mainnet`, `Arbitrum`).
     3. `GET /overview/fees?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true` (gọi 2 lần: `dataType=dailyFees` và `dataType=dailyRevenue`) → lấy `total24h`, `total7d`, `total30d`.
-  - **Backfill lịch sử TVL 365 ngày (chạy 1 lần duy nhất lúc khởi tạo):** Gọi `/protocol/{slug}` tuần tự **`concurrency=1`**, **`timeout=60s`**, bật `gzip`, và **cắt bỏ ngay hai nhánh siêu nặng `tokens` và `tokensInUsd`** trước khi lưu (giảm `curve-dex` từ **80,75 MB** xuống còn **`< 100 KB`**).
+  - **TVL history 365 ngày — chưa triển khai:** Thiết kế gọi `/protocol/{slug}` tuần tự, timeout riêng, bật gzip. Phải lưu bytes nguồn bất biến trước khi projection bỏ `tokens`/`tokensInUsd`; đánh giá dung lượng/memory trước khi chạy. Snapshot bulk hiện có không thay thế lịch sử TVL.
   - **Gộp đa phiên bản (`parentProtocol`):** Các giao thức như Aave (`aave-v2`, `aave-v3`) và Uniswap (`uniswap-v2`, `uniswap-v3`, `uniswap-v4`) bị tách thành nhiều bản ghi con. Adapter chuẩn hoá khoá bằng `parentProtocol.removeprefix("parent#")` rồi cộng dồn TVL/Fees; đồng thời tách rõ 3 cột mapping trong seed (`chain_name`, `tvl_slug`, `fees_slug` — ví dụ THORChain dùng `tvl_slug=thorchain-dex` nhưng `fees_slug=thorchain`).
 
 ---
@@ -159,15 +161,16 @@ src/
 
 ### 5.2 Ghi nguyên tử (Atomic Write) & Replay từ Raw
 
-- **Local (`file://`):** Ghi ra `part-<tick_id>.parquet.tmp` → `fsync` → `os.replace()` sang `part-<tick_id>.parquet`. Không bao giờ có file Parquet ghi dở làm hỏng truy vấn DuckDB.
-- **Cloud (`s3://` R2 hoặc `gs://` GCS):** Object PUT trên S3/R2/GCS vốn có tính nguyên tử (hoặc thấy bản mới hoàn chỉnh hoặc bản cũ).
-- **Replay CLI (`--replay-from-raw --from 2026-11-01 --to 2026-11-30`):** Đọc lại các file `.jsonl.gz` trong `lake/raw/`, chạy lại Pydantic Validator và ghi đè lại `lake/bronze/` mà không tốn 1 request mạng nào.
+- **Raw:** Envelope JSONL.gz chứa metadata và `body_b64`. SHA-256 trên HTTP-decoded bytes trước parse; replay giải base64 và kiểm đúng bytes đó.
+- **Local (`file://`):** Merge mọi mã theo partition rồi ghi temp cùng directory → fsync → replace `part-0.parquet`; fsync directory trên Linux. Atomic từng file, không phải toàn lake. Task/watermark commit transaction sau file liên quan; prefix gắn UUID `.lake-id`.
+- **Cloud:** Chưa có writer. Atomic object PUT chưa đủ cho publication nhiều partition; cần thiết kế manifest/publish riêng.
+- **Replay:** `python -m src.ingestion.cli replay-from-raw --replay-run <archive> --source-lake <lake>`. Giữ context/receipt gốc, xác minh manifest, không tạo HTTP client; receipt cũ không ghi đè mới. Business hash bỏ metadata `_...`.
 
 ---
 
 ## 6. Kiểm thử Ingestion (CI Offline — Chống Geo-block IP Mỹ)
 
-Vì GitHub Actions runner nằm tại Mỹ (thường bị Binance trả `HTTP 451`), mọi unit test trong `tests/unit/test_ingestion.py` chạy 100% trên **fixtures JSON offline** (`tests/fixtures/`):
+CI chạy offline, không phụ thuộc API live hay vị trí runner. Test thật nằm trong `tests/unit/test_ingestion_{common,validator,state}.py`, `tests/unit/test_api_probe.py` và `tests/integration/test_phase1a_pipeline.py`; fixture HTTPX hữu hạn dựng trong test. Các tên JSON dưới đây minh họa tình huống thiết kế, không phải danh sách file đã tạo:
 - `binance_klines_normal.json`: 24 nến bình thường + 1 nến cuối chưa đóng (`close_time > now`) → assert chỉ ghi 24 dòng, watermark dừng ở nến thứ 24.
 - `binance_klines_stale_matic.json`: HTTP 200 nhưng nến cuối từ năm 2024 → assert trạng thái `stale`, không vào Bronze hợp lệ.
 - `binance_klines_bad_decimal.json`: giá `0.00000357` và 1 dòng `high < low` → assert giữ nguyên `Decimal("0.00000357")` và dòng lỗi đi vào `_quarantine`.

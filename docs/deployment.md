@@ -34,9 +34,9 @@ Các bằng chứng hạ tầng và dữ liệu có ngày riêng trong [HISTORY.
 
 ## 3. Điều kiện hoàn tất local
 
-1. Triển khai [Phase 1A](phase-1a-implementation-plan.md): Raw bền vững, Bronze đúng partition UTC và state commit sau ghi thành công.
-2. Đối soát key/count/checksum, lookback, replay offline và lỗi giữa bước ghi file/commit state; dùng [checklist nghiệm thu](phase-1a-plan-2026-11-30.md).
-3. Chốt Decimal theo dữ liệu thật và policy thiếu metric/chênh giá trong [review 10 mã](api-review-10-2026-12-04.md).
+1. [CLI ingestion](ingestion-runbook.md) đã đạt Raw/Bronze/watermark trên lake local.
+2. [Nghiệm thu 50 mã](reports/phase-1a-acceptance-2026-12-05.md) ghi lại đối soát, replay và phục hồi sau lỗi.
+3. [Bốn view Bronze](bronze-implementation-guide.md) đã giữ nguyên dữ liệu từ Parquet, gồm Decimal và lý do NULL của DefiLlama.
 4. Triển khai Silver/Gold, WAP và Serving; dashboard đọc bản công bố bằng reader, không mở file `.duckdb` đang ghi.
 5. Chỉ đưa DAG nghiệp vụ vào shared platform sau khi import, resource policy và một run có kiểm soát đạt; giữ nguyên lịch các project khác.
 
