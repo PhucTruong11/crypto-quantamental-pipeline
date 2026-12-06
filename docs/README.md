@@ -27,4 +27,4 @@
 
 ## Sơ đồ kiến trúc đích
 
-[Bản 01 tổng thể](diagrams/01-kien-truc-tong-the.svg) · [Bản A kỹ thuật](diagrams/02-phuong-an-a-so-do-ky-thuat.svg) · [Bản B chi tiết](diagrams/03-phuong-an-b-bang-trang.svg)
+[Kiến trúc đích theo lớp (bản B)](diagrams/03-phuong-an-b-bang-trang.svg) · [Bản 01 tổng thể](diagrams/01-kien-truc-tong-the.svg) · [Bản A kỹ thuật](diagrams/02-phuong-an-a-so-do-ky-thuat.svg)

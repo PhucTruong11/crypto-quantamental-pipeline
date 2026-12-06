@@ -2,7 +2,7 @@
 
 > Phiên bản tài liệu: 2.1 | Rà soát phạm vi: 2026-12-04 | Thiết kế đích Crypto & DeFi
 > Ingestion local đã nghiệm thu trên danh mục 50 mã. Bốn view [dbt Bronze](bronze-implementation-guide.md) đọc được lake ngày 05/12. Các DAG nghiệp vụ, Silver/Gold, radar và cloud bên dưới là thiết kế. [Lịch sử kiểm chứng](../HISTORY.md)
-> Các sơ đồ dùng Mermaid, xem được trên GitHub hoặc VS Code (extension Markdown Preview Mermaid Support).
+> [Sơ đồ kiến trúc đích theo lớp (SVG)](diagrams/03-phuong-an-b-bang-trang.svg) nối luồng batch, điều phối và radar realtime. Các sơ đồ Mermaid bên dưới mô tả từng luồng chi tiết.
 >
 > **Bộ tài liệu chi tiết theo từng thành phần:** [Tổng mục lục (README)](README.md) · [Ingestion Layer](ingestion_design.md) · [Airflow & Cosmos](airflow_orchestration_design.md) · [dbt Medallion & DQ](dbt_medallion_design.md) · [Kafka / Redpanda Streaming](kafka_streaming_design.md) · [Triển khai Local → Cloud](deployment.md) · [Yêu cầu FR/NFR](requirements.md).
 >
