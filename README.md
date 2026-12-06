@@ -31,19 +31,25 @@ OKX có 47 mapping và lịch sử TAO bắt đầu từ ngày niêm yết. Có 
 
 Danh mục dự kiến gồm Layer1, Layer2, DeFi, Infrastructure và Payments/Meme. Các chỉ tiêu TVL, phí và doanh thu được áp dụng theo đặc điểm từng tài sản. Giá trị thiếu được giữ cùng lý do và độ phủ để người xem diễn giải kết quả. Thiết kế screener và các câu hỏi nghiệp vụ chi tiết nằm trong [tài liệu yêu cầu](docs/requirements.md).
 
-## Kiến trúc
+## Kiến trúc hệ thống
 
-[![Sơ đồ Crypto & DeFi Lakehouse từ API qua Raw và Bronze tới Gold, dashboard và radar 5 phút](docs/diagrams/03-phuong-an-b-bang-trang.png)](docs/diagrams/03-phuong-an-b-bang-trang.svg)
+[![Crypto & DeFi Quantamental Platform: overview — toàn cảnh 3 lớp Data Platform (DP1–DP4 và làn streaming 5 phút), Analytics/UI & Replay, Observability/Cloud Promotion và 7 trụ cột hạ tầng dùng chung.](docs/diagrams/04-overview.png)](docs/diagrams/04-overview.svg)
 
-Nhấn vào sơ đồ để mở bản SVG. Sơ đồ mô tả kiến trúc đích. Batch theo giờ và theo ngày đưa dữ liệu qua Raw, Bronze, Silver và Gold. Streamlit đọc bản đã công bố từ lớp Serving. Nhánh realtime dự kiến dùng `asset_baseline_7d` do batch tạo để đánh giá nến 5 phút.
+Sơ đồ mô tả **kiến trúc đích hoàn chỉnh** kèm nhãn phân biệt phần đã nghiệm thu (`Phase 1A + Bronze`) với các phase kế tiếp (`Silver/Gold`, `Phase 2` streaming 5 phút và `Phase 3` Cloud).
 
-| Lớp | Công nghệ và trách nhiệm |
+[Mở Overview dạng vector](docs/diagrams/04-overview.svg) · [System diagram (25 luồng)](docs/diagrams/05-system-diagram.svg) · [Deployment Local → Cloud](docs/diagrams/06-deployment-topology.svg) · [CI/CD, WAP & Fault Recovery](docs/diagrams/07-ci-cd-recovery.svg) · [Bản bảng trắng tóm tắt](docs/diagrams/03-phuong-an-b-bang-trang.svg) · [Tất cả sơ đồ](docs/diagrams/README.md)
+
+| Phân vùng | Trách nhiệm và ranh giới |
 |---|---|
-| **Thu thập** | Python lấy nến Binance `1h`/`1d`, nến OKX `1Dutc` và snapshot DefiLlama theo ngày. |
-| **Lưu trữ và trạng thái** | Raw lưu payload gốc trong JSONL.gz kèm SHA-256. Bronze lưu Parquet theo ngày UTC. PostgreSQL giữ watermark và trạng thái lần chạy. |
-| **Xử lý và phục vụ** | dbt + DuckDB chuẩn hóa dữ liệu và dựng Gold trong thiết kế local. Streamlit đọc `gold_export` hoặc PostgreSQL Serving bằng quyền chỉ đọc. |
-| **Điều phối** | Phase 1A chạy CLI trong Docker với scheduler chung tắt. Phase 1C dự kiến dùng Airflow và Cosmos trên `airflow-platform`. |
-| **Realtime** | Phase 2 dự kiến nối Binance WebSocket → Redpanda → detector → bảng cảnh báo và Telegram/Discord. |
+| Nguồn và thu thập | Python chốt version danh mục, đọc watermark từng mã/dataset, phân trang API và lưu response gốc cùng SHA-256 để replay. |
+| Kiểm tra và lưu trữ | Validator kiểm nến đóng, UTC, Decimal và OHLC. Dòng hợp lệ được hợp nhất theo khóa trong Bronze Parquet. Dòng lỗi đi vào quarantine. |
+| Biến đổi dữ liệu | dbt đọc Bronze qua bốn view. Silver chuẩn hóa và giữ lịch sử mã rời danh mục. Gold tạo chỉ tiêu orderflow, tương quan với BTC, screener và baseline 7 ngày. |
+| Kiểm định và công bố | Cổng Write–Audit–Publish kiểm khóa, độ mới và đối soát giữa nguồn. Khi test mức lỗi thất bại, người dùng tiếp tục đọc bản đã công bố gần nhất. |
+| Serving và phân tích | PostgreSQL Serving và Gold Parquet cung cấp dữ liệu chỉ đọc cho Streamlit. Dashboard hiển thị cả chỉ tiêu và độ phủ dữ liệu. |
+| Xử lý sự kiện | Binance WebSocket → Redpanda → detector. Detector so nến với baseline, upsert cảnh báo theo khóa và chuyển message lỗi sang DLQ trước khi xác nhận offset. |
+| Điều phối, state và vận hành | Airflow/Cosmos điều phối batch. PostgreSQL lưu version danh mục, run log và watermark sau khi Bronze đã ghi bền vững. Docker, CI, watchdog và backup hỗ trợ các lớp trên. |
+
+[Thiết kế luồng dữ liệu](docs/architecture.md) · [Mô hình dbt](docs/dbt_medallion_design.md) · [Hợp đồng realtime](docs/kafka_streaming_design.md) · [Triển khai local và cloud](docs/deployment.md)
 
 ## Cấu trúc và điểm bắt đầu
 
