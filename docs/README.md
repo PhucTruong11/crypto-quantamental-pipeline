@@ -8,6 +8,7 @@
 | 2 | [Bronze hiện có](bronze-implementation-guide.md) — tên bốn view, grain, kết quả đối soát và lệnh build trên lake đã lưu. |
 | 3 | [Quy ước dbt](dbt-development-guide.md) — profile, macro, YAML, ref và test khóa ghép. |
 | 4 | [Viết Silver](silver-implementation-guide.md) — mẫu incremental, receipt cũ/mới, NULL, backfill và các ca nghiệm thu. |
+| 5 | [Kế hoạch Silver, Gold, Tests & Freshness](dbt-silver-gold-test-freshness-plan.md) — lộ trình 6 slice, hợp đồng Gold, 5 tầng test, freshness 2 lớp và thứ tự 4 PR. |
 
 ## Thiết kế và vận hành
 
