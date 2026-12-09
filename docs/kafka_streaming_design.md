@@ -23,6 +23,10 @@ Batch `1h`/`1d` và radar nến đóng `5m` có hai đường xử lý riêng tr
 Điểm "ăn tiền" nhất về mặt tư duy Data Engineering của Phase 2 là **Mini-Lambda Pattern**: tầng Streaming **không** tự lưu và tính lại lịch sử 7 ngày trong bộ nhớ (vừa nặng vừa khó phục hồi khi restart), mà **join trực tiếp sự kiện realtime `5m` với bảng nền `gold.asset_baseline_7d` do tầng Batch `1h` tính sẵn mỗi giờ**.
 
 ```mermaid
+---
+config:
+  look: classic
+---
 sequenceDiagram
     autonumber
     participant BATCH as Batch 1h (Airflow + dbt)

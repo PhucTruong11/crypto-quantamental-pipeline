@@ -41,6 +41,10 @@ Trong các dự án Data Engineering nhỏ đến vừa, sai lầm phổ biến 
 ### 3.1 Đồ thị Task & Truyền biến động khi phục hồi sau mất điện
 
 ```mermaid
+---
+config:
+  look: classic
+---
 flowchart LR
     T1["1. check_exchange_info<br/>(Binance status==TRADING)"] --> T2["2. fetch_ohlcv_1h_batch<br/>(1 task, ThreadPool=6,<br/>watermark - 3h)"]
     T2 --> T3{"3. gate_ingest<br/>(ok + empty >= 90%?)"}
@@ -83,6 +87,10 @@ flowchart LR
 ## 4. Chi tiết DAG 2: `batch_daily` (Cosmos Full Graph & Cross-Reconciliation)
 
 ```mermaid
+---
+config:
+  look: classic
+---
 flowchart TB
     subgraph ING["1. Daily Ingestion (song song 2 nhánh nhẹ)"]
         A1["fetch_ohlcv_1d_batch<br/>(Binance 1d + OKX đối soát, lookback 5d)"]

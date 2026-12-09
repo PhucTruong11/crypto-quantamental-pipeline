@@ -21,6 +21,10 @@ Tầng **Ingestion** là "cửa khẩu" duy nhất giao tiếp với thế giớ
 ## 2. Kiến trúc nội bộ Ingestion Service (`src/providers` & `src/ingestion`)
 
 ```mermaid
+---
+config:
+  look: classic
+---
 flowchart TB
     CFG["config/pipeline.yaml + seeds/dim_asset_universe.csv"] --> RUNNER["BatchIngestionRunner"]
     PG_R[("Postgres state: ingestion_watermark")] -->|"đọc last_bar_ts"| RUNNER

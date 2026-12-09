@@ -26,6 +26,10 @@ Nếu **Ingestion** đưa dữ liệu sạch vào Lake và **Airflow** lo lịch
 ## 3. Sơ đồ Lineage & Bảng Grain từng lớp Medallion
 
 ```mermaid
+---
+config:
+  look: classic
+---
 flowchart LR
     subgraph BRZ["Bronze (External Parquet Views)"]
         B1["brz_ohlcv_1h"]

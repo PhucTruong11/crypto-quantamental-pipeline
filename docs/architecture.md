@@ -58,6 +58,10 @@
 ## 3. Kiến trúc tổng thể (Phase 1 Batch Core + Phase 2 Live Radar)
 
 ```mermaid
+---
+config:
+  look: classic
+---
 flowchart TB
     subgraph SRC["1. Nguồn dữ liệu (Public, 0 API key)"]
         BN["Binance REST (1h, 1d, exchangeInfo)"]
@@ -142,6 +146,10 @@ flowchart TB
 Đây là thiết kế Phase 3 chưa triển khai. Raw, warehouse và state dự kiến tách khỏi compute, có backup/restore và kiểm truy cập API tại region chọn. Cấu hình cloud phải được kiểm chứng trước khi mở lịch; xem [deployment](deployment.md).
 
 ```mermaid
+---
+config:
+  look: classic
+---
 flowchart LR
     subgraph VPS["VPS / VM tại region đã kiểm API"]
         AF["Airflow (LocalExecutor)"]
@@ -188,6 +196,10 @@ flowchart LR
 ### 5.1 Batch hằng giờ (`batch_hourly`, Phase 1 — Xương sống)
 
 ```mermaid
+---
+config:
+  look: classic
+---
 flowchart LR
     A["check_exchange_info (phát hiện delist/đổi mã)"] --> B["fetch_ohlcv_batch (1 task Python, ThreadPool 6, lookback 3h)"]
     B --> C["validate_and_write (lọc close_time < now, check STALE_SYMBOL, Decimal)"]
@@ -210,6 +222,10 @@ flowchart LR
 ### 5.2 Batch cuối ngày (`batch_daily`, Phase 1)
 
 ```mermaid
+---
+config:
+  look: classic
+---
 flowchart LR
     A["fetch_daily_ohlcv (Binance 1d + OKX đối soát, lookback 5d)"] --> B["fetch_defillama_bulk (3 bulk calls: /protocols, /v2/chains, /overview/fees)"]
     B --> C["gate_ingest (>= 90% mã OK)"]
@@ -228,6 +244,10 @@ flowchart LR
 ### 5.3 Nhánh 1 Insight Realtime (`Live 5m Anomaly Radar`, Phase 2 tùy chọn)
 
 ```mermaid
+---
+config:
+  look: classic
+---
 sequenceDiagram
     autonumber
     participant WS as Binance WS (:443)
@@ -256,6 +276,10 @@ sequenceDiagram
 ### 5.4 Vòng đời một mã trong task ingestion
 
 ```mermaid
+---
+config:
+  look: classic
+---
 stateDiagram-v2
     [*] --> queued
     queued --> running
@@ -321,6 +345,10 @@ Thiết lập chung: `max_active_runs=1`, `catchup=True` cho `batch_daily`, `cat
 ### 9.1 Lineage (Medallion 3 lớp)
 
 ```mermaid
+---
+config:
+  look: classic
+---
 flowchart LR
     R1["raw_ohlcv_1h / raw_ohlcv_1d (Binance + OKX)"] --> S1["stg_ohlcv_1h / stg_ohlcv_1d"]
     R2["raw_defillama_protocols / chains / fees"] --> S2["stg_protocol_fundamental"]
