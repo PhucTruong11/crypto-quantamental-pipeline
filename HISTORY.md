@@ -12,6 +12,44 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-12 — Bù tiếp từ 08/12 đến nến đã đóng lúc 10:00 UTC
+
+**Thêm 5.588 nến và 50 snapshot, nâng tổng số lên 53.177 dòng Bronze.** Docker CLI chạy trên lake `.local/phase1a/2026-12-05/lake`, database `crypto_quant_dev`, prefix `p1a50_`. Scheduler chung giữ tắt, DAG Crypto vẫn paused. Hai lượt dùng `--from` ngay sau watermark và `--to 2026-12-12T10:00:00Z`. Không lấy nến đang mở.
+
+| Dataset | Dữ liệu mới theo UTC | Mã | Trước | Thêm | Sau |
+|---|---|---:|---:|---:|---:|
+| Binance 1h | 08/12 02:00 đến hết nến mở 12/12 09:00 | 50 | 12.000 | 5.200 | 17.200 |
+| Binance 1d | 08–11/12 | 50 | 18.400 | 200 | 18.600 |
+| OKX 1Dutc | 08–11/12 | 47 | 17.089 | 188 | 17.277 |
+| DefiLlama | Snapshot nhận 12/12 | 50 | 50 | 50 | 100 |
+
+- **Thực thi.** `hourly` chạy với ID `20261212T104401-9fea9c5e58`, `daily` với ID `20261212T104427-c5fe8d774c`. 197 tác vụ thành công, 3 mã OKX chưa cấu hình là CAKE, RUNE và FET. Trong 164 phản hồi mới có 155 HTTP 200 và 9 HTTP 429 của OKX. Các lần thử lại đều thành công.
+- **Raw và Bronze.** 683/683 Raw khớp SHA-256. Đối chiếu 407.339 giá trị giá và khối lượng trực tiếp với Raw, 197/197 watermark khớp mốc cuối. Không có khóa trùng, sai partition, đứt chuỗi nến hay dòng cũ bị thay đổi. Không có dòng mới bị cách ly.
+- **Giá.** Cả 650 ngày-mã đủ 24 giờ trên Binance, gồm 200 ngày-mã mới, khớp nến ngày trong sai số tuyệt đối `1e-8`. Không cặp nào trong 188 cặp mới lệch trên 1% giữa hai sàn. Lớn nhất là METIS ngày 09/12, lệch 0,452% so với Binance. Toàn kỳ vẫn còn 12/17.277 cặp vượt ngưỡng.
+- **DefiLlama.** Lượt ngày vẫn ở mức `review_required`. Snapshot 12/12 có 243/350 chỉ số đầy đủ, 77 chưa cấu hình, 25 thiếu một phần, 4 thiếu nguồn (TVL DOT và ba kỳ doanh thu METIS), 1 không có giá trị (TVL ONDO). Giữ NULL cho tổng thiếu. Lake có hai ngày nhận 05/12 và 12/12, thiếu 06–11/12. Không gán ngược snapshot mới.
+- **Kiểm thử.** Ruff đạt, 63/63 pytest đạt. Hai lần `dbt build --target dev --select tag:bronze` trên Windows đều đạt 4 view và 39 test. So toàn bộ cột theo hai chiều với Parquet không lệch dòng, hash 761 file không đổi. Replay hai archive trên bản sao, dùng state trong bộ nhớ và chặn HTTP. Lần đầu khớp hash nghiệp vụ cùng watermark thật, lần hai không thêm hoặc sửa dòng.
+
+Bằng chứng trên máy nằm trong `.local/catchup-20261212/` gồm `reconciliation.txt`, `replay.log`, `target-1/run_results.json`, `target-2/run_results.json` và bản sao Bronze trước khi bù trong `before/`. Raw, Parquet, DuckDB và thông tin đăng nhập nằm ngoài Git.
+
+## 2026-12-12 — Bù 72 giờ nến và đối soát Raw → Bronze → dbt
+
+**Đạt kiểm tra kỹ thuật, còn một chênh giá mới cần xem xét.** [Sơ đồ thực chạy](docs/diagrams/08-raw-bronze-2026-12-12.svg) · [PNG](docs/diagrams/08-raw-bronze-2026-12-12.png). CLI Docker chạy tuần tự trên lake `.local/phase1a/2026-12-05/lake`, PostgreSQL `crypto_quant_dev`, prefix `p1a50_`. Scheduler chung tắt. Ba lượt `backfill` bắt đầu ngay sau nến cuối từng chuỗi và dừng đúng ba ngày sau đó.
+
+| Dataset | Khoảng UTC tháng 12/2026, không gồm mốc cuối | Mã | Trước | Thêm | Sau | Run ID |
+|---|---|---:|---:|---:|---:|---|
+| Binance 1h | 05/12 02:00 → 08/12 02:00 | 50 | 8.400 | 3.600 | 12.000 | `20261212T102932-817d2b4166` |
+| Binance 1d | 05/12 00:00 → 08/12 00:00 | 50 | 18.250 | 150 | 18.400 | `20261212T103000-627553282f` |
+| OKX 1Dutc | 05/12 00:00 → 08/12 00:00 | 47 | 16.948 | 141 | 17.089 | `20261212T103027-0cb36bab1b` |
+| DefiLlama | Snapshot nhận ngày 05/12 | 50 | 50 | 0 | 50 | Giữ nguyên |
+
+- **Nguồn.** 147/147 chuỗi cấu hình đủ nến đóng. OKX không cấu hình CAKE, RUNE, FET. Trong 163 phản hồi mới có 153 HTTP 200 và 10 HTTP 429 từ OKX, retry thành công. Cả 519 Raw khớp SHA-256 với manifest. Raw chia theo ngày nhận 12/12, nến Bronze theo ngày mở UTC.
+- **Toàn lake.** 47.489 nến và 50 snapshot. Đối chiếu 362.823 giá trị giá và khối lượng với Raw, 0 sai khác. Không trùng khóa, sai partition hay đứt chuỗi từ nến đầu đến nến cuối từng mã. 197/197 watermark khớp mốc cuối tương ứng. Mọi dòng trước backfill còn nguyên.
+- **Chất lượng.** Tổng hợp Binance 1h → 1d khớp cả 450 ngày-mã đủ 24 giờ, gồm 150 ngày-mã vừa hoàn thành, sai số tuyệt đối tối đa cho phép `1e-8`. Trong 141 cặp ngày mới có một cặp lệch trên 1% so với giá đóng Binance. METIS ngày 06/12 đóng ở 1,840 USDT trên Binance và 1,815 trên OKX, lệch 1,3587%. Giữ cả hai giá. Lũy kế 12/17.089 cặp vượt ngưỡng.
+- **Kiểm thử.** 63/63 pytest đạt. Phát lại ba archive hai lần trên bản sao với state trong bộ nhớ và HTTP bị chặn. Lần đầu tái tạo đúng bốn hash nghiệp vụ, lần hai không thêm hoặc sửa dòng. Không replay vào PostgreSQL thật. `dbt build --target dev --select tag:bronze` chạy hai lần trên Windows và một lần trong Docker, mỗi lần đạt 4 view và 39 test. Đối soát hai chiều toàn bộ cột trên Windows không lệch dòng nào. Hash 748 file Parquet giữ nguyên qua hai lượt build.
+- **Giới hạn.** DefiLlama chỉ phản ánh lúc nhận. Thiếu snapshot 06–07/12 trong ba ngày lịch đã bù, không lấy snapshot hiện tại để gán ngược. Bản 05/12 có 243/350 metric đầy đủ. Silver và Gold còn là file trống. Chưa kéo tiếp từ 08/12 02:00 cho nến giờ và từ 08/12 00:00 cho nến ngày.
+
+Bằng chứng local nằm tại `.local/check-20261212/` gồm `before/`, `reconciliation.txt`, `replay.log`, `target-{1,2}/run_results.json` và `docker/target/run_results.json`. Lake lưu `.runs/<run_id>/` và `reports/<run_id>.json`. Script `verify_phase1a.py` đã đạt trước khi bù và chỉ kiểm bộ nghiệm thu cố định 05/12.
+
 ## 2026-12-06 — Nghiệm thu bốn view dbt Bronze
 
 Commit `2518c7d` đạt 63 test offline. Hai lượt build trên lake đã lưu ngày 05/12 đều đạt 4 model và 39 test dbt. Đối soát toàn bộ cột theo hai chiều cho 8.400 nến Binance giờ, 18.250 nến Binance ngày, 16.948 nến OKX ngày và 50 snapshot DefiLlama có 0 dòng lệch. Checksum của 739 file Parquet giữ nguyên. Fixture bắt được venue NULL, trùng khóa, sai ngày partition và thiếu cột. [Lệnh kiểm và phạm vi](docs/bronze-implementation-guide.md)
