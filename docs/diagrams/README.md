@@ -13,6 +13,10 @@ Mỗi sơ đồ có cả bản **Vector `.svg`** (phóng to không vỡ nét) v�
 
 ---
 
+### Đối chiếu với dữ liệu thực tế
+
+**08 · Raw → Bronze → dbt** ([SVG](08-raw-bronze-2026-12-12.svg) · [PNG](08-raw-bronze-2026-12-12.png)) ghi lại **lượt bù đầu tiên** ngày 12/12/2026, dừng trước 08/12 lúc 02:00 UTC cho nến giờ. Sơ đồ chỉ rõ đường dẫn lake 50 mã, thứ tự ghi watermark và số dòng từng view. Xem [nhật ký](../../HISTORY.md) để biết kết quả các lượt sau.
+
 ### Các bản sơ đồ tóm tắt trước đó
 - [03 — Kiến trúc đích theo lớp (bảng trắng)](03-phuong-an-b-bang-trang.svg) · [PNG](03-phuong-an-b-bang-trang.png)
 - [01 — Kiến trúc tổng thể](01-kien-truc-tong-the.svg) · [PNG](01-kien-truc-tong-the.png)
