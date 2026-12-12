@@ -83,7 +83,11 @@ docker run --rm --network laplaptech-lab --memory 1024m --memory-swap 1024m --cp
 
 Mốc `--to` là cutoff đã nghiệm thu; thay cutoff chỉ khi muốn kéo cửa sổ mới. `all` mặc định 50 mã, `hourly` chỉ Binance 1h, `daily` chỉ hai dataset ngày + snapshot. `audit` đọc Parquet không cần PostgreSQL. Exit 0 chỉ xác nhận execution; đọc riêng `assessment/source_quality` để thấy dữ liệu thiếu và lệch giá.
 
-Đọc lại bằng chứng hiện có bằng DuckDB + PostgreSQL (không gọi API, không ghi state):
+**Kiểm tra lake sau khi bù.** Xem [nhật ký](../HISTORY.md) để biết mốc mới nhất đã kiểm chứng. Trước khi kéo tiếp, đối chiếu watermark của từng mã và dataset với nến cuối trong Parquet. Không dùng lại cutoff mẫu 05/12. Lệnh `daily` và `all` luôn ghi snapshot DefiLlama theo ngày nhận, kể cả khi `--to` nằm trong quá khứ.
+
+Để kiểm tra lake hiện tại, dùng `audit` với mount `$ingestionLake` chỉ đọc, sau đó [build bốn view Bronze](bronze-implementation-guide.md#build-trên-lake-đã-lưu).
+
+Lệnh dưới đây chỉ dành cho bộ nghiệm thu nguyên trạng 05/12. Script so số dòng và watermark với baseline cố định, nên sẽ báo sai khác trên lake đã bù. Chỉ đọc PostgreSQL và Parquet, ghi kết quả vào file riêng.
 
 ```powershell
 $evidenceRoot = (Resolve-Path .local/phase1a/2026-12-05).Path
@@ -94,7 +98,7 @@ docker run --rm --network laplaptech-lab --memory 1024m --memory-swap 1024m --cp
   --mount "type=bind,source=$evidenceRoot,target=/evidence" `
   --mount "type=bind,source=$scriptRoot,target=/validation,readonly" `
   --entrypoint python crypto-quant-runtime:local-v1 /validation/verify_phase1a.py /evidence `
-  --output /evidence/acceptance-summary.json
+  --output /evidence/acceptance-recheck.json
 ```
 
 `project_warehouse` MCP reader chỉ có Serving nên không dùng để vượt quyền đọc State. Kiểm State ở đây qua runtime owner guard trong phạm vi nghiệm thu đã yêu cầu. Để đọc lake nghiệm thu bằng DuckDB, dùng [hướng dẫn Bronze](bronze-implementation-guide.md). Ingestion hiện chạy thủ công qua CLI.
