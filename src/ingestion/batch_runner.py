@@ -1,7 +1,7 @@
 """Capture -> exact Raw -> validated Bronze -> committed project state."""
 import json
 import uuid
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from decimal import getcontext
 
@@ -11,11 +11,11 @@ from src.common.lake_writer import LocalLakeWriter, atomic_write, json_bytes
 from src.common.lock import project_write_lock
 from src.common.logging import log_event
 from src.common.rate_limit import request_hook
-from src.ingestion.audit import audit_lake
+from src.ingestion.audit import audit_lake, freshness, invalid
 from src.ingestion.schemas import CANDLE_ARROW_SCHEMA, DEFILLAMA_ARROW_SCHEMA
 from src.ingestion.validator import fundamental_row, validate_candles
 from src.ingestion.universe import build_snapshot, context_snapshot, save_snapshot
-from src.providers.market import DAY, HOUR, Capture, ReplayCapture, decode_payload, probe
+from src.providers.market import BASES, DAY, HOUR, Capture, decode_payload, probe
 
 DATASETS = {"binance_1h": "binance_ohlcv_1h", "binance_1d": "binance_ohlcv_1d", "okx_1d": "okx_ohlcv_1d"}
 
@@ -24,32 +24,103 @@ class InjectedFault(RuntimeError):
     pass
 
 
-class RawReplayCapture(ReplayCapture):
+class RawReplayCapture:
     def __init__(self, folder, source_root, universe_version=None):
-        super().__init__(folder)
+        self.folder = folder
         self.source_root = source_root
         self.universe_version = universe_version
         self.manifest = [json.loads(line) for line in (folder / "manifest.jsonl").read_text().splitlines()]
+        self.records, self.bodies = {}, {}
+        self.pages = defaultdict(list)
+        for record in self.manifest:
+            label = record["label"]
+            previous = self.records.get(label)
+            if previous and (previous["status"] not in {429, 500, 502, 503, 504}
+                             or previous["attempt"] >= record["attempt"] or previous["url"] != record["url"]):
+                raise ValueError("Raw provenance: invalid retry sequence")
+            self.records[label] = record
+        for label in self.records:
+            if label.count("/") == 3:
+                self.pages[label.rsplit("/", 1)[0]].append(label)
 
     def verify(self, record):
         path = (self.source_root / record["business_raw_file"]).resolve()
         if not path.is_relative_to((self.source_root / "raw").resolve()):
             raise ValueError("Raw reference escapes source lake")
         metadata, body = LocalLakeWriter.read_raw(path)
-        if metadata["body_sha256"] != record["body_sha256"] or metadata["received_at"] != record["received_at"]:
+        if (metadata != {k: v for k, v in record.items() if k != "business_raw_file"}
+                or record["run_id"] != self.folder.name or record["decoded_bytes"] != len(body)):
             raise ValueError("Raw manifest provenance mismatch")
-        if metadata.get("universe_version") != record.get("universe_version") or (
-            self.universe_version is not None and record.get("universe_version") != self.universe_version
-        ):
+        if self.universe_version is not None and record.get("universe_version") != self.universe_version:
             raise ValueError("Raw universe version mismatch")
+        check_source(record["label"], record["url"])
         return body
 
-    def get(self, label, url, params=None):
+    def verify_all(self):
+        # Validate every attempt before any publication. Avoid retaining exchange metadata.
+        budget = 32 * 1024 * 1024
+        for record in self.manifest:
+            body = self.verify(record)
+            label = record["label"]
+            if record["status"] == 200 and len(body) <= budget and (
+                    label.count("/") == 3 or label.startswith("defillama/")):
+                self.bodies[label] = body
+                budget -= len(body)
+
+    def get(self, label):
         record = self.records[label]
-        body = self.verify(record)
         if record["status"] != 200:
             raise ValueError("Archived request failed")
+        body = self.bodies.pop(label, None)
+        if body is None:
+            body = self.verify(record)
         return decode_payload(body, record["url"])
+
+
+def check_source(label, url):
+    endpoint = httpx.URL(url)
+    params = endpoint.params
+    paths = {"binance/exchangeInfo": "/api/v3/exchangeInfo", "okx/instruments": "/api/v5/public/instruments",
+             "defillama/protocols": "/protocols", "defillama/chains": "/v2/chains",
+             "defillama/fees": "/overview/fees", "defillama/revenue": "/overview/fees"}
+    venue = label.split("/")[0]
+    path, required = paths.get(label), {}
+    if path is None and label.count("/") == 3:
+        _, instrument, interval, page = label.split("/")
+        if not page.isdigit() or f"{venue}_{interval}" not in DATASETS:
+            raise ValueError("Raw provenance: unexpected candle label")
+        if venue == "binance":
+            path, required = "/api/v3/klines", {"symbol": instrument, "interval": interval, "timeZone": "0"}
+        else:
+            path, required = "/api/v5/market/history-candles", {"instId": instrument, "bar": "1Dutc"}
+    elif label in {"defillama/fees", "defillama/revenue"}:
+        required = {"dataType": "dailyRevenue" if label.endswith("revenue") else "dailyFees"}
+    elif label == "okx/instruments":
+        required = {"instType": "SPOT"}
+    if (not path or url.split("?", 1)[0] != BASES[venue] + path
+            or any(params.get_list(k) != [v] for k, v in required.items())):
+        raise ValueError("Raw provenance: URL does not match source label")
+
+
+def validate_job(job, end, start, dataset, replay_run, source_root):
+    replay = job == "replay-from-raw"
+    if replay != bool(replay_run) or (source_root and not replay):
+        raise ValueError("Use --replay-run and optional --source-lake only with replay-from-raw")
+    if (replay or job == "audit") and end is not None:
+        raise ValueError("--to is for capture jobs only")
+    if job != "backfill":
+        if start is not None or dataset is not None:
+            raise ValueError("--from and --dataset require backfill")
+        return
+    if not (dataset in DATASETS and start and end):
+        raise ValueError("Backfill requires --dataset, --from and --to")
+    step = HOUR if dataset.endswith("1h") else DAY
+    for bound in (start, end):
+        if (bound.utcoffset() is None or bound.utcoffset().total_seconds()
+                or bound.microsecond or int(bound.timestamp()) * 1000 % step):
+            raise ValueError("Backfill bounds must align with UTC intervals")
+    if start >= end or end > datetime.now(UTC):
+        raise ValueError("Backfill requires a nonempty closed history window")
 
 
 def make_context(cfg, state, job, end, start=None, dataset=None):
@@ -87,6 +158,7 @@ def make_context(cfg, state, job, end, start=None, dataset=None):
             "universe_snapshot": snapshot, "universe_version": snapshot["version"],
             "datasets": selected, "include_fundamentals": job in {"all", "daily"},
             "threshold_pct": values["thresholds"]["cross_exchange_max_diff_pct"],
+            "stale_hours": values["thresholds"]["stale_bar_max_lag_hours"],
             "quality_policy": cfg.quality_policy, "max_workers": values["providers"]["max_workers"],
             "decimal_precision": 76, "created_at": datetime.now(UTC).isoformat(), "job": job}
 
@@ -99,9 +171,8 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
     report |= {"universe_version": context_snapshot(context)["version"],
                "universe_selection": context.get("universe_selection"),
                "legacy_universe_context": "universe_snapshot" not in context}
-    for record in archive.manifest:
-        archive.verify(record)
-        report["raw_checksums_verified"] += 1
+    archive.verify_all()
+    report["raw_checksums_verified"] = len(archive.manifest)
 
     pending, groups = [], {}
 
@@ -125,7 +196,7 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
         for name in ["protocols", "chains", "fees", "revenue"]:
             try:
                 record = archive.records[f"defillama/{name}"]
-                payload = archive.get(record["label"], record["url"])
+                payload = archive.get(record["label"])
                 bulk[name] = payload["protocols"] if isinstance(payload, dict) else payload
                 provenance[name] = record
             except (ValueError, KeyError):
@@ -147,21 +218,21 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
                     continue
                 instrument = asset["binance_symbol" if venue == "binance" else "okx_inst_id"]
                 records = []
-                for label, record in archive.records.items():
-                    if label.startswith(f"{venue}/{instrument}/{interval}/"):
-                        payload = archive.get(label, record["url"])
-                        records.extend((row, record) for row in (payload if venue == "binance" else payload["data"]))
+                for label in archive.pages[f"{venue}/{instrument}/{interval}"]:
+                    payload = archive.get(label)
+                    record = archive.records[label]
+                    records.extend((row, record) for row in (payload if venue == "binance" else payload["data"]))
                 own = context["asset_windows"][symbol]
                 start, end = own[key] if key in own else own[interval]
                 rows, rejected, profile = validate_candles(asset, venue, interval, records, start, end,
-                    source_asset["instruments"][venue].get("listed_at_ms"))
+                    source_asset["instruments"][venue].get("listed_at_ms"), context.get("stale_hours", 3))
                 writer.quarantine(dataset, f"{run_id}-{symbol}", rejected)
                 stage_rows(asset, dataset, rows, CANDLE_ARROW_SCHEMA, ("symbol", "venue", "interval", "bar_ts"), profile, profile["publication_status"])
             except InjectedFault:
                 raise
             except Exception as exc:
                 report["errors"].append({"symbol": symbol, "dataset": dataset, "reason": str(exc)})
-                state.record(run_id, symbol, dataset, "error", 0, {"reason": str(exc)})
+                stage_rows(asset, dataset, [], CANDLE_ARROW_SCHEMA, (), {"reason": str(exc)}, "error")
         if context["include_fundamentals"]:
             try:
                 if len(bulk) != 4:
@@ -172,9 +243,10 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
                 raise
             except Exception as exc:
                 report["errors"].append({"symbol": symbol, "dataset": "defillama_daily", "reason": str(exc)})
-                state.record(run_id, symbol, "defillama_daily", "error", 0, {"reason": str(exc)})
+                stage_rows(asset, "defillama_daily", [], DEFILLAMA_ARROW_SCHEMA, (), {"reason": str(exc)}, "error")
     failed_datasets = set()
     report["partition_merges"] = {}
+    committed = defaultdict(Counter)
     for (dataset, day), group in sorted(groups.items()):
         if dataset in failed_datasets:
             continue
@@ -182,38 +254,55 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
             raise InjectedFault("before_bronze")
         try:
             stats = writer.merge(dataset, day, group["rows"], group["schema"], group["keys"])
+            for symbol, counts in stats.pop("by_symbol").items():
+                committed[symbol, dataset].update(counts)
             report["partition_merges"].setdefault(dataset, []).append({"dt": day, **stats})
         except Exception as exc:
             failed_datasets.add(dataset)
             report["errors"].append({"dataset": dataset, "partition": day, "reason": str(exc)})
     if fault == "before_commit":
         raise InjectedFault("before_commit")
+    latest_times = {}
+    report["audit_stats"] = {}
+    report["audit"] = audit_lake(cfg.lake_root, reuse=True, stats=report["audit_stats"], latest=latest_times)
+    report["freshness"] = freshness(latest_times, datetime.now(UTC))
+    invalid_datasets = {name for name, summary in report["audit"].items() if invalid(summary)}
+    invalid_datasets.update(dataset for dataset, _ in groups if dataset not in report["audit"])
+    for dataset in sorted(invalid_datasets):
+        report["errors"].append({"dataset": dataset, "reason": "Bronze audit failed"})
     for task, latest in pending:
         symbol, dataset = task["symbol"], task["dataset"]
-        if dataset in failed_datasets:
+        if dataset in failed_datasets or dataset in invalid_datasets:
             task["status"] = "error"
+        counts = committed[symbol, dataset]
+        task["merge_counts"] = {k: counts[k] for k in ("inserted", "changed", "metadata_refreshed", "skipped")}
+        task["rows_written"] = counts["inserted"] + counts["changed"] + counts["metadata_refreshed"]
+        task["unmerged"] = task["rows"] - task["rows_written"] - counts["skipped"]
         try:
-            state.record(run_id, symbol, dataset, task["status"], task["rows"], task["profile"], latest if task["status"] == "ok" else None)
+            detail = task["profile"] | {"rows_accepted": task["rows"], "merge_counts": task["merge_counts"],
+                                        "unmerged": task["unmerged"]}
+            state.record(run_id, symbol, dataset, task["status"], task["rows_written"], detail,
+                         latest if task["status"] == "ok" else None)
             task["watermark_after"] = state.get_watermark(symbol, dataset)
         except Exception as exc:
             task["status"] = "error"
             report["errors"].append({"symbol": symbol, "dataset": dataset, "reason": str(exc)})
         report["tasks"].append(task)
-        log_event("dataset_finished", run_id=run_id, symbol=symbol, dataset=dataset, status=task["status"], rows=task["rows"])
+        log_event("dataset_finished", run_id=run_id, symbol=symbol, dataset=dataset, status=task["status"],
+                  rows=task["rows"], rows_written=task["rows_written"])
     report["task_status_counts"] = dict(Counter(t["status"] for t in report["tasks"]))
     expected = len(context["universe"]) * (len(context["datasets"]) + int(context["include_fundamentals"]))
     configured = expected - report["task_status_counts"].get("not_configured", 0)
     report["configured_success_pct"] = 100 * sum(t["status"] in {"ok", "empty"} for t in report["tasks"]) / configured if configured else 100
     report["completeness_gate_passed"] = report["configured_success_pct"] >= cfg.values["thresholds"]["tick_min_symbols_pct"]
-    report["audit"] = audit_lake(cfg.lake_root)
     invalid_tasks = any(t["status"] not in {"ok", "not_configured", "empty"} for t in report["tasks"])
-    audit_failed = any(a["duplicate_keys"] or a["wrong_partitions"] for a in report["audit"].values())
-    report["status"] = "partial" if report["errors"] or invalid_tasks or audit_failed else "completed"
+    report["status"] = "partial" if report["errors"] or invalid_tasks or not report["completeness_gate_passed"] else "completed"
     return report
 
 
 def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=None, source_root=None,
         client=None, fault=None, replay_symbols=None):
+    validate_job(job, end, start, dataset, replay_run, source_root)
     getcontext().prec = 76
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:10]
     with project_write_lock(cfg.lake_root):
@@ -245,7 +334,8 @@ def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=No
                     event_hooks={"request": [request_hook(cfg.values["providers"]["rate_limit_weight_per_min"])]})
                 try:
                     source_report = probe(Capture(folder, client, retries=cfg.values["providers"]["max_retries"],
-                        pause=0, writer=LocalLakeWriter(cfg.lake_root), universe_version=snapshot["version"]), context)
+                        pause=0, weight_threshold=cfg.values["providers"]["weight_pause_threshold"],
+                        writer=LocalLakeWriter(cfg.lake_root), universe_version=snapshot["version"]), context)
                 finally:
                     if owned_client:
                         client.close()

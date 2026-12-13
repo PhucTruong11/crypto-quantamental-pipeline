@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import tempfile
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import pyarrow as pa
@@ -83,25 +84,30 @@ class LocalLakeWriter:
         merged = {tuple(r[k] for k in keys): r for r in old}
         if len(merged) != len(old):
             raise ValueError("Existing Bronze has duplicate keys")
-        changed, inserted, refreshed = 0, 0, 0
+        counts = defaultdict(Counter)
         for row in rows:
+            stats = counts[row["symbol"]]
             key = tuple(row[k] for k in keys)
             previous = merged.get(key)
             if previous is not None and row["_ingested_at"] < previous["_ingested_at"]:
+                stats["skipped"] += 1
                 continue
             if previous is not None and business_values(previous) == business_values(row):
                 if row["_ingested_at"] > previous["_ingested_at"]:
                     merged[key] = row
-                    refreshed += 1
+                    stats["metadata_refreshed"] += 1
+                else:
+                    stats["skipped"] += 1
                 continue
             if previous is not None and row["_ingested_at"] == previous["_ingested_at"]:
                 raise ValueError("Conflicting values at the same source receipt time")
-            inserted += previous is None
-            changed += previous is not None
+            stats["inserted" if previous is None else "changed"] += 1
             merged[key] = row
-        if inserted or changed or refreshed:
+        totals = {k: sum(c[k] for c in counts.values())
+                  for k in ("inserted", "changed", "metadata_refreshed", "skipped")}
+        if totals["inserted"] or totals["changed"] or totals["metadata_refreshed"]:
             table = pa.Table.from_pylist([merged[k] for k in sorted(merged)], schema=schema)
             sink = pa.BufferOutputStream()
             pq.write_table(table, sink, compression="zstd")
             atomic_write(path, sink.getvalue().to_pybytes())
-        return {"rows_before": len(old), "rows_after": len(merged), "inserted": inserted, "changed": changed, "metadata_refreshed": refreshed}
+        return {"rows_before": len(old), "rows_after": len(merged), **totals, "by_symbol": dict(counts)}

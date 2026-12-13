@@ -6,8 +6,8 @@ from pathlib import Path
 
 from src.common.config import PipelineConfig, lake_path
 from src.common.lake_writer import atomic_write, json_bytes
-from src.ingestion.audit import audit_lake
-from src.ingestion.batch_runner import run
+from src.ingestion.audit import audit_lake, invalid
+from src.ingestion.batch_runner import run, validate_job
 from src.ingestion.state_store import StateStore, connect
 
 
@@ -25,25 +25,32 @@ def main(argv=None):
     parser.add_argument("--report", type=Path)
     parser.add_argument("--inject-fault", choices=["before_bronze", "before_commit"])
     args = parser.parse_args(argv)
-    if args.job == "replay-from-raw" and not args.replay_run:
-        parser.error("Replay requires --replay-run referencing its archived context")
-    if args.job == "backfill" and not (args.dataset and args.start and args.end):
-        parser.error("Backfill requires --dataset, --from and --to")
+    try:
+        validate_job(args.job, args.end, args.start, args.dataset, args.replay_run, args.source_lake)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if args.job == "audit" and (args.symbols or args.inject_fault or args.state_table_prefix):
+        parser.error("Audit reads all Bronze partitions and has no state or fault injection")
     archived = json.loads((args.replay_run / "context.json").read_text())["universe"] if args.job == "replay-from-raw" else None
     cfg = PipelineConfig.load(args.symbols, args.lake_uri, args.state_table_prefix, archived_universe=archived)
     if args.job == "audit":
-        report = audit_lake(cfg.lake_root)
+        try:
+            report = audit_lake(cfg.lake_root)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            parser.error(f"Cannot audit Bronze: {exc}")
     else:
         with connect("owner") as connection:
             report = run(cfg, StateStore(connection, cfg.state_prefix), args.job, args.end, args.start,
                 args.dataset, args.replay_run.resolve() if args.replay_run else None,
                 lake_path(args.source_lake) if args.source_lake else None,
-                fault=args.inject_fault, replay_symbols=args.symbols)
+                fault=args.inject_fault, replay_symbols=args.symbols if args.job == "replay-from-raw" else None)
     if args.report:
         atomic_write(args.report, json_bytes(report))
     print(json.dumps(report if args.job == "audit" else {k: report[k] for k in
         ["run_id", "status", "assessment", "universe_version", "universe_selection", "source_quality", "task_status_counts", "configured_success_pct", "source_api_requests", "archive", "audit"]}, default=str, indent=2))
-    return 0 if args.job == "audit" or report["status"] == "completed" else 2
+    if args.job == "audit":
+        return 0 if report and not any(invalid(summary) for summary in report.values()) else 2
+    return 0 if report["status"] == "completed" else 2
 
 
 if __name__ == "__main__":

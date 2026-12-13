@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from pydantic import TypeAdapter, ValidationError
 
 from src.providers.market import DAY, HOUR, candle_profile, fundamental_profile, listing_coverage, mapped_rows
-from src.common.lake_writer import json_bytes
+from src.common.lake_writer import business_values, json_bytes
 from src.ingestion.schemas import METRICS, Amount, CandleBar
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -16,9 +16,10 @@ def stamp(ms):
     return EPOCH + timedelta(milliseconds=ms)
 
 
-def validate_candles(asset, venue, interval, records, start, end, listed_at=None):
+def validate_candles(asset, venue, interval, records, start, end, listed_at=None, stale_hours=3):
     step = HOUR if interval == "1h" else DAY
     valid, rejected, dropped, source_times = {}, [], 0, []
+    versions, conflicts = {}, set()
     for raw, record in records:
         try:
             if not isinstance(raw, list) or len(raw) != (12 if venue == "binance" else 9):
@@ -48,12 +49,19 @@ def validate_candles(asset, venue, interval, records, start, end, listed_at=None
                 raw_fields_json=json_bytes(raw).decode())
             row = bar.model_dump() | {"_ingested_at": received, "_run_id": record["run_id"],
                 "_body_sha256": record["body_sha256"], "_raw_file": record["business_raw_file"]}
-            if ts in valid and {k: v for k, v in row.items() if not k.startswith("_")} != {k: v for k, v in valid[ts].items() if not k.startswith("_")}:
-                raise ValueError("Conflicting duplicate candle")
-            valid[ts] = row
+            versions.setdefault(ts, []).append((raw, record["business_raw_file"]))
+            if ts in valid and business_values(row) != business_values(valid[ts]):
+                conflicts.add(ts)
+            if ts not in valid or received > valid[ts]["_ingested_at"]:
+                valid[ts] = row
         except (ValueError, TypeError, IndexError, ValidationError) as exc:
             rejected.append({"symbol": asset["symbol"], "raw": raw, "reason": str(exc),
                              "raw_file": record["business_raw_file"]})
+    # Remove the entire ambiguous key, including prior identical copies (A, A, B).
+    for ts in sorted(conflicts):
+        del valid[ts]
+        rejected.extend({"symbol": asset["symbol"], "raw": raw, "reason": "Conflicting duplicate candle",
+                         "raw_file": path} for raw, path in versions[ts])
     profile, _ = candle_profile([raw for raw, _ in records], venue, interval, start, end)
     # Profile counts cover source shape; publication coverage covers the stricter Bronze contract.
     expected_start = max(start, int(listed_at) // DAY * DAY) if venue == "okx" and listed_at else start
@@ -61,7 +69,7 @@ def validate_candles(asset, venue, interval, records, start, end, listed_at=None
     if venue == "okx":
         profile = listing_coverage(profile, {t: {} for t in valid}, start, end, listed_at)
     gap = sorted(expected - valid.keys())
-    stale = bool(source_times) and (end - step - max(source_times)) > 3 * HOUR
+    stale = bool(source_times) and (end - step - max(source_times)) > stale_hours * HOUR
     profile |= {"bronze_rows": len(valid), "quarantined_rows": len(rejected), "dropped_unclosed": dropped,
                 "unexpected_gap_count": len(gap), "is_stale": stale,
                 "publication_status": "stale" if stale else ("error" if rejected or gap else ("ok" if valid else "empty"))}
