@@ -1,29 +1,129 @@
 """Bounded local Bronze reconciliation; hashes exclude receipt/run metadata."""
 import hashlib
+import json
+import sqlite3
 from collections import Counter
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
 
 import pyarrow.parquet as pq
 
-from src.common.lake_writer import business_values, json_bytes
+from src.common.lake_writer import atomic_write, business_values, json_bytes
 
 
-def audit_lake(root):
-    result = {}
+def partition_rows(path):
+    for row in pq.ParquetFile(path).read().to_pylist():
+        yield row, json_bytes(business_values(row)) + b"\n"
+
+
+def scan_dataset(paths):
+    counts, latest, partitions = Counter(), {}, {}
+    wrong = duplicates = 0
+    digest = hashlib.sha256()
+    # Temporary sort preserves the original global key order across day partitions.
+    # Only one Parquet partition needs Python row objects at a time.
+    with closing(sqlite3.connect("")) as db:
+        db.execute("CREATE TABLE audit(symbol TEXT, venue TEXT, interval TEXT, stamp TEXT, body BLOB)")
+        for path in paths:
+            batch = []
+            partition = hashlib.sha256()
+            for row, body in partition_rows(path):
+                symbol = row["symbol"]
+                if "bar_ts" in row:
+                    ts = row["bar_ts"]
+                    key = (symbol, row["venue"], row["interval"], ts.isoformat())
+                else:
+                    ts = datetime.combine(row["snapshot_dt"], datetime.min.time(), tzinfo=UTC)
+                    key = (symbol, "", "", ts.isoformat())
+                if None in key:
+                    raise ValueError("NULL Bronze key")
+                wrong += path.parent.name != f"dt={ts.date()}"
+                counts[symbol] += 1
+                latest[symbol] = max(ts, latest.get(symbol, ts))
+                partition.update(body)
+                batch.append((*key, body))
+            partitions[path.parent.name] = partition.hexdigest()
+            db.executemany("INSERT INTO audit VALUES (?,?,?,?,?)", batch)
+        previous = None
+        for row in db.execute("SELECT * FROM audit ORDER BY symbol,venue,interval,stamp,rowid"):
+            duplicates += row[:4] == previous
+            previous = row[:4]
+            digest.update(row[4])
+    summary = {"rows": sum(counts.values()), "symbols": dict(sorted(counts.items())),
+               "duplicate_keys": duplicates, "wrong_partitions": wrong, "business_sha256": digest.hexdigest()}
+    return summary, {s: ts.isoformat() for s, ts in latest.items()}, partitions
+
+
+def invalid(summary):
+    return not summary["rows"] or summary["duplicate_keys"] or summary["wrong_partitions"]
+
+
+def read_cache(path):
+    try:
+        data = json.loads(path.read_bytes())
+        if data["sha256"] == hashlib.sha256(json_bytes(data["datasets"])).hexdigest():
+            return data["datasets"]
+    except (FileNotFoundError, KeyError, TypeError, ValueError):
+        pass
+    return {}
+
+
+def file_hash(path):
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def partition_hash(path):
+    digest = hashlib.sha256()
+    for _, body in partition_rows(path):
+        digest.update(body)
+    return digest.hexdigest()
+
+
+def audit_lake(root, *, reuse=False, stats=None, latest=None):
+    # Only the locked writer opts into reuse. Standalone audit always reads Bronze.
+    cache = root / ".bronze-audit-v1.json"
+    previous = read_cache(cache) if reuse else {}
+    current, result = {}, {}
+    reused = scanned = 0
     for dataset in sorted((root / "bronze").glob("*")):
-        rows, wrong_partition = [], 0
-        for path in sorted(dataset.glob("dt=*/part-0.parquet")):
-            for row in pq.ParquetFile(path).read().to_pylist():
-                day = row["bar_ts"].date() if "bar_ts" in row else row["snapshot_dt"]
-                wrong_partition += path.parent.name != f"dt={day}"
-                rows.append(row)
-        key_fields = ("symbol", "venue", "interval", "bar_ts") if rows and "bar_ts" in rows[0] else ("symbol", "snapshot_dt")
-        def key(row):
-            return tuple(row[k] for k in key_fields)
-        keys = [key(r) for r in rows]
-        digest = hashlib.sha256()
-        for row in sorted(rows, key=key):
-            digest.update(json_bytes(business_values(row)) + b"\n")
-        result[dataset.name] = {"rows": len(rows), "symbols": dict(sorted(Counter(r["symbol"] for r in rows).items())),
-            "duplicate_keys": len(keys) - len(set(keys)), "wrong_partitions": wrong_partition,
-            "business_sha256": digest.hexdigest()}
+        if not dataset.is_dir():
+            continue
+        paths = [day / "part-0.parquet" for day in sorted(dataset.glob("dt=*")) if day.is_dir()]
+        files = {path.parent.name: file_hash(path) for path in paths} if reuse else {}
+        old = previous.get(dataset.name)
+        # A newer receipt changes the file but may leave every business row identical.
+        # Never combine per-day hashes to approximate the globally ordered SHA-256.
+        same_days = old and old["files"].keys() == files.keys()
+        changed = [p for p in paths if old["files"][p.parent.name] != files[p.parent.name]] if same_days else []
+        if same_days and all(partition_hash(p) == old["partitions"][p.parent.name] for p in changed):
+            summary, times, partitions = old["summary"], old["latest"], old["partitions"]
+            reused += len(paths) - len(changed)
+            scanned += len(changed)
+        else:
+            summary, times, partitions = scan_dataset(paths)
+            scanned += len(paths)
+        result[dataset.name] = summary
+        if latest is not None:
+            latest[dataset.name] = times
+        if reuse and not invalid(summary):
+            current[dataset.name] = {"files": files, "partitions": partitions, "summary": summary, "latest": times}
+    if reuse and current != previous:
+        atomic_write(cache, json_bytes({"datasets": current, "sha256": hashlib.sha256(json_bytes(current)).hexdigest()}))
+    if stats is not None:
+        stats.update(reused_partitions=reused, scanned_partitions=scanned)
+    return result
+
+
+def freshness(latest, now):
+    result = {}
+    for dataset, times in latest.items():
+        step = timedelta(hours=1) if dataset.endswith("_1h") else timedelta(days=1)
+        target = now.replace(minute=0, second=0, microsecond=0)
+        if step.days:
+            target = target.replace(hour=0)
+        if dataset != "defillama_daily":
+            target -= step  # candles use open time, snapshots use receipt date
+        result[dataset] = {s: {"latest_utc": ts, "lag_intervals": max(0, (target - datetime.fromisoformat(ts)) // step)}
+                           for s, ts in times.items()}
     return result

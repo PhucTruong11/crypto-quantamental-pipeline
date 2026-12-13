@@ -35,3 +35,12 @@ Platform trên máy này ở `D:/Dev/Project/airflow-platform`. Đọc lần lư
 - `project_warehouse` MCP is local/read-only: `crypto_quant_dev` as `crypto_quant_reader`, limited to Serving by database privileges. It reads `.local/reader.env` internally and maps the Docker host to the platform's Windows host port. Do not use `.local/owner.env` for MCP.
 - Confirm UTC candle boundaries, closed/open candle status, instrument/venue units, deduplication key and replay/watermark semantics for affected data. Read docs/ingestion_design.md and docs/dbt_medallion_design.md as relevant.
 - MCP setup does not start Docker, unpause DAGs, ingest market history or implement planned phases. Read the current runbook before any such requested action.
+
+
+<!-- de-foundation -->
+## DE Foundation
+
+Đọc `../DE_Foundation/rules/core.md` từ gốc dự án và chọn skill liên quan trước khi làm.
+Giữ chỉ dẫn riêng của dự án và quyền đã được giao. Phản hồi bằng tiếng Việt.
+Khi bàn giao, ghi phiên bản, kiểm tra thực tế và phần chưa chạy.
+<!-- /de-foundation -->

@@ -110,6 +110,7 @@ def test_full_pipeline_cross_midnight_overlap_and_offline_raw_replay(tmp_path, m
     assert replay["source_api_requests"] == 0
     assert replay["audit"] == first["audit"]
     assert replay["raw_checksums_verified"] == 9
+    assert sum(t["rows_written"] for t in replay["tasks"]) == 11
     with pytest.raises(ValueError, match="not captured"):
         run(target, MemoryState(), job="replay-from-raw", replay_run=Path(first["archive"]),
             source_root=cfg.lake_root, replay_symbols="ETH")
@@ -141,6 +142,8 @@ def test_old_raw_cannot_revert_new_price_or_watermark(tmp_path):
     replayed = run(cfg, state, "replay-from-raw", replay_run=Path(old["archive"]), source_root=cfg.lake_root)
     assert replayed["audit"] == newer["audit"]
     assert state.marks == marks
+    assert replayed["tasks"][0]["rows_written"] == 0
+    assert replayed["tasks"][0]["merge_counts"]["skipped"] == 6
 
 
 def test_binance_and_okx_have_independent_watermark_windows(tmp_path):
@@ -189,3 +192,172 @@ def test_50_member_rotation_retains_history_and_resumes_returning_watermark(tmp_
     assert replay["universe_version"] == second["universe_version"]
     assert replay["audit"] == third["audit"] and state.marks == before
     assert len(state.selections) == 3 and state.selections[-1]["universe_version"] == first["universe_version"]
+
+
+@pytest.mark.parametrize("field", ["label", "run_id", "url", "attempt", "status", "decoded_bytes"])
+def test_manifest_identity_is_checked_before_any_publication(tmp_path, field):
+    cfg = config(tmp_path / "source")
+    with fixture_client([]) as client:
+        initial = run(cfg, MemoryState(), "hourly", datetime(1970, 1, 3, 2, tzinfo=UTC), client=client)
+    folder = Path(initial["archive"])
+    path = folder / "manifest.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines()]
+    record = next(r for r in records if "/BTCUSDT/" in r["label"])
+    record[field] = {"label": "binance/ETHUSDT/1h/0", "run_id": "wrong", "url": "https://example.org",
+                     "attempt": 2, "status": 429, "decoded_bytes": 0}[field]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+    target, state = replace(cfg, lake_root=tmp_path / "target"), MemoryState()
+    with pytest.raises(ValueError, match="provenance"):
+        run(target, state, "replay-from-raw", replay_run=folder)
+    assert not state.marks and not list(target.lake_root.rglob("*.parquet"))
+
+
+def test_noop_replay_verifies_once_and_cached_audit_detects_external_changes(tmp_path, monkeypatch):
+    import pyarrow.parquet as pq
+    from src.common.lake_writer import LocalLakeWriter
+    from src.ingestion.audit import audit_lake
+    from src.ingestion.cli import main
+
+    cfg, state = config(tmp_path), MemoryState()
+    with fixture_client([]) as client:
+        first = run(cfg, state, "hourly", datetime(1970, 1, 3, 2, tzinfo=UTC), client=client)
+    calls, writes = [], []
+    read_raw, record = LocalLakeWriter.read_raw, state.record
+
+    def track(*args):
+        writes.append(args[4])
+        record(*args)
+
+    monkeypatch.setattr(state, "record", track)
+    monkeypatch.setattr(LocalLakeWriter, "read_raw", staticmethod(lambda p: calls.append(p) or read_raw(p)))
+    replay = run(cfg, state, "replay-from-raw", replay_run=Path(first["archive"]))
+    assert len(calls) == replay["raw_checksums_verified"] == 3
+    assert writes == [0] and replay["tasks"][0]["rows"] == 6
+    assert replay["audit"] == first["audit"] == audit_lake(tmp_path)
+    assert replay["audit_stats"]["reused_partitions"] == 2
+    assert replay["freshness"]["binance_ohlcv_1h"]["BTC"]["lag_intervals"] > 0
+    assert main(["audit", "--lake-uri", str(tmp_path)]) == 0
+    file = next(tmp_path.rglob("*.parquet"))
+    table = pq.ParquetFile(file).read()
+    pq.write_table(table.take([0, 0]), file)
+    assert main(["audit", "--lake-uri", str(tmp_path)]) == 2
+    damaged = run(cfg, state, "replay-from-raw", replay_run=Path(first["archive"]))
+    assert damaged["status"] == "partial"
+    assert damaged["audit"]["binance_ohlcv_1h"]["duplicate_keys"] == 1
+    assert damaged["audit"] == audit_lake(tmp_path)
+
+
+@pytest.mark.parametrize("args", [["hourly", "--replay-run", "x"], ["daily", "--from", "2025-01-01"],
+                                 ["all", "--source-lake", "x"], ["audit", "--symbols", "BTC"],
+                                 ["replay-from-raw", "--replay-run", "x", "--to", "2025-01-01"],
+                                 ["backfill", "--dataset", "binance_1d", "--from", "2025-01-01T00:00Z",
+                                  "--to", "2025-01-02T01:00Z"]])
+def test_cli_rejects_mixed_modes_before_connect(args, monkeypatch):
+    from src.ingestion import cli
+    monkeypatch.setattr(cli, "connect", lambda *a: pytest.fail("must validate before connecting"))
+    with pytest.raises(SystemExit) as exc:
+        cli.main(args)
+    assert exc.value.code == 2
+
+
+def test_audit_fails_for_absent_and_empty_lake(tmp_path):
+    from src.ingestion.cli import main
+    assert main(["audit", "--lake-uri", str(tmp_path / "missing")]) == 2
+    (tmp_path / "bronze/binance_ohlcv_1h").mkdir(parents=True)
+    assert main(["audit", "--lake-uri", str(tmp_path)]) == 2
+
+
+def test_retry_and_conflict_preserve_existing_price_and_watermark(tmp_path):
+    import gzip
+    import pyarrow.parquet as pq
+
+    cfg, state = config(tmp_path), MemoryState()
+    end = datetime(1970, 1, 3, 2, tzinfo=UTC)
+    with fixture_client([], "99") as client:
+        run(cfg, state, "hourly", end, client=client)
+    marks = state.marks.copy()
+    attempts = []
+    with fixture_client([]) as source:
+        def handle(request):
+            if request.url.path.endswith("klines"):
+                attempts.append(request.url)
+                if len(attempts) == 1:
+                    return httpx.Response(429, headers={"Retry-After": "0"}, json={})
+                rows = source.send(request).json()
+                other = rows[0].copy()
+                other[2] = other[4] = "105"
+                return httpx.Response(200, json=[other, *rows])
+            return httpx.Response(200, content=source.send(request).content)
+        with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+            report = run(cfg, state, "hourly", datetime(1970, 1, 3, 3, tzinfo=UTC), client=client)
+    assert len(attempts) == 2 and report["raw_checksums_verified"] == 4
+    assert report["status"] == "partial" and state.marks == marks
+    task = report["tasks"][0]
+    assert task["rows_written"] == 4 and task["profile"]["quarantined_rows"] == 2
+    rejected = gzip.decompress(next((tmp_path / "_quarantine").rglob("*.jsonl.gz")).read_bytes())
+    assert sorted(json.loads(line)["raw"][4] for line in rejected.splitlines()) == ["100", "105"]
+    rows = [row for path in tmp_path.rglob("*.parquet") for row in pq.ParquetFile(path).read().to_pylist()]
+    assert {row["bar_ts"].hour: row["close"] for row in rows} == {20: 99, 21: 99, 22: 99, 23: 100, 0: 100, 1: 100, 2: 100}
+
+
+def test_cached_audit_never_hides_a_bad_partition_or_advances_state(tmp_path):
+    import shutil
+    from src.ingestion.cli import main
+    cfg = config(tmp_path)
+    with fixture_client([]) as client:
+        first = run(cfg, MemoryState(), "hourly", datetime(1970, 1, 3, 2, tzinfo=UTC), client=client)
+    archive = Path(first["archive"])
+    cache = tmp_path / ".bronze-audit-v1.json"
+    cache.write_text("corrupt")
+    rebuilt = run(cfg, MemoryState(), "replay-from-raw", replay_run=archive)
+    assert rebuilt["audit"] == first["audit"] and rebuilt["audit_stats"]["scanned_partitions"] == 2
+    path = next(tmp_path.rglob("*.parquet"))
+    wrong = path.parents[1] / "dt=1970-01-07"
+    wrong.mkdir()
+    shutil.copyfile(path, wrong / path.name)
+    state = MemoryState()
+    damaged = run(cfg, state, "replay-from-raw", replay_run=archive)
+    assert damaged["status"] == "partial" and not state.marks
+    assert damaged["audit"]["binance_ohlcv_1h"]["wrong_partitions"] > 0
+    assert main(["audit", "--lake-uri", str(tmp_path)]) == 2
+
+
+def test_freshness_compares_closed_bars_and_receipt_dates():
+    from src.ingestion.audit import freshness
+    latest = {"binance_ohlcv_1h": {"BTC": "2026-12-12T09:00:00+00:00"},
+              "okx_ohlcv_1d": {"BTC": "2026-12-11T00:00:00+00:00"},
+              "defillama_daily": {"BTC": "2026-12-12T00:00:00+00:00"}}
+    now = datetime(2026, 12, 13, 10, 35, tzinfo=UTC)
+    result = freshness(latest, now)
+    assert [item["BTC"]["lag_intervals"] for item in result.values()] == [24, 1, 1]
+
+
+@pytest.mark.parametrize("label,url", [
+    ("binance/BTCUSDT/1h/0", "https://data-api.binance.vision/api/v3/klines?symbol=ETHUSDT&interval=1h&timeZone=0"),
+    ("okx/BTC-USDT/1d/0", "https://www.okx.com/api/v5/market/history-candles?instId=BTC-USDT&bar=1D"),
+    ("defillama/fees", "https://api.llama.fi/overview/fees?dataType=dailyRevenue"),
+])
+def test_matching_envelope_still_requires_the_expected_instrument_and_endpoint(label, url):
+    from src.ingestion.batch_runner import check_source
+    with pytest.raises(ValueError, match="provenance"):
+        check_source(label, url)
+
+
+def test_metadata_only_refresh_checks_changed_partition_but_price_change_rebuilds_dataset(tmp_path):
+    from src.ingestion.audit import audit_lake
+    cfg, state = config(tmp_path), MemoryState()
+    end = datetime(1970, 1, 3, 6, tzinfo=UTC)
+    cfg.values["windows"]["hourly_init_hours"] = 8
+    with fixture_client([]) as client:
+        first = run(cfg, state, "hourly", end, client=client)
+        refresh = run(cfg, state, "hourly", end, client=client)
+    assert first["audit"] == refresh["audit"] == audit_lake(tmp_path)
+    assert refresh["tasks"][0]["merge_counts"]["metadata_refreshed"] == 4
+    assert refresh["audit_stats"]["reused_partitions"] == 1
+    assert refresh["audit_stats"]["scanned_partitions"] == 1
+    with fixture_client([], "101") as client:
+        changed = run(cfg, state, "hourly", end, client=client)
+    assert changed["audit"] != first["audit"]
+    assert changed["audit"] == audit_lake(tmp_path)
+    assert changed["tasks"][0]["merge_counts"]["changed"] == 4
+    assert changed["audit_stats"]["scanned_partitions"] == 2
