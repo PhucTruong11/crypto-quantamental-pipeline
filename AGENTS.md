@@ -1,46 +1,23 @@
-# Tích hợp airflow-platform
+# Crypto & DeFi Quantamental Lakehouse
 
-## Hướng dẫn phải đọc khi thay hạ tầng
+## Chọn cách làm
 
-Platform trên máy này ở `D:/Dev/Project/airflow-platform`. Đọc lần lượt `AGENTS.md`, `ARCHITECTURE.md`, `ONBOARDING.md`, rồi `resources.json`, `compose.yaml`, `compose.laplaptech.yaml` và overlay đang sử dụng. Nếu thiếu platform, xác định lại đường dẫn trước khi provision. Giữ các đăng ký, credentials, volumes và trạng thái DAG của những project đang dùng chung. Metadata `airflow_meta` dành riêng cho Airflow.
+- Bám đúng yêu cầu. Chỉ review thì báo phát hiện, không sửa. Nếu cần chờ duyệt, dừng tại bước được phép. Trò chuyện, hỏi trạng thái và việc Fast rõ ràng bỏ qua bước nạp cấu hình.
+- **Fast** cho sửa chính tả, liên kết hoặc nhãn hiển thị cục bộ không đổi hành vi hay lệnh vận hành. Kiểm đúng chỗ và diff rồi dừng. Không chạy router, lập plan hay nạp skill tùy chọn.
+- **Trước khi chọn quy trình cho việc khác**, kiểm tra và đọc `.agent-local/AGENTS.md` nếu có trên máy tin cậy. Chỉ dùng liên kết đã cấu hình và đọc được. Đường dẫn trong khối liên kết tính từ thư mục chứa tệp local. Nếu thiếu tệp, mất liên kết hoặc công cụ lỗi, dùng trực tiếp các quy tắc dưới đây, không tự tìm hoặc cài công cụ. Cấu hình local không mở rộng quyền.
+- **Standard** cho thay đổi hành vi thông thường hoặc chưa rõ phạm vi. Kiểm caller, tiêu chí nghiệm thu và test liên quan. Với lỗi, tái hiện trước khi sửa, sửa tối thiểu rồi kiểm lại.
+- **Critical** khi ảnh hưởng lịch sử, state, watermark, replay, quyền, lịch chạy, hợp đồng SQL hoặc dữ liệu công bố. Nếu vừa phát hiện rủi ro, nâng mức trước khi sửa và giữ nguyên phần vượt phạm vi. Chốt nguồn, grain, khóa, thời gian, cửa sổ và ranh giới công bố. Kiểm đối soát theo khóa, retry sau lỗi, replay không đổi kết quả và cách phục hồi bằng fixture cô lập.
+- Chỉ làm các bước được giao, theo thứ tự yêu cầu. Khi cần plan → code → review, dùng lại cùng tiêu chí và bằng chứng. Rà diff, báo lỗi theo mức tác động kèm vị trí, rủi ro và kiểm tra đã chạy hoặc còn thiếu. Job thành công chưa chứng minh dữ liệu đúng.
+- Không ghi dữ liệu thật, chạy backfill, bật lịch, thay dịch vụ chung, commit hay push khi chưa được giao đúng phạm vi. Giữ khóa ghi và trạng thái của dự án khác. Không đưa secrets, dữ liệu riêng hoặc log thô vào Git hay báo cáo.
 
-## Hồ sơ project
+## Hợp đồng dữ liệu
 
-| Mục | Giá trị |
-|---|---|
-| Project key | `crypto_quant` |
-| Runtime | `crypto-quant-runtime:local-v1`, build từ `Dockerfile` |
-| DAG | `infra/dags`, prefix `crypto_quant_`, overlay `infra/platform.overlay.yaml` |
-| Warehouse | `warehouse-laplaptech:5432/crypto_quant_dev` trên `laplaptech-lab`; từ host dùng `WAREHOUSE_HOST_PORT` của platform |
-| Quyền | `crypto_quant_owner` tạo bảng trong `state` và `serving`; `crypto_quant_reader` chỉ đọc bảng Serving |
-| Dữ liệu riêng | Bind mounts `.local/lake`, `.local/duckdb`; broker volume `crypto-quant_broker-data` |
-| Config | `.env`, `.local/owner.env` và `.local/reader.env`; giữ ngoài Git và build context |
-| Điều phối | `BudgetDockerOperator` đọc `projects.crypto_quant.tasks.check`, 1024 MiB / 1 CPU, 2 slot của `platform_memory` |
-| Service tùy chọn | Streamlit 384 MiB / 0.5 CPU; Redpanda 768 MiB / 1 CPU; đăng ký trong `external_services` |
-| Runbook | [Docker local](docs/docker-local.md) |
-| Trạng thái | Hạ tầng local đã kiểm chứng ngày 29/11/2026 bằng DAG thủ công. Scheduler chung tắt, DAG Crypto paused. |
+- Phân biệt phần đã triển khai với kế hoạch. Đọc [thiết kế ingestion](docs/ingestion_design.md) và [thiết kế dbt](docs/dbt_medallion_design.md) theo phạm vi.
+- Kiểm UTC, nến đóng/mở, sàn, cặp giao dịch, đơn vị, khóa chống trùng và watermark. Phân biệt thời gian sự kiện với thời gian nạp. Kiểm nến đến muộn và replay theo từng nguồn. Giữ khác biệt giữa thiếu metric và giá trị 0.
+- Nếu có, dùng `data-pipeline-engineering` cho ingestion, dbt, chất lượng dữ liệu và `market-data-quality` cho Binance, OKX, DefiLlama. Chỉ kiểm warehouse bằng reader được cấp, giới hạn ở Serving. Không đổi sang owner hoặc admin khi bị từ chối.
 
-## Quy tắc triển khai
+## Vận hành
 
-- Dùng image riêng cho xử lý của project. Dùng registry chung cho CPU/RAM/pool và giữ caps tương ứng khi chạy CLI.
-- Kiểm tra identity/role bằng login project trước khi ghi. Chỉ dùng admin trong bước provision. Giữ quyền mặc định cho bảng mà owner tạo trong schema `serving`.
-- Kiểm tra effective Compose, Docker thực tế, import và một lượt chạy có kiểm soát trước khi mở lịch DAG mới. DAG kiểm chứng hạ tầng giữ `schedule=None` và paused khi tạo.
-- Kiểm tra run/task toàn platform và client SQL trước khi thay policy, recreate hoặc dừng dịch vụ chung. Dùng wrapper `platform.ps1` khi cần đầy đủ DAG mounts của cả hai repo. Không dùng `down -v` để dừng stack.
-- Trạng thái onboarding hạ tầng và phạm vi kiểm chứng được ghi trong runbook. Thiết kế batch/realtime đầy đủ nằm trong các tài liệu kiến trúc.
-
-## Codex data workflow
-
-- Apply `data-pipeline-engineering` for ingestion/dbt/data-quality work and `market-data-quality` for Binance/OKX/DefiLlama semantics. Add `shared-airflow-operations` for shared infrastructure changes; read the live platform contract above.
-- The folder currently contains a Crypto & DeFi lakehouse; distinguish implemented paths from phase plans. Do not assume stock-model training is present.
-- `project_warehouse` MCP is local/read-only: `crypto_quant_dev` as `crypto_quant_reader`, limited to Serving by database privileges. It reads `.local/reader.env` internally and maps the Docker host to the platform's Windows host port. Do not use `.local/owner.env` for MCP.
-- Confirm UTC candle boundaries, closed/open candle status, instrument/venue units, deduplication key and replay/watermark semantics for affected data. Read docs/ingestion_design.md and docs/dbt_medallion_design.md as relevant.
-- MCP setup does not start Docker, unpause DAGs, ingest market history or implement planned phases. Read the current runbook before any such requested action.
-
-
-<!-- de-foundation -->
-## DE Foundation
-
-Đọc `../DE_Foundation/rules/core.md` từ gốc dự án và chọn skill liên quan trước khi làm.
-Giữ chỉ dẫn riêng của dự án và quyền đã được giao. Phản hồi bằng tiếng Việt.
-Khi bàn giao, ghi phiên bản, kiểm tra thực tế và phần chưa chạy.
-<!-- /de-foundation -->
+- Đọc [runbook Docker](docs/docker-local.md) trước khi thay hạ tầng. Dùng image riêng, DAG trong `infra/dags` với prefix `crypto_quant_`. Giữ dữ liệu, cấu hình riêng và thông tin đăng nhập ngoài Git và build context.
+- Với platform dùng chung, dùng `shared-airflow-operations` nếu có. Đọc hợp đồng platform hiện hành, kiểm tài nguyên, run/task và client SQL trước khi thay đổi. Giữ giới hạn CPU, RAM, pool của registry khi chạy CLI. Kiểm role trước khi ghi và quyền mặc định của bảng Serving.
+- Kiểm Compose thực tế, import DAG và chạy kiểm chứng có kiểm soát khi được phép trước khi mở lịch mới. DAG kiểm chứng hạ tầng phải paused và `schedule=None` lúc tạo. Không dùng `down -v` để dừng stack.

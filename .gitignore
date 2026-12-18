@@ -9,3 +9,7 @@ dbt/logs/
 dbt/.user.yml
 .pytest_cache/
 .ruff_cache/
+
+# Local agent instructions and machine-specific Codex configuration
+/.agent-local/
+/.codex/config.toml

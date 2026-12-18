@@ -69,3 +69,18 @@ Bộ test offline tự tạo dữ liệu và DuckDB trong thư mục tạm. Từ
 ```
 
 Các mốc sau Silver gồm Gold/Serving, DAG nghiệp vụ và dashboard. Radar nến 5 phút và triển khai cloud có thiết kế riêng trong [mục lục tài liệu](docs/README.md). [Lịch sử triển khai](HISTORY.md) · [MIT License](LICENSE)
+
+### Hướng dẫn cho agent
+
+[AGENTS.md](AGENTS.md) chứa quy tắc của dự án và dùng được ngay sau khi clone. Codex đọc trực tiếp. Claude, Gemini, Copilot và Cursor dùng cùng hướng dẫn. Cấu hình riêng trong `.agent-local/` và `.codex/config.toml` được Git bỏ qua.
+
+Nếu muốn liên kết toolkit, chọn checkout tin cậy trên cùng ổ đĩa. Từ gốc repo, chạy trong PowerShell với DE Foundation v1.0.
+
+```powershell
+$Toolkit = Read-Host "Thư mục gốc của toolkit"
+New-Item -ItemType Directory -Force .agent-local | Out-Null
+python -B "$Toolkit/tools/adopt.py" .agent-local --mode link --agent agents --apply
+python -B "$Toolkit/tools/adopt.py" .agent-local --mode link --agent agents --check
+```
+
+Kỳ vọng `Pending 0`. Đích của `adopt.py` là `.agent-local` để liên kết chỉ nằm trên máy này. Lệnh này chỉ tạo liên kết tới bộ quy tắc. Nếu muốn tự động chọn skill, thêm cách gọi router của máy trước khối tự sinh trong `.agent-local/AGENTS.md`. Khi đổi vị trí toolkit, kiểm tra cả lệnh gọi và đường dẫn trong khối đó. Khi thiếu toolkit, dùng quy tắc dự án.
