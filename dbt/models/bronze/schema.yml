@@ -1,6 +1,7 @@
 version: 2
 
 models:
+  # [Block 1] Kiểm thử các cột khóa & provenance không NULL cho 3 view nến (dùng YAML anchor &/*)
   - name: brz_ohlcv_1h
     description: Binance 1h, giữ đủ lịch sử và provenance từ Parquet.
     columns: &candle_columns
@@ -28,6 +29,8 @@ models:
   - name: brz_okx_ohlcv_1d
     description: OKX 1d, giữ NULL cho các trường nguồn không cung cấp.
     columns: *candle_columns
+
+  # [Block 2] Kiểm thử các cột khóa, JSON trạng thái & provenance cho view DefiLlama
   - name: brz_defillama_daily
     description: Snapshot DefiLlama, giữ NULL và trạng thái khả dụng của từng metric.
     columns:

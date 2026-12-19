@@ -1,10 +1,20 @@
+# [Block 1] Thông tin dự án và đường dẫn thư mục dbt
 name: crypto_quant
 version: '1.0'
 config-version: 2
 profile: crypto_quant
+
 model-paths: [models]
 macro-paths: [macros]
 test-paths: [tests]
+seed-paths: [seeds]
+snapshot-paths: [snapshots]
+
+# [Block 2] Cờ chọn test an toàn (tránh chạy nhầm test đa tầng khi chỉ build tag:bronze)
+flags:
+  indirect_selection: cautious
+
+# [Block 3] Cấu hình mặc định theo từng tầng Medallion (cô lập khi chạy --target smoke)
 models:
   crypto_quant:
     bronze:
@@ -17,3 +27,25 @@ models:
       +materialized: view
       +schema: silver
       +tags: [silver]
+    gold:
+      +enabled: "{{ target.name != 'smoke' }}"
+      +materialized: table
+      +schema: gold
+      +tags: [gold]
+
+# [Block 4] Cấu hình mặc định cho seeds, snapshots và bảng lưu audit khi test lỗi
+seeds:
+  crypto_quant:
+    +enabled: "{{ target.name != 'smoke' }}"
+    +schema: seeds
+    +tags: [seeds]
+
+snapshots:
+  crypto_quant:
+    +enabled: "{{ target.name != 'smoke' }}"
+    +target_schema: snapshots
+    +tags: [snapshots]
+
+data_tests:
+  crypto_quant:
+    +store_failures_schema: audit

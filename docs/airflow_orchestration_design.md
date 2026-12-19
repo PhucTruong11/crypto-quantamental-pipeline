@@ -1,162 +1,118 @@
-# Airflow & Cosmos Orchestration: Kiến trúc Điều phối Hiệu năng cao
+# Airflow và Cosmos · Từ một task kiểm tra đến lịch chạy dữ liệu
 
-> Phiên bản: 2.0 | Phạm vi: Phase 1 (4 DAG cốt lõi) & giám sát Phase 2 | Liên kết: [architecture.md](architecture.md) · [ingestion_design.md](ingestion_design.md) · [dbt_medallion_design.md](dbt_medallion_design.md)
+[Mục lục](README.md) · [Docker và giới hạn tài nguyên](docker-local.md) · [Luồng Python](ingestion_design.md) · [dbt](dbt/README.md)
 
-> **Trạng thái:** Thiết kế DAG nghiệp vụ chưa triển khai; hiện chỉ có DAG kiểm chứng `crypto_quant_platform_check`. Shared scheduler giữ tắt. Tên pool/cron trong thiết kế không tự đăng ký hay bật lịch; vận hành theo [AGENTS.md](../AGENTS.md) và [Docker local](docker-local.md).
+## DAG hiện có
 
-> `compute_dbt_lookback` bên dưới là phương án tối ưu cho DAG tương lai. Silver local đối soát từng khóa và receipt theo [hướng dẫn Silver](silver-implementation-guide.md). Chỉ giới hạn scan khi danh sách partition bao phủ cả backfill và replay dữ liệu cũ.
+Trong [infra/dags](../infra/dags/) hiện có [crypto_quant_platform_check.py](../infra/dags/crypto_quant_platform_check.py). Đây là DAG kiểm tra hạ tầng, gồm đúng một task `verify_runtime`. Nghiệp vụ ingest đang đi qua CLI. Các DAG ở phần sau là thiết kế. Không cần bật scheduler để học phần này.
 
----
+| Đọc dòng cấu hình | Ý nghĩa khi vận hành |
+|---|---|
+| `schedule=None` | DAG không tự tạo lượt theo cron. `start_date` đặt mốc UTC, tự nó không tạo lịch. |
+| `is_paused_upon_creation=True` | Giá trị khởi tạo cho DAG mới. Muốn biết trạng thái hiện tại phải xem platform. |
+| `max_active_runs=1`, `max_active_tasks=1` | Giới hạn lượt và task đồng thời của DAG này. CLI hay DAG khác vẫn cần phối hợp khóa. |
+| `BudgetDockerOperator`, `resource_project`, `resource_stage` | Operator dùng quy định tài nguyên của platform. Docker Engine chạy công việc trong image của Crypto. |
+| `mounts`, `network_mode` | Cấu hình và owner env chỉ đọc. Lake và DuckDB gắn thư mục của project. Warehouse dùng tên trong mạng Docker. |
+| `execution_timeout`, `do_xcom_push=False` | Giới hạn task 5 phút. Không chuyển kết quả qua XCom. Dữ liệu lớn ở lake, báo cáo và DB. |
 
-## 1. Tầm nhìn & Triết lý Điều phối (Project Vision)
+**Đọc một lượt chạy.** DAG processor đọc Python để biết các task và quan hệ phụ thuộc. Khi có một lượt được phép thực thi, scheduler phân công task qua executor. Operator yêu cầu Docker tạo container. [Entrypoint](../infra/runtime/entrypoint.py) nạp settings rồi chạy [check.py](../infra/runtime/check.py). Kiểm tra kết nối, rollback dữ liệu thử, dbt fixture và đọc Parquet giúp phát hiện lỗi môi trường. Container kết thúc, Airflow lưu trạng thái thực thi trong metadata riêng. Điều này chưa cho biết BTC có đủ nến hay dữ liệu DeFi có đúng mapping.
 
-Trong các dự án Data Engineering nhỏ đến vừa, sai lầm phổ biến nhất là biến Airflow thành "cái máy sinh overhead" (chạy DAG 5 phút/lần hoặc map 50 task cho 50 mã cổ phiếu/coin). Ở dự án này, **Airflow 3 (`LocalExecutor`)** được thiết kế đúng chuẩn công nghiệp: **nhẹ RAM (chạy mượt trên VPS 4 GB), thời gian thực thi `batch_hourly` dưới 20 giây, chịu lỗi tốt, tự phục hồi sau mất điện, và giữ nguyên DAG khi chuyển từ Local lên Cloud**.
+**Bốn khái niệm** — DAG là định nghĩa công việc. DAG run là một lần thực hiện. Task là một bước trong định nghĩa. Task instance là bước đó ở một lượt cụ thể, có thể thử lại nhiều lần. Lỗi import xảy ra trước khi có task chạy. Tránh truy cập HTTP hoặc SQL ở cấp module vì parser đọc file nhiều lần.
 
-**4 quyết định kiến trúc cốt lõi của tầng Orchestration:**
-1. **Airflow chỉ lo Batch `1h`/`1d` + Ops (`watchdog`, `maintenance`) — KHÔNG chạy 5 phút:** Nhánh realtime `5m` ở Phase 2 được tách hẳn sang WebSocket + Redpanda (event-driven), giúp Airflow DB không bị phình to sau 4–6 tháng.
-2. **Không dùng Dynamic Task Mapping 50 task cho bước fetch:** Kiểm chứng thực tế cho thấy 1 task Python đa luồng (`ThreadPoolExecutor=6`) kéo 50 mã chỉ mất **6,7 giây**, còn map thành 50 task Airflow mất 2–4 phút overhead fork tiến trình và ghi metadata. Cô lập lỗi từng mã vẫn đạt 100% nhờ bảng `ingestion_task_state`.
-3. **Dùng Cosmos đúng chỗ (chỉ ở `batch_daily`):** `batch_hourly` chạy 1 lệnh `dbt build --select tag:hourly` (< 10 giây); còn `batch_daily` dùng **Astronomer Cosmos (`DbtTaskGroup`, `LoadMode.DBT_MANIFEST`)** để trực quan hoá từng model Bronze/Silver/Gold và cho phép retry cục bộ từng mart cuối ngày.
-4. **Cổng chất lượng Write–Audit–Publish (WAP) & Pool chống xung đột DuckDB:** Mọi task ghi vào DuckDB đi qua pool `dbt_duckdb = 1 slot`; bước `publish_*_serving` chỉ chạy khi toàn bộ dbt test mức `error` vượt qua.
+## Khi nào dùng CLI, Airflow hoặc Cosmos?
 
----
+| Công cụ | Phù hợp khi | Điều cần tự kiểm soát |
+|---|---|---|
+| CLI Python | Bù một mã, replay archive, tái hiện lỗi | Cửa sổ UTC, prefix, lake, log và quyền ghi |
+| Cron | Một lệnh độc lập cần chạy định kỳ | Khóa chống trùng lượt, log, retry và phụ thuộc giữa job |
+| Airflow | Ingest, transform, test, publish cần trình tự và theo dõi từng lần | Giới hạn tài nguyên, lịch bù và retry an toàn |
+| dbt trong một task | Muốn chạy một nhóm model gọn trong cùng runtime | Dùng artifact dbt để biết node nào lỗi, tránh hai tiến trình ghi cùng file |
+| Cosmos với Airflow | Muốn quan sát từng model hoặc test trên đồ thị task | Đồng bộ manifest với code, target và biến. Tính thêm chi phí tạo task và kiểm soát writer DuckDB |
 
-## 2. Bản đồ 4 DAG toàn dự án
+Có hai đồ thị. `ref` mô tả **model cần dữ liệu từ model nào**. Các cạnh giữa task Airflow mô tả **công việc nào được chạy sau công việc nào**. Nếu dùng Cosmos để dựng task từ manifest dbt, vẫn cần nối rõ các bước lấy dữ liệu, đánh giá chất lượng và công bố. DAG kiểm tra hiện tại gọi container trực tiếp.
 
-| DAG ID | Lịch chạy (UTC) | `catchup` | `max_active_runs` | `execution_timeout` | Mục tiêu & SLA |
-|---|---|---|---|---|---|
-| `batch_hourly` | `5 * * * *` *(dev laptop: `5 */6 * * *`)* | `False` | `1` | 5 phút | Kéo nến `1h` + build `tag:hourly` + cập nhật `asset_baseline_7d` (**p95 < 30s**) |
-| `batch_daily` | `15 0 * * *` | `True` | `1` | 20 phút | Kéo `1d` (Binance + OKX) + 3 bulk DefiLlama + compaction + Cosmos full `dbt` + đối soát chéo + publish Gold (**p95 < 5m**) |
-| `watchdog` | `30 * * * *` | `False` | `1` | 3 phút | Kiểm tra độ trễ `watermark`, mã `STALE_SYMBOL`, Kafka consumer lag (P2), kích thước đĩa/DB → bắn alert P1/P2/P3 |
-| `maintenance` | `0 2 * * *` | `False` | `1` | 15 phút | Compaction, retention artifact Crypto, dọn `_quarantine` (>90d), backup state project; không dọn metadata dùng chung |
+## Ba cấp trạng thái trong một lần thực thi
 
-> [!TIP]
-> **Tại sao `batch_hourly` đặt `catchup=False`, còn `batch_daily` đặt `catchup=True`?**
-> - Khi máy local tắt điện 3 tiếng (hoặc 3 ngày), nếu `batch_hourly` để `catchup=True`, Airflow sẽ xếp hàng chạy bù 3–72 DAG run liên tiếp rất tốn thời gian. Với `catchup=False`, khi máy bật lại chỉ chạy **đúng 1 DAG run**, fetcher tự nhìn `watermark` để kéo trọn bộ nến `1h` bị thiếu trong 1 request và truyền `lookback_days` động sang `dbt`.
-> - Ngược lại, `batch_daily` có dữ liệu snapshot cuối ngày của DefiLlama và compaction theo từng ngày `ds`, nên `catchup=True` giúp backfill gọn từng ngày bị lỡ.
+| Lớp | Ví dụ định danh | Câu hỏi trả lời được |
+|---|---|---|
+| Airflow | `dag_id`, lượt DAG, `task_id`, lần thử | Bước nào đang chờ, đang chạy hoặc đã gặp exception? |
+| Ingestion | `run_id` và `(run_id, symbol, dataset)` | Với BTC, dataset nào đã được merge, có gap hay task lỗi? |
+| dbt | Lần gọi dbt và `unique_id` trong artifact | Model nào được chọn, test nào cảnh báo hoặc chặn? |
 
----
+Trong DAG kiểm tra hiện tại, task gọi `check.py` và dbt smoke. Nó không tạo một lượt ingestion. Khi viết DAG nghiệp vụ, nên lưu ánh xạ từ lần thử Airflow đến `run_id` ingestion, đường dẫn report và thư mục artifact dbt. Retry có thể tạo run mới. Nếu chỉ dùng tên DAG làm khóa, sẽ khó xác định lần nào tạo dữ liệu đang xem.
 
-## 3. Chi tiết DAG 1: `batch_hourly` (Xương sống chạy dưới 20 giây)
+### Mổ xẻ task verify_runtime
 
-### 3.1 Đồ thị Task & Truyền biến động khi phục hồi sau mất điện
+Đọc [check.py](../infra/runtime/check.py) bên cạnh [model probe](../dbt/models/platform_probe.sql). Có thể dự đoán chính xác task kiểm gì trước khi mở log.
 
-```mermaid
----
-config:
-  look: classic
----
-flowchart LR
-    T1["1. check_exchange_info<br/>(Binance status==TRADING)"] --> T2["2. fetch_ohlcv_1h_batch<br/>(1 task, ThreadPool=6,<br/>watermark - 3h)"]
-    T2 --> T3{"3. gate_ingest<br/>(ok + empty >= 90%?)"}
-    T3 -->|"Đạt >= 90%"| T4["4. compute_dbt_lookback<br/>(tính lookback_days động)"]
-    T3 -->|"Dưới 90%"| F1["alert_p1_and_fail"]
-    T4 --> T5["5. dbt_build_hourly<br/>(pool=dbt_duckdb,<br/>--select tag:hourly,<br/>--vars lookback_days)"]
-    T5 -->|"100% error tests pass"| T6["6. publish_hourly_serving<br/>(atomic gold_export +<br/>upsert Postgres & baseline_7d)"]
-    T5 -->|"Có test error fail"| F2["hold_serving_and_alert_p1"]
-    T6 --> T7["7. write_run_log<br/>(trigger_rule=ALL_DONE)"]
-    F1 --> T7
-    F2 --> T7
-```
+1. Kiểm có cấu hình broker và lake local. Có tên broker trong biến môi trường chưa chứng minh kết nối Kafka.
+2. Đọc cgroup để ghi nhận giới hạn CPU, RAM, swap và PID. Cần đối chiếu với registry. In được các giá trị chỉ chứng minh đọc được cgroup.
+3. Kiểm quyền tạo đối tượng ở schema được cấp. Tạo bảng thử, ghi một hàng và kiểm số dòng trong transaction bắt buộc rollback.
+4. Tạo thư mục tạm trên hai mount, chạy `dbt build --target smoke`. SQL của `platform_probe` đếm hai giá trị mẫu, nên `n = 2`.
+5. Mở file DuckDB chỉ đọc, xuất cột `n` sang Parquet rồi đọc lại và đối chiếu với 2. Bước này kiểm đường đi dữ liệu qua hai mount. Các model thị trường không được chọn ở target smoke.
 
-### 3.2 Trách nhiệm chi tiết từng Task
+### Khoảng lịch, cutoff và thời điểm chạy thật
 
-1. **`check_exchange_info`**:
-   - Tải danh sách cặp `TRADING` hiện tại từ Binance, đối chiếu với 50 mã active trong `dim_asset_universe.csv`.
-   - Nếu phát hiện mã ngừng giao dịch (`BREAK` / `HALT` / không tồn tại) → cập nhật trạng thái cảnh báo trong Postgres, bắn webhook P2, nhưng **không chặn** 49 mã còn lại.
-2. **`fetch_ohlcv_1h_batch`**:
-   - Chạy `BatchIngestionRunner(dataset="ohlcv_1h", max_workers=6)`.
-   - Ghi Raw `.jsonl.gz`, Bronze Parquet tách theo `dt = date(bar_ts)`, cập nhật `ingestion_task_state` cho từng mã và nâng `watermark`.
-   - Chỉ trả về XCom một dict gọn nhẹ (< 1 KB): `{"ok": 49, "empty": 0, "stale": 1, "error": 0, "rows": 200, "min_bar_dt": "2026-11-26"}` (**không bao giờ đẩy DataFrame qua XCom**).
-3. **`gate_ingest` (ShortCircuitOperator)**:
-   - Kiểm tra `(ok + empty) / total_active >= 0.90`. Nếu sàn sập hoặc mất mạng diện rộng (tỷ lệ < 90%) → dừng ngay trước khi chạy `dbt` để không làm méo bảng tổng hợp ngành, bắn alert P1.
-4. **`compute_dbt_lookback`**:
-   - Đọc `min_bar_dt` (ngày của cây nến cũ nhất vừa được kéo bù ở bước 2).
-   - Tính `lookback_days = max(2, (utc_today - min_bar_dt).days + 1)`.
-   - Bình thường `lookback_days = 2`; nếu máy tắt 5 ngày rồi bật lại, `lookback_days` tự mở rộng thành `6` để Hive Partition Pruning ở `dbt` không bỏ sót nến cũ.
-5. **`dbt_build_hourly` (`pool="dbt_duckdb"`)**:
-   - Chạy lệnh: `dbt build --target ${DBT_TARGET} --select tag:hourly --vars '{"lookback_days": <N>}'`.
-   - Build & test ngay các model gắn tag `hourly`: `stg_ohlcv_1h`, `fact_price_1h`, `feature_orderflow_1h`, `asset_baseline_7d`.
-6. **`publish_hourly_serving`**:
-   - Chỉ chạy khi bước 5 thành công hoàn toàn (mặc định `ALL_SUCCESS` — thực thi chuẩn Write–Audit–Publish).
-   - Xuất `gold_export/market_hourly.parquet` (atomic rename) và upsert bảng `serving.asset_baseline_7d` + `serving.market_hourly` trong Postgres (để cả Dashboard lẫn Phase 2 Anomaly Detector đọc mượt không đụng `.duckdb`).
-7. **`write_run_log` (`trigger_rule=TriggerRule.ALL_DONE`)**:
-   - Ghi 1 dòng tổng kết đầy đủ (`symbols_ok`, `symbols_stale`, `symbols_error`, `rows_ingested`, `max_lag_seconds`, `status`, `db_size_bytes`) vào `pipeline_run_log` dù DAG thành công hay thất bại.
+Ví dụ thiết kế hourly, công việc dự định chạy lúc 09:05 UTC nhưng đến 09:22 mới có tài nguyên. Nếu lần thử thứ hai bắt đầu 10:07, lấy giờ hệ thống lần nữa có thể đưa nến 09h vào cùng công việc. Để có thể so hai lần thử, tính một cutoff cho lượt lịch, lưu lại rồi truyền nhất quán.
 
----
+| Thời điểm minh họa | Giá trị | Ý nghĩa |
+|---|---|---|
+| Mốc lịch | 09:05 | Thời điểm dự kiến của job |
+| Cutoff nghiệp vụ | 09:00 | Cận trên loại trừ, nến cuối mở 08:00 |
+| Thực hiện | 09:22 | Bắt đầu muộn 17 phút so với lịch |
+| Thử lại | 10:07 | Dùng lại cutoff 09:00 nếu đang xử lý cùng cửa sổ |
 
-## 4. Chi tiết DAG 2: `batch_daily` (Cosmos Full Graph & Cross-Reconciliation)
+Nếu lịch theo phút 05, cần chuẩn hóa mốc lịch về biên nến UTC trước khi giao cho CLI. Tách độ trễ chờ tài nguyên khỏi độ trễ nguồn bằng cách lưu cả thời điểm dự định chạy, lúc thực sự chạy, receipt và mốc dữ liệu cuối.
+
+### Quyết định chạy tiếp sau lỗi
 
 ```mermaid
----
-config:
-  look: classic
----
-flowchart TB
-    subgraph ING["1. Daily Ingestion (song song 2 nhánh nhẹ)"]
-        A1["fetch_ohlcv_1d_batch<br/>(Binance 1d + OKX đối soát, lookback 5d)"]
-        A2["fetch_defillama_bulk<br/>(3 bulk APIs: protocols, chains, fees/rev ~3s)"]
-    end
-
-    A1 --> G["2. gate_ingest (>= 90% OK)"]
-    A2 --> G
-    G --> CMP["3. compact_bronze_prev_day<br/>(gộp 24 file 1h ngày hôm qua -> 1 Parquet ZSTD)"]
-    CMP --> SNAP["4. dbt_snapshot<br/>(snap_dim_asset SCD2, pool=dbt_duckdb)"]
-
-    subgraph COSMOS["5. Astronomer Cosmos: DbtTaskGroup (LoadMode.DBT_MANIFEST, pool=dbt_duckdb)"]
-        M1["silver: stg_ohlcv_1d, stg_protocol_fundamental"]
-        M2["gold facts: fact_price_daily, fact_protocol_fundamental"]
-        M3["gold analytics: feature_technical_daily, fact_sector_correlation"]
-        M4["gold marts: insight_sector, screener_score"]
-        M5["singular tests: assert_1h_reconciles_1d, assert_binance_okx_close_diff"]
-        M1 --> M2 --> M3 --> M4 --> M5
-    end
-
-    SNAP --> COSMOS
-    COSMOS -->|"100% pass"| PUB["6. publish_daily_serving<br/>(atomic gold_export + Postgres/BQ Serving)"]
-    PUB --> LOG["7. write_run_log (ALL_DONE)"]
+flowchart TD
+    A["Đọc trạng thái task và report"] --> B{"Có đủ đầu vào đã kiểm?"}
+    B -->|Không| C["Xác định mã và khoảng thiếu"]
+    C --> D{"Archive còn đủ?"}
+    D -->|Có| E["Replay đúng context"]
+    D -->|Không| F["Đề xuất bù đúng cửa sổ"]
+    B -->|Có| G{"Silver và test đạt?"}
+    G -->|Không| H["Kiểm artifact rồi chạy lại transform cần thiết"]
+    G -->|Có| I{"Đủ điều kiện công bố?"}
+    I -->|Có| J["Chuyển phiên bản dự kiến"]
+    I -->|Không| K["Giữ bản cũ và ghi ngoại lệ"]
 ```
 
-### Cấu hình Cosmos tối ưu (tránh parse lại mỗi lần scheduler quét DAG)
+Đây là cây quyết định cho việc thiết kế DAG. Chỉ retry khi lỗi có khả năng tự hết. Lỗi schema, sai danh tính hoặc dữ liệu mâu thuẫn cần được điều tra trước. Tránh retry cả lượt chỉ để sửa một lỗi SQL khi Raw và Bronze vẫn hợp lệ.
 
-- **Chế độ load:** Dùng **`LoadMode.DBT_MANIFEST`** (đọc file `target/manifest.json` đã compile sẵn lúc build Docker image hoặc trong CI) thay vì gọi `dbt ls` mỗi 30 giây trong vòng parse DAG của Airflow Scheduler.
-- **Pool:** Gán toàn bộ `DbtTaskGroup` vào `pool="dbt_duckdb"` (1 slot) khi chạy `target=dev` (DuckDB). Khi lên Phase 3 với `target=prod` (BigQuery), chỉ cần tăng pool lên `4` slot mà không sửa code DAG.
-- **Test behavior:** Cấu hình `TestBehavior.AFTER_EACH` để nếu tầng Silver lỗi (ví dụ trùng khoá hoặc sai số OHLC), DAG dừng ngay trước khi tính các mart Gold tốn tài nguyên.
+## Bốn DAG dự kiến
 
----
+Tên dưới đây là tên rút gọn, khi triển khai dùng tiền tố `crypto_quant_`. Lịch UTC là đề xuất, chưa kích hoạt.
 
-## 5. Chi tiết DAG 3 & DAG 4: `watchdog` và `maintenance`
+| Luồng | Cron UTC dự kiến | Trình tự và giới hạn |
+|---|---|---|
+| `batch_hourly` | `5 * * * *` | Kiểm khóa → Binance 1h → audit → dbt nhóm giờ → kiểm độ phủ → cập nhật baseline khi Gold sẵn sàng |
+| `batch_daily` | `15 0 * * *` | Nến ngày Binance và OKX → snapshot DeFi hiện tại → dbt ngày → đối soát → công bố nếu đạt |
+| `watchdog` | `30 * * * *` | Đọc run và độ trễ từng mã, phát hiện job mất hoặc snapshot trễ. Không tự điều chỉnh watermark |
+| `maintenance` | `0 2 * * *` | Kiểm dung lượng, backup và khả năng khôi phục dữ liệu Crypto. Giữ nguyên metadata Airflow dùng chung |
 
-### 5.1 DAG `watchdog` (`30 * * * *`) — Giám sát chủ động thay thế SLA cũ
+### Ví dụ mất ba giờ
 
-Airflow 3 đã loại bỏ cơ chế SLA cũ thiếu tin cậy; thay vào đó `watchdog` chạy độc lập mỗi giờ để kiểm tra 5 chỉ số sức khoẻ:
+Giả sử mốc BTC là 07h và đến 11:05 mới chạy lại. Với cutoff 11h và lookback 3h, Python lấy [04h, 11h). Nếu lịch sử liên tục đến 07h thì 08h, 09h và 10h là ba khóa cần thêm. API có thể cần phân trang. Kiểm ba khóa, số dòng thay đổi, độ trễ còn lại và mốc mới 10h trước khi công bố.
 
-| Kiểm tra | Ngưỡng cảnh báo | Mức độ | Kênh báo |
-|---|---|---|---|
-| Độ trễ `watermark` của `ohlcv_1h` | `> 90 phút` (warn) / `> 180 phút` (error) | P2 / P1 | Telegram / Discord |
-| Số mã `STALE_SYMBOL` liên tiếp | `>= 1 mã` đang active bị `stale` > 2 giờ | P2 | Telegram / Discord |
-| Tỷ lệ lỗi `batch_daily` / `fundamental_stale` | Quá `26 giờ` chưa có snapshot DefiLlama mới | P2 | Telegram / Discord |
-| *(Phase 2)* Redpanda Consumer Lag (`anomaly-detector`) | Lag `> 50 message` hoặc container ngắt > 15 phút | P2 | Telegram / Discord |
-| Dung lượng đĩa VPS / Postgres | Dung lượng trống `< 20%` hoặc `pgdata > 70%` quota | P1 | Telegram / Discord |
+- **Catchup** quyết định có tạo các lượt lịch đã bỏ lỡ hay không. Với hourly, đề xuất `catchup=False` và để từng watermark quyết định phạm vi lấy bù.
+- **Backfill** chủ động chọn khoảng cần xử lý. Nếu dùng catchup cho daily, tách riêng nến lịch sử khỏi bước lấy snapshot hiện tại. Gọi lại DefiLlama hôm nay không khôi phục TVL của ngày máy tắt.
+- **Retry** thử lại task lỗi. Giữ cutoff của lần định chạy để tránh kéo thêm nến ngoài ý muốn. **Replay** đọc Raw đã lưu, có thể tái tạo quan sát cũ nếu archive đủ dữ liệu.
+- **Clear** làm task đủ điều kiện chạy lại. Các file hoặc transaction đã hoàn tất vẫn còn. Kiểm ảnh hưởng trước khi dùng.
 
-### 5.2 DAG `maintenance` (`0 2 * * *`) — Giữ hệ thống chạy bền 4–6 tháng
+### Xử lý lỗi ở đâu?
 
-1. **Compaction kiểm tra chéo:** Quét các ngày `dt < today - 1` chưa có trong `_meta/compaction_manifest/`, gộp tất cả file `part-*.parquet` thành `part-compacted.parquet` (ZSTD, `ORDER BY symbol, bar_ts`), so `count(*)` khớp tuyệt đối rồi mới xoá file lẻ.
-2. **Ranh giới platform:** dọn Airflow metadata thuộc quản trị shared platform; DAG maintenance Crypto chỉ xử lý dữ liệu/artifact của project, không chạy `airflow db clean` trên metadata dùng chung.
-3. **Dọn log & Quarantine:** Xoá Airflow task logs cũ hơn `3 ngày` (đủ để debug sự cố gần nhất) và các file `_quarantine` cũ hơn `90 ngày`.
-4. **Sao lưu State DB:** Chạy `pg_dump` schema `state` (`watermark`, `task_state`, `run_log`) nén `.sql.gz` và đẩy lên Object Storage (`_meta/backups/state_YYYY-MM-DD.sql.gz`).
+| Hiện tượng | Kiểm đầu tiên | Điều kiện tiếp tục |
+|---|---|---|
+| DAG không xuất hiện | Mount, biến root, import operator, lỗi parser | Đọc được DAG đúng prefix, không có chu trình |
+| Task chờ lâu | Pool, giới hạn chạy, ngân sách CPU/RAM, writer khác | Tài nguyên khả dụng, không nới giới hạn riêng để vượt registry |
+| Task ingest kết thúc nhưng nguồn thiếu | Report theo mã, `assessment`, coverage, freshness | Xử lý ngoại lệ hoặc giữ phiên bản Serving trước |
+| Silver lỗi sau khi Bronze đã ghi | File Parquet, receipt, target, artifact dbt | Nếu đầu vào hợp lệ, chỉ chạy lại phần transform cần thiết |
 
----
+## Điều kiện trước khi mở lịch
 
-## 6. Ranh giới platform, tài nguyên và kiểm thử DAG
+Đọc [quy trình shared platform](docker-local.md). Kiểm Compose sau khi ghép overlay, import DAG thật, thời gian parse, giới hạn task, quyền login, run đang hoạt động và writer lock. Thử một lượt có kiểm soát trên dữ liệu cô lập, mô phỏng lỗi trước và sau ghi, kiểm retry và đối soát trước khi đề xuất bật lịch. Giữ scheduler chung tắt khi chạy CLI theo yêu cầu hiện tại.
 
-- Airflow metadata nằm ở instance riêng, database `airflow_meta`. Dữ liệu Crypto nằm trong `crypto_quant_dev`, schema `state` và `serving`, với owner/reader theo [AGENTS.md](../AGENTS.md).
-- Runtime nghiệp vụ dùng image riêng và `BudgetDockerOperator`; RAM/CPU/pool lấy từ registry platform hiện hành. Không tạo pool trong `airflow-init` hoặc dùng pool mới để vượt ngân sách chung.
-- DuckDB cần một writer cho cùng file; CLI và DAG phải dùng writer lock của project. Cơ chế serialize DAG nghiệp vụ phải được kiểm chứng khi triển khai, không suy từ tên pool trong sơ đồ.
-- DAG source ở `infra/dags/`, prefix `crypto_quant_`; wrapper `platform.ps1` giữ đủ các mounts dùng chung. Không tạo thêm cây `orchestration/dags/`.
-- DagBag thật và các kiểm tra import/concurrency/cycle/parse time là tiêu chí khi thêm DAG nghiệp vụ. CI hiện tại mới compile DAG và kiểm runtime/fixtures; xem [github.md](github.md).
-- Khi triển khai kiểm thử DagBag: `include_examples=False`, 0 lỗi import/cycle; mỗi DAG có `max_active_runs=1`, tags và failure callback; parse mỗi file dưới 2 giây, không gọi API/SQL ở top-level. Đây là tiêu chí dự kiến, chưa phải test CI hiện có.
-- Giữ scheduler chung tắt khi chạy CLI theo cửa sổ đã được phép. Chỉ mở lịch sau khi kiểm import, identity, effective Compose, resource caps và một run có đối soát.
-
-## Lịch sử chỉnh tài liệu
-
-- **2026-12-04:** Bỏ mô hình ba database trong một Postgres riêng và lệnh tạo pool từ template. Giới hạn maintenance vào dữ liệu Crypto; metadata, service lifecycle và registry vẫn do shared platform quản lý.
+Đặc biệt, hai DAG có `max_active_runs=1` vẫn có thể chạy cùng lúc với nhau. Cần serialize công đoạn ghi chung file DuckDB, kể cả khi một tiến trình đến từ CLI. [CI](deployment.md#github-và-ci) kiểm fixture riêng. Việc kiểm import, tài nguyên và tác động toàn platform vẫn cần được thực hiện trong môi trường triển khai.

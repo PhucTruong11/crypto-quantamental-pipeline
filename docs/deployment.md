@@ -1,7 +1,53 @@
-# Triển khai Crypto & DeFi: local → staging → production
+# GitHub CI, triển khai local và lộ trình cloud
 
-> Cập nhật cấu trúc tài liệu: 2026-12-04. Local sử dụng `airflow-platform` có sẵn; staging/cloud là kế hoạch chưa triển khai.
-> Xem [kiến trúc](architecture.md), [yêu cầu](requirements.md), [runbook local](docker-local.md) và [AGENTS.md](../AGENTS.md).
+[Mục lục](README.md) · [Docker](docker-local.md) · [Airflow](airflow_orchestration_design.md) · [Sơ đồ CI và phục hồi](diagrams/07-ci-cd-recovery.svg)
+
+## GitHub và CI
+
+**Theo một thay đổi.** Giả sử sửa phép chia trong macro. Chạy test với mẫu số bằng 0 và NULL, kiểm SQL compile, so bản dựng đầu với incremental trong DuckDB riêng. Mở PR từ nhánh `dev-<chủ-đề>`. Đọc từng job của [workflow](../.github/workflows/), kiểm đúng những model bị thay đổi đã chạy. CI hiện kiểm fixture. Việc merge không tự bù dữ liệu, tái tạo Silver cũ hay phát hành cloud.
+
+Repo của project là [PhucTruong11/crypto-quantamental-pipeline](https://github.com/PhucTruong11/crypto-quantamental-pipeline). Bộ CI dùng Python 3.13, các dependencies trong `requirements.txt` và công cụ kiểm thử trong `requirements-ci.txt`.
+
+### Luồng làm việc
+
+Tạo nhánh công việc từ `develop`, mở pull request vào `develop`, rồi promote sang `main` bằng pull request sau khi đạt kiểm chứng của phase. Dùng mẫu PR để ghi mục đích, kết quả kiểm tra và ảnh hưởng dữ liệu. Hai mẫu issue hỗ trợ ghi lỗi dữ liệu và theo dõi đầu việc theo phase.
+
+Workflow `CI` chạy khi có PR vào `main` hoặc `develop`, khi push vào hai nhánh này hoặc `ci/**`, và hỗ trợ chạy thủ công sau khi workflow có trên nhánh mặc định. Lượt mới trên cùng ref thay thế lượt đang chạy. Jobs dùng runner GitHub-hosted với quyền `contents: read`.
+
+| Check | Phạm vi kiểm chứng |
+|---|---|
+| `Python & dbt` | Ruff, compile Python, identity guard, test offline probe/export API và build lại bốn view Bronze cùng `platform_probe` trên DuckDB tạm. Kiểm Decimal, nến đóng, null/partial, checksum/replay và đọc Parquet fixture. |
+| `Docker runtime` | Build Dockerfile của project. Tạo PostgreSQL 16 riêng trong job với owner/reader fixture, chạy entrypoint hiện có dưới giới hạn 1 GiB / 1 CPU, kiểm rollback, dbt và Parquet. Thử reader đọc Serving và bị từ chối ghi hoặc đọc schema State. |
+| `Secrets` | Gitleaks v8.30.1 quét toàn bộ lịch sử Git mà checkout tải về, che giá trị phát hiện trong log. |
+
+Target `smoke` kiểm `platform_probe`. [Test Bronze](../tests/integration/test_dbt_bronze.py) dùng target `dev`, lake Parquet fixture và file DuckDB riêng. [Test ingestion](../tests/integration/test_phase1a_pipeline.py) kiểm watermark, backfill, replay, fault recovery và đổi danh mục bằng nguồn offline. PostgreSQL trong job Docker kiểm runtime và quyền reader. Bằng chứng StateStore trên PostgreSQL thật thuộc [lượt nghiệm thu local](reports/phase-1a-acceptance-2026-12-05.md).
+
+Actions được pin theo SHA. Dependabot kiểm phiên bản Actions hằng tháng. DAG nghiệp vụ cần một lượt import và kiểm chứng riêng trên shared platform khi triển khai.
+
+### Chạy lại kiểm tra trên máy
+
+Từ root repo, tạo môi trường riêng rồi chạy Ruff và pytest. Test dbt tự tạo file trong thư mục tạm của pytest.
+
+```powershell
+uv venv .local/ci-venv --python 3.13
+uv pip install --python .local/ci-venv/Scripts/python.exe -r requirements-ci.txt
+.local/ci-venv/Scripts/python.exe -m ruff check .
+.local/ci-venv/Scripts/python.exe -m pytest -q
+```
+
+Phần Docker/PostgreSQL chạy trên runner CI. File `tests/ci/postgres.sql` tạo database và role fixture, dành cho PostgreSQL dùng một lần của job. Mỗi container runtime dùng lake và DuckDB trong tmpfs. Kết quả smoke test local ngày 29/11/2026 được ghi riêng trong runbook Docker.
+
+### Thiết lập trang repository
+
+Description đề xuất bằng tiếng Anh để người xem GitHub hiểu phạm vi và trạng thái của project.
+
+> Crypto & DeFi quantamental lakehouse. Binance, OKX and DefiLlama ingestion with exact Raw/Bronze data, incremental watermarks and replay validation. Built with Python, dbt, DuckDB, PostgreSQL and Airflow; local ingestion validated, analytics in development.
+
+Topics đề xuất là `data-engineering`, `crypto`, `defi`, `quantamental`, `lakehouse`, `python`, `dbt`, `duckdb`, `postgresql`, `apache-airflow` và `docker`. Thêm Website khi có dashboard public đã kiểm chứng.
+
+Sau khi workflow chạy thành công trên GitHub, có thể tạo ruleset cho `main` và `develop` yêu cầu PR cùng ba checks ở bảng trên. Với repo một người, đặt số approval bắt buộc bằng 0 để chủ repo vẫn merge được sau khi CI đạt. Chặn force push và xóa hai nhánh dài hạn. Đây là cấu hình đề xuất để áp dụng trong Settings sau khi các check đã được GitHub ghi nhận.
+
+Khi chuyển cloud, bổ sung workflow phát hành image đã kiểm chứng và deploy qua environment staging/production. Phạm vi hiện tại là CI và quy trình review cho phase local.
 
 ## 1. Ranh giới triển khai
 
@@ -34,10 +80,10 @@ Các bằng chứng hạ tầng và dữ liệu có ngày riêng trong [HISTORY.
 
 ## 3. Điều kiện hoàn tất local
 
-1. [CLI ingestion](ingestion-runbook.md) đã đạt Raw/Bronze/watermark trên lake local.
+1. [CLI ingestion](ingestion_design.md) đã đạt Raw/Bronze/watermark trên lake local.
 2. [Nghiệm thu 50 mã](reports/phase-1a-acceptance-2026-12-05.md) ghi lại đối soát, replay và phục hồi sau lỗi.
-3. [Bốn view Bronze](bronze-implementation-guide.md) đã giữ nguyên dữ liệu từ Parquet, gồm Decimal và lý do NULL của DefiLlama.
-4. Triển khai Silver/Gold, WAP và Serving; dashboard đọc bản công bố bằng reader, không mở file `.duckdb` đang ghi.
+3. [Bốn view Bronze](dbt/README.md#2-bronze-đọc-parquet-như-thế-nào) đã giữ nguyên dữ liệu từ Parquet, gồm Decimal và lý do NULL của DefiLlama.
+4. Kiểm chứng Silver trên cửa sổ mới, hoàn thiện Gold, WAP và Serving; dashboard đọc bản công bố bằng reader, không mở file `.duckdb` đang ghi.
 5. Chỉ đưa DAG nghiệp vụ vào shared platform sau khi import, resource policy và một run có kiểm soát đạt; giữ nguyên lịch các project khác.
 
 ## 4. Cloud staging — Phase 3 dự kiến
@@ -64,12 +110,35 @@ Adapter cloud, target dbt production và workflow deploy chưa tồn tại trong
 
 Producer/detector realtime chỉ thêm khi [Phase 2](kafka_streaming_design.md) đạt kiểm chứng riêng; broker local đã có không đồng nghĩa luồng streaming đã triển khai.
 
-## 6. CI và tài liệu vận hành
+## Từ một thay đổi code đến quyết định phát hành
 
-[github.md](github.md) là nguồn về workflow đang chạy: Python/dbt fixtures, Docker runtime với PostgreSQL tạm và Gitleaks. CI không chạy ingestion live, không mở lịch hoặc deploy cloud.
+Giả sử sửa `safe_ratio` để xử lý một trường hợp mới. Một commit thay macro có thể ảnh hưởng nhiều model dù file SQL của chúng không đổi. Khi bàn giao, cần xác định cả **phiên bản code** và **phiên bản dữ liệu** sẽ bị ảnh hưởng.
 
-[ingestion_design.md](ingestion_design.md), [dbt_medallion_design.md](dbt_medallion_design.md) và [airflow_orchestration_design.md](airflow_orchestration_design.md) giữ thiết kế chi tiết. Tránh sao chép Dockerfile, Compose, profile dbt và `.env.example` vào nhiều tài liệu rồi dùng nhầm phiên bản.
+| Câu hỏi | Bằng chứng nên thu | Khi nào dừng? |
+|---|---|---|
+| Logic có đúng trên một hàng? | Fixture có mẫu số dương, bằng 0, NULL, tử số bằng 0 | Kết quả sai kỳ vọng hoặc mất khác biệt giữa 0 và NULL |
+| Model nhận đúng công thức? | SQL compiled, danh sách node phụ thuộc macro, kiểu cột và test YAML | Chỉ smoke đạt hoặc thiếu model bị ảnh hưởng trong tập chọn |
+| Hàng đã lưu có đổi theo công thức mới? | Dựng từ đầu ở database A, chạy incremental ở bản sao B có dữ liệu cũ rồi so theo khóa | A khác B vì receipt cũ bị bỏ qua. Cần kế hoạch tính lại lịch sử |
+| Môi trường chạy đúng code? | Commit, phiên bản dependency, định danh image đã build và target | Venv đã sửa nhưng container vẫn dùng image cũ |
+| Người dùng có đọc cùng phiên bản? | Phiên bản đang công bố, số hàng, độ mới và truy vấn thử bằng reader | Màn hình ghép bảng từ hai lượt khác nhau |
 
-## Lịch sử chỉnh tài liệu
+### Đọc đúng kết quả CI
 
-- **2026-12-04:** Đổi tên từ tài liệu deployment mang tên domain cũ; bỏ template Compose độc lập, database/role giả định và ví dụ cấu hình không khớp repo. Tham chiếu trực tiếp runbook/config hiện hành; giữ roadmap staging/production của Crypto.
+[ci.yml](../.github/workflows/ci.yml) tách ba nhóm kiểm tra. Nếu push riêng lên `dev-silver` mà chưa có PR, tên nhánh đó không nằm trong bộ lọc push hiện tại. Khi mở PR vào `develop` hoặc `main`, kiểm trạng thái của đúng commit mới nhất. Job Docker dùng PostgreSQL tạm, không xác nhận tài khoản hay dữ liệu warehouse ở máy phát triển.
+
+Khi test thất bại, giữ nguyên commit đầu vào và xác định lớp sai trước khi chạy lại. Fixture HTTP lỗi thường cần xem payload đã giả lập và validator. Test dbt lỗi cần xem node, SQL biên dịch và dòng vi phạm. Runtime lỗi cần tách lỗi build image khỏi lỗi khởi tạo DB, phân quyền và round trip Parquet.
+
+### Khôi phục ba lớp độc lập
+
+- **Runtime** — Đưa phiên bản image đã kiểm về phục vụ. Việc này không hoàn tác các dòng mà phiên bản trước vừa ghi.
+- **Dữ liệu** — Nếu lỗi chỉ ở công thức, dùng lại Raw hoặc Bronze đúng phiên bản và dựng lại phần phụ thuộc trong vùng riêng. Nếu mất một phần lake, so file, hash, phạm vi và state trước khi tiếp tục lấy mới.
+- **Công bố** — Trong kiến trúc đích, chuyển người đọc về bản tốt gần nhất, rồi đối soát bản sửa. Thử khôi phục trên môi trường cô lập và đo thời gian cho tới khi reader đọc lại được kết quả nhất quán.
+
+Cần đo riêng **RPO** (mức mất dữ liệu tối đa chấp nhận được, quy theo thời gian) và **RTO** (thời gian mục tiêu để phục hồi dịch vụ). Ví dụ giả lập, sự cố lúc 11h, bản khôi phục có dữ liệu đến 10h30, reader hoạt động lại lúc 11h20. Cửa sổ có nguy cơ mất là 30 phút, thời gian khôi phục quan sát được là 20 phút. Đây là phép tính minh họa, chưa phải cam kết vận hành của dự án.
+
+## Ví dụ chuyển một partition lên cloud
+
+1. Chọn một ngày đóng có cả Binance, OKX và snapshot DeFi, lưu manifest đầu vào cùng version code. Chạy lại cùng dữ liệu ở hai môi trường.
+2. Thay thao tác đổi tên file local bằng quy trình ghi object có phiên bản, kiểm xong mới chuyển manifest được phép đọc. Thử ngắt trước khi chuyển manifest. Reader phải tiếp tục thấy bản cũ.
+3. Khi chuyển adapter, kiểm cách đọc Parquet, kiểu số thập phân, hàm UTC, JSON và sinh chuỗi giờ. So cả hai chiều theo khóa và giá trị, tách các trường metadata biến đổi. Không giả định chỉ sửa profiles là đủ.
+4. Thử replay không có HTTP, restore state vào môi trường riêng rồi so mốc với dữ liệu bền vững. Đo thời gian, chi phí quét và dữ liệu truyền đi trước khi tăng số mã. Giữ bản đã công bố để rollback nếu độ phủ hoặc độ mới không đạt.

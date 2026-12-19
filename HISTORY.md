@@ -33,7 +33,7 @@ Bằng chứng trên máy nằm trong `.local/catchup-20261212/` gồm `reconcil
 
 ## 2026-12-12 — Bù 72 giờ nến và đối soát Raw → Bronze → dbt
 
-**Đạt kiểm tra kỹ thuật, còn một chênh giá mới cần xem xét.** [Sơ đồ thực chạy](docs/diagrams/08-raw-bronze-2026-12-12.svg) · [PNG](docs/diagrams/08-raw-bronze-2026-12-12.png). CLI Docker chạy tuần tự trên lake `.local/phase1a/2026-12-05/lake`, PostgreSQL `crypto_quant_dev`, prefix `p1a50_`. Scheduler chung tắt. Ba lượt `backfill` bắt đầu ngay sau nến cuối từng chuỗi và dừng đúng ba ngày sau đó.
+**Đạt kiểm tra kỹ thuật, còn một chênh giá mới cần xem xét.** [Sơ đồ thực chạy (Excalidraw)](docs/diagrams/excalidraw/08-raw-bronze-2026-12-12.excalidraw). CLI Docker chạy tuần tự trên lake `.local/phase1a/2026-12-05/lake`, PostgreSQL `crypto_quant_dev`, prefix `p1a50_`. Scheduler chung tắt. Ba lượt `backfill` bắt đầu ngay sau nến cuối từng chuỗi và dừng đúng ba ngày sau đó.
 
 | Dataset | Khoảng UTC tháng 12/2026, không gồm mốc cuối | Mã | Trước | Thêm | Sau | Run ID |
 |---|---|---:|---:|---:|---:|---|
@@ -52,7 +52,7 @@ Bằng chứng local nằm tại `.local/check-20261212/` gồm `before/`, `reco
 
 ## 2026-12-06 — Nghiệm thu bốn view dbt Bronze
 
-Commit `2518c7d` đạt 63 test offline. Hai lượt build trên lake đã lưu ngày 05/12 đều đạt 4 model và 39 test dbt. Đối soát toàn bộ cột theo hai chiều cho 8.400 nến Binance giờ, 18.250 nến Binance ngày, 16.948 nến OKX ngày và 50 snapshot DefiLlama có 0 dòng lệch. Checksum của 739 file Parquet giữ nguyên. Fixture bắt được venue NULL, trùng khóa, sai ngày partition và thiếu cột. [Lệnh kiểm và phạm vi](docs/bronze-implementation-guide.md)
+Commit `2518c7d` đạt 63 test offline. Hai lượt build trên lake đã lưu ngày 05/12 đều đạt 4 model và 39 test dbt. Đối soát toàn bộ cột theo hai chiều cho 8.400 nến Binance giờ, 18.250 nến Binance ngày, 16.948 nến OKX ngày và 50 snapshot DefiLlama có 0 dòng lệch. Checksum của 739 file Parquet giữ nguyên. Fixture bắt được venue NULL, trùng khóa, sai ngày partition và thiếu cột. [Lệnh kiểm và phạm vi](docs/dbt/README.md#2-bronze-đọc-parquet-như-thế-nào)
 
 ## 2026-12-06 — Version/lịch sử danh mục và hướng dẫn Raw, dbt Bronze/Silver
 
@@ -79,9 +79,9 @@ Commit `2518c7d` đạt 63 test offline. Hai lượt build trên lake đã lưu 
 
 ### Tài liệu tự triển khai
 
-- [Raw/columns](docs/raw-data-guide.md): vị trí lake thật, envelope/body archive, map 12/9 field, schema Parquet và trace `_raw_file`/hash/context. Hai ví dụ đọc Raw/schema đã chạy read-only.
-- [Quy ước dbt](docs/dbt-development-guide.md): project/profile, folder config, `ref`/`source`, macro reader/UTC/safe ratio, YAML và generic test khóa ghép. Tham khảo tổ chức từ `laplaptech_pipeline`, giữ dialect DuckDB, UTC và Decimal của Crypto; không sửa/chạy database LapLapTech.
-- [Bronze](docs/bronze-implementation-guide.md) cập nhật macro + universe hiện có. [Silver](docs/silver-implementation-guide.md) bổ sung 4 mẫu incremental, status DefiLlama và đối soát. Không dùng global max event/receipt để bỏ qua khóa lịch sử mới; chưa lọc lịch sử bằng current active seed.
+- [Raw/columns](docs/ingestion_design.md#xem-raw-btc): vị trí lake thật, envelope/body archive, map 12/9 field, schema Parquet và trace `_raw_file`/hash/context. Hai ví dụ đọc Raw/schema đã chạy read-only.
+- [Quy ước dbt](docs/dbt/README.md): project/profile, folder config, `ref`/`source`, macro reader/UTC/safe ratio, YAML và generic test khóa ghép. Tham khảo tổ chức từ `laplaptech_pipeline`, giữ dialect DuckDB, UTC và Decimal của Crypto; không sửa/chạy database LapLapTech.
+- [Bronze](docs/dbt/README.md#2-bronze-đọc-parquet-như-thế-nào) cập nhật macro + universe hiện có. [Silver](docs/dbt_medallion_design.md) bổ sung 4 mẫu incremental, status DefiLlama và đối soát. Không dùng global max event/receipt để bỏ qua khóa lịch sử mới; chưa lọc lịch sử bằng current active seed.
 - Trích SQL/YAML/macro sang project tạm `.local/dbt-guide-validation/2026-12-06-m2h7_0pr/`: hai lượt trên lake thật đều đạt **8 model + 76 test**, row count và business hash ổn định, Decimal giữ `(38,18)`. Fixture riêng nạp được mã mới với event/receipt cũ, cập nhật correction, giữ BTC inactive và từ chối OHLC sai. Đây là kiểm mẫu, **chưa deploy model vào `dbt/` chính**.
 
 ## 2026-12-05 — Hoàn thiện ingestion local và nghiệm thu đủ 50 mã
@@ -99,7 +99,7 @@ Commit `2518c7d` đạt 63 test offline. Hai lượt build trên lake đã lưu 
 - **50 test local đạt**, Ruff/compile đạt. Integration offline kiểm cross-midnight, corrected price, cửa sổ Binance/OKX độc lập, rerun/replay và fault recovery. Nghiệm thu StateStore PostgreSQL thực chạy local riêng; chưa có job StateStore integration thực trên GitHub cho code mới.
 - Review kiểm thử: đảo điều kiện receipt cũ làm regression test thất bại đúng dự kiến; đã khôi phục code và full suite lại đạt 50/50. Gitleaks quét riêng các file thay đổi/untracked không phát hiện secret; 94 liên kết Markdown local hợp lệ. Audit resource cuối lượt đạt, không có runtime còn chạy; pool không đọc trực tiếp vì metadata đang tắt.
 - Full window vẫn **11/16.948 cặp giá lệch >1%**: TRX 2, ZK 1, METIS 8. Fundamentals: **243 ok / 25 partial / 4 source_unavailable / 1 unavailable / 77 not_configured**; total thiếu giữ NULL, subtotal và lý do giữ trong metadata. Không coi nguồn đã sạch 100%.
-- Evidence chính `.local/phase1a/2026-12-05/lake/`, prefix `p1a50_`; bản replay/fault riêng cùng evidence root. [Implementation/CLI](docs/ingestion-runbook.md) thay các slice cũ “chờ code”; README và hợp đồng precision được cập nhật.
+- Evidence chính `.local/phase1a/2026-12-05/lake/`, prefix `p1a50_`; bản replay/fault riêng cùng evidence root. [Implementation/CLI](docs/ingestion_design.md) thay các slice cũ “chờ code”; README và hợp đồng precision được cập nhật.
 - **Chưa làm:** TVL history, Silver/Gold nghiệp vụ, Serving publish, DAG tự động hoặc cloud. Atomic theo partition/task; chưa kiểm hard power-loss. Dữ liệu nghiệm thu nằm ở lake riêng, không tự chép sang `.local/lake` mặc định.
 
 ## 2026-12-04 — Dọn phạm vi và cấu trúc tài liệu
@@ -234,7 +234,7 @@ Artifact mới tại `.local/api-quality/2026-12-02-quality-v2/` và `.local/api
 - Kiểm Decimal, OHLC, volume/trade count/taker volume, UTC, nến đóng, khóa trùng, khoảng thiếu và đối soát giá hai sàn.
 - Thêm replay offline để đánh giá lại cùng bộ response, xuất báo cáo JSON/Markdown và [16 test probe](tests/unit/test_api_probe.py).
 
-Đây là script khảo sát nguồn. Raw JSONL nghiệp vụ, Bronze Parquet và state PostgreSQL trong [kế hoạch Phase 1A](docs/ingestion-runbook.md) chưa được nghiệm thu bởi lần chạy này.
+Đây là script khảo sát nguồn. Raw JSONL nghiệp vụ, Bronze Parquet và state PostgreSQL trong [kế hoạch Phase 1A](docs/ingestion_design.md) chưa được nghiệm thu bởi lần chạy này.
 
 ### Phạm vi đo
 
@@ -328,7 +328,7 @@ Giá trị thiếu được giữ `null`, số 0 thực tế được giữ là 
 
 ## 2026-12-01 — Cấu hình Phase 1A và nền tảng repository
 
-**Đã triển khai Slice 1**, theo commit `c802340` và [kế hoạch các slice](docs/ingestion-runbook.md).
+**Đã triển khai Slice 1**, theo commit `c802340` và [kế hoạch các slice](docs/ingestion_design.md).
 
 - Pin dependencies, bổ sung `src/config/sql` vào Docker context và cấu hình import/test.
 - Tạo `config/pipeline.yaml`, danh mục 50 mã thuộc 5 ngành và test kiểm tra cấu hình/seed.

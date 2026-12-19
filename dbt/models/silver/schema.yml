@@ -1,0 +1,103 @@
+version: 2
+
+models:
+  # [Block 1] Hợp đồng test cho 3 bảng nến Silver (dùng YAML anchor &/* để khỏi lặp lại)
+  - name: stg_ohlcv_1h
+    description: Closed Binance spot USDT 1h candles in UTC. Grain (symbol, venue, interval, bar_ts).
+    data_tests: &candle_key_tests
+      - unique_grain:
+          arguments:
+            columns: [symbol, venue, interval, bar_ts]
+    columns: &candle_columns
+      - {name: symbol, data_tests: [not_null]}
+      - name: venue
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [binance, okx]
+      - name: interval
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1h, 1d]
+      - {name: bar_ts, data_tests: [not_null]}
+      - {name: close_time, data_tests: [not_null]}
+      - {name: bar_date, data_tests: [not_null]}
+      - {name: dt, data_tests: [not_null]}
+      - {name: open, data_tests: [not_null, non_negative]}
+      - {name: high, data_tests: [not_null, non_negative]}
+      - {name: low, data_tests: [not_null, non_negative]}
+      - {name: close, data_tests: [not_null, non_negative]}
+      - {name: volume, data_tests: [not_null, non_negative]}
+      - {name: quote_asset_volume, data_tests: [not_null, non_negative]}
+      - {name: taker_buy_ratio, data_tests: [ratio_bounds]}
+      - {name: has_orderflow, data_tests: [not_null]}
+      - {name: _ingested_at, data_tests: [not_null]}
+      - {name: _run_id, data_tests: [not_null]}
+      - {name: _raw_file, data_tests: [not_null]}
+      - {name: _body_sha256, data_tests: [not_null]}
+
+  - name: stg_ohlcv_1d
+    description: Closed Binance spot USDT 1d candles in UTC.
+    data_tests: *candle_key_tests
+    columns: *candle_columns
+
+  - name: stg_okx_ohlcv_1d
+    description: Closed OKX spot USDT 1Dutc candles in UTC; orderflow remains NULL.
+    data_tests: *candle_key_tests
+    columns: *candle_columns
+
+  # [Block 2] Hợp đồng test cho bảng fundamental DefiLlama (giữ NULL hợp lệ, chỉ chặn số âm)
+  - name: stg_protocol_fundamental
+    description: Daily DefiLlama snapshot by UTC receipt date; preserves NULL and per-metric status.
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [symbol, snapshot_dt]
+    columns:
+      - {name: symbol, data_tests: [not_null]}
+      - {name: snapshot_dt, data_tests: [not_null]}
+      - {name: tvl_usd, data_tests: [non_negative]}
+      - {name: fees_24h_usd, data_tests: [non_negative]}
+      - {name: fees_7d_usd, data_tests: [non_negative]}
+      - {name: fees_30d_usd, data_tests: [non_negative]}
+      - {name: revenue_24h_usd, data_tests: [non_negative]}
+      - {name: revenue_7d_usd, data_tests: [non_negative]}
+      - {name: revenue_30d_usd, data_tests: [non_negative]}
+      - {name: metrics_json, data_tests: [not_null]}
+      - {name: _ingested_at, data_tests: [not_null]}
+      - {name: _run_id, data_tests: [not_null]}
+      - {name: _raw_file, data_tests: [not_null]}
+      - {name: _body_sha256, data_tests: [not_null]}
+
+  # [Block 3] Hợp đồng test cho 2 bảng Dimension Silver (dim_asset SCD2 & dim_time_spine_1h)
+  - name: dim_asset
+    description: SCD2 asset dimension backed by snap_dim_asset.
+    data_tests:
+      - unique_grain:
+          arguments:
+            columns: [symbol, valid_from]
+    columns:
+      - {name: symbol, data_tests: [not_null]}
+      - name: sector
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Layer1, DeFi, Layer2, Infra, Pay/Meme]
+      - {name: is_active, data_tests: [not_null]}
+      - {name: is_current, data_tests: [not_null]}
+
+  - name: dim_time_spine_1h
+    description: Continuous UTC hourly time spine from min to max observed 1h candle timestamp.
+    columns:
+      - {name: bar_ts, data_tests: [not_null, unique]}
+      - {name: bar_date, data_tests: [not_null]}
+      - name: session_bucket
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Asia, Europe, US]
