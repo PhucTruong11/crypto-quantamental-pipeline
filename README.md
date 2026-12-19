@@ -8,16 +8,16 @@ Hướng phân tích **quantamental** kết hợp đặc điểm định lượn
 
 ## Tiến độ
 
-Ingestion đã ghi Raw và Bronze Parquet cho danh mục 50 mã, có watermark, replay và lịch sử thay đổi danh mục. Bốn view dbt trên DuckDB đã được đối soát với bộ Parquet ngày 05/12/2026. **Bước tiếp theo là Silver** để chuẩn hóa thời gian, tách trạng thái metric và tính các tỷ lệ có đủ dữ liệu.
+Ingestion đã ghi Raw và Bronze Parquet cho danh mục 50 mã, có watermark, replay 0-HTTP và lịch sử thay đổi danh mục. Trên DuckDB, **cả tầng Bronze lẫn tầng Silver** (4 Bronze views, Seed 50 mã, SCD2 Snapshot `snap_dim_asset`, 4 bảng Silver incremental Receipt Guard, `dim_asset`, `dim_time_spine_1h`, 3 generic test offline và 8 singular test) đã triển khai và kiểm chứng `PASS=174 WARN=0 ERROR=0` qua 2 lượt build trên lake `12/12/2026`. **Bước tiếp theo là Gold, Freshness 2 lớp và PostgreSQL Serving.**
 
-| Dữ liệu đã kiểm | Số mã | Số dòng |
-|---|---:|---:|
-| Binance spot USDT, nến giờ | 50 | 8.400 |
-| Binance spot USDT, nến ngày | 50 | 18.250 |
-| OKX spot USDT, nến ngày UTC | 47 | 16.948 |
-| DefiLlama, snapshot ngày 05/12 | 50 | 50 |
+| Dữ liệu đã kiểm | Số mã | Số dòng (05/12) | Số dòng (12/12) |
+|---|---:|---:|---:|
+| Binance spot USDT, nến giờ | 50 | 8.400 | 17.200 |
+| Binance spot USDT, nến ngày | 50 | 18.250 | 18.600 |
+| OKX spot USDT, nến ngày UTC | 47 | 16.948 | 17.277 |
+| DefiLlama, snapshot theo ngày nhận | 50 | 50 | 100 |
 
-OKX có 47 mapping và lịch sử TAO bắt đầu từ ngày niêm yết. Có 11 trường hợp giá đóng cửa giữa hai sàn lệch ngưỡng 1%. Các metric DefiLlama thiếu vẫn giữ NULL kèm lý do. [Nghiệm thu từng mã](docs/reports/phase-1a-acceptance-2026-12-05.md)
+OKX có 47 mapping và lịch sử TAO bắt đầu từ ngày niêm yết (12/17.277 cặp giá đóng cửa lệch > 1% giữa hai sàn). Các metric DefiLlama thiếu vẫn giữ NULL kèm lý do. [Nghiệm thu 05/12](docs/reports/phase-1a-acceptance-2026-12-05.md) · [Nhật ký catch-up 12/12](HISTORY.md)
 
 ## Insight mà project hướng tới
 
@@ -37,9 +37,9 @@ Danh mục dự kiến gồm Layer1, Layer2, DeFi, Infrastructure và Payments/M
 
 [![Crypto & DeFi Quantamental Platform: overview — toàn cảnh 3 lớp Data Platform (DP1–DP4 và làn streaming 5 phút), Analytics/UI & Replay, Observability/Cloud Promotion và 7 trụ cột hạ tầng dùng chung.](docs/diagrams/04-overview.png)](docs/diagrams/04-overview.svg)
 
-Sơ đồ mô tả **kiến trúc đích hoàn chỉnh** kèm nhãn phân biệt phần đã nghiệm thu (`Phase 1A + Bronze`) với các phase kế tiếp (`Silver/Gold`, `Phase 2` streaming 5 phút và `Phase 3` Cloud).
+Sơ đồ mô tả **kiến trúc đích hoàn chỉnh** kèm nhãn phân biệt phần đã nghiệm thu (`Phase 1A + Bronze + Silver`) với các phase kế tiếp (`Gold/Freshness/Serving`, `Phase 2` streaming 5 phút và `Phase 3` Cloud).
 
-[Mở Overview dạng vector](docs/diagrams/04-overview.svg) · [System diagram (25 luồng)](docs/diagrams/05-system-diagram.svg) · [Deployment Local → Cloud](docs/diagrams/06-deployment-topology.svg) · [CI/CD, WAP & Fault Recovery](docs/diagrams/07-ci-cd-recovery.svg) · [Bản bảng trắng tóm tắt](docs/diagrams/03-phuong-an-b-bang-trang.svg) · [Tất cả sơ đồ](docs/diagrams/README.md)
+[Mở Overview dạng vector](docs/diagrams/04-overview.svg) · [System diagram (25 luồng)](docs/diagrams/05-system-diagram.svg) · [Deployment Local → Cloud](docs/diagrams/06-deployment-topology.svg) · [CI/CD, WAP & Fault Recovery](docs/diagrams/07-ci-cd-recovery.svg) · [Lộ trình Bronze → Silver/Gold](docs/diagrams/09-current-bronze-and-silver-gold-plan.svg) · [Tất cả sơ đồ](docs/diagrams/README.md)
 
 | Phân vùng | Trách nhiệm và ranh giới |
 |---|---|
@@ -57,12 +57,12 @@ Sơ đồ mô tả **kiến trúc đích hoàn chỉnh** kèm nhãn phân biệt
 
 | Khi cần | Đường dẫn |
 |---|---|
-| Theo một lượt ingest từ CLI đến Raw, Bronze và watermark | [Luồng ingestion và lệnh CLI](docs/ingestion-runbook.md) · [Code](src/ingestion/) |
+| Theo một lượt ingest từ CLI đến Raw, Bronze và watermark | [Luồng ingestion và lệnh CLI](docs/ingestion_design.md) · [Code](src/ingestion/) |
 | Kiểm mapping và danh mục sử dụng | [Cấu hình](config/) · [Seed 50 mã](dbt/seeds/dim_asset_universe.csv) · [DDL lịch sử](sql/state/002_universe_history.sql) |
-| Truy ngược một nến đến HTTP response | [Hướng dẫn Raw với BTC](docs/raw-data-guide.md) · [Adapters](src/providers/market.py) |
-| Xem model Bronze thực tế và build lại | [Model SQL/YAML](dbt/models/bronze/) · [Lệnh build](docs/bronze-implementation-guide.md) |
-| Bắt đầu viết Silver | [Mẫu model và tiêu chí nghiệm thu](docs/silver-implementation-guide.md) · [Quy ước dbt](docs/dbt-development-guide.md) |
-| Kiểm thử hoặc chạy Docker local | [Test và CI](docs/github.md) · [Runbook Docker](docs/docker-local.md) · [Hợp đồng shared platform](AGENTS.md) |
+| Truy ngược một nến đến HTTP response | [Hướng dẫn Raw với BTC](docs/ingestion_design.md#xem-raw-btc) · [Adapters](src/providers/market.py) |
+| Xem model Bronze & Silver thực tế và tự build | [Thực hành dbt](docs/dbt/README.md) · [Lựa chọn kiến trúc](docs/architecture.md) · [Model Silver](dbt/models/silver/) |
+| Lên kế hoạch triển khai Gold, Freshness & Tests | [Kế hoạch & code mẫu Gold/Freshness](docs/dbt/gold-plan.md) · [Chi tiết Silver](docs/dbt_medallion_design.md) |
+| Kiểm thử hoặc chạy Docker local | [Test và CI](docs/deployment.md#github-và-ci) · [Runbook Docker](docs/docker-local.md) · [Hợp đồng shared platform](AGENTS.md) |
 
 Bộ test offline tự tạo dữ liệu và DuckDB trong thư mục tạm. Từ root repo, sau khi cài [dependencies kiểm thử](requirements-ci.txt) vào môi trường Python 3.13 của project, chạy:
 
@@ -70,7 +70,7 @@ Bộ test offline tự tạo dữ liệu và DuckDB trong thư mục tạm. Từ
 .local/ci-venv/Scripts/python.exe -m pytest -q
 ```
 
-Các mốc sau Silver gồm Gold/Serving, DAG nghiệp vụ và dashboard. Radar nến 5 phút và triển khai cloud có thiết kế riêng trong [mục lục tài liệu](docs/README.md). [Lịch sử triển khai](HISTORY.md) · [MIT License](LICENSE)
+Các mốc tiếp theo sau Silver gồm Gold/Freshness, Serving, DAG nghiệp vụ và dashboard. Radar nến 5 phút và triển khai cloud có thiết kế riêng trong [mục lục tài liệu](docs/README.md). [Lịch sử triển khai](HISTORY.md) · [MIT License](LICENSE)
 
 ### Hướng dẫn cho agent
 

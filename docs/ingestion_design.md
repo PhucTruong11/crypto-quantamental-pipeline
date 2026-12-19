@@ -1,182 +1,459 @@
-# Ingestion Layer: Kiến trúc, Hợp đồng Dữ liệu và Chống lỗi Thực chiến
+# Python ingestion · Từ HTTP đến Raw, Bronze và watermark
 
-> Phiên bản: 2.0 | Phạm vi: Phase 1 (Batch `1h`/`1d` + DefiLlama Bulk + Backfill) | Liên kết: [architecture.md](architecture.md) · [airflow_orchestration_design.md](airflow_orchestration_design.md) · [dbt_medallion_design.md](dbt_medallion_design.md)
+[Mục lục](README.md) · [Trình tự ghi](#trình-tự-một-lượt-ghi) · [Thử validator](#thử-xung-đột-a-a-b-ngay-trong-bộ-nhớ) · [Xem Raw BTC](#xem-raw-btc) · [CLI và replay](#cli-và-replay) · [Docker](docker-local.md#ingestion-phase-1a) · [Bài tiếp theo về dbt](dbt/README.md)
 
-> **Trạng thái 2026-12-05:** CLI Raw/Bronze/state đã nghiệm thu local 50 mã, rerun/replay và fault recovery. Xem [kết quả từng mã](reports/phase-1a-acceptance-2026-12-05.md) và [implementation](ingestion-runbook.md). TVL history, cloud writer và DAG nghiệp vụ chưa triển khai; các phần này bên dưới là thiết kế đích.
+**Mục tiêu** — Giải thích được một dòng Bronze đến từ request nào, lý do chỉ có một dòng dù API trả nhiều lần và cách tiếp tục sau khi máy tắt. Khi đọc code, tách ba việc ra giấy. Lấy gì từ mạng? Giữ bằng chứng nào trên đĩa? Khi nào được ghi tiến độ?
 
----
+## Đọc Python theo một nến BTC
 
-## 1. Tầm nhìn & Vai trò trong dự án (Project Vision)
+Ví dụ giả lập, chạy `hourly` cho BTC lúc **09:05 UTC**. Nến cần xem mở 08:00, đóng lúc 08:59:59.999 theo Binance. `bar_ts` bằng 08:00, `_ingested_at` có thể là 09:05:02. Nến 09:00 đang mở. Cutoff làm tròn xuống 09:00 loại nến đó.
 
-Tầng **Ingestion** là "cửa khẩu" duy nhất giao tiếp với thế giới bên ngoài (`Binance`, `OKX`, `DefiLlama`). Nếu tầng này thiết kế cẩu thả, toàn bộ tầng `dbt` và Dashboard phía sau sẽ liên tục sập vì dữ liệu bẩn, nến chưa đóng, mã bị delist ngầm, hoặc bị chặn IP.
+| Bước | Mở file và tìm | Đầu vào → đầu ra |
+|---|---|---|
+| 1 | [cli.py](../src/ingestion/cli.py) và [config.py](../src/common/config.py) | Tham số CLI, [pipeline.yaml](../config/pipeline.yaml) và [CSV danh mục](../dbt/seeds/dim_asset_universe.csv) → job, lake, prefix, danh sách tài sản. BTC là ký hiệu nội bộ, BTCUSDT là cặp phía Binance. |
+| 2 | [batch_runner.run](../src/ingestion/batch_runner.py) | Kiểm job, tạo `run_id`, khóa writer, mở run. `make_context` chốt danh mục, chính sách, cutoff và cửa sổ riêng từng mã. Replay đọc context đã lưu. |
+| 3 | [market.py](../src/providers/market.py) → `probe`, `fetch_candles`, `Capture` | Chọn endpoint và instrument, kiểm listing, phân trang và thử lại. Lưu response trước khi phân tích. Tách lỗi từng host để hạn chế ảnh hưởng sang nguồn khác. |
+| 4 | [batch_runner.publish](../src/ingestion/batch_runner.py) và [validator.py](../src/ingestion/validator.py) | Cả lần lấy mới và replay đọc lại archive qua `RawReplayCapture`. Kiểm đúng request, thời gian, giá, đơn vị, độ chính xác. Hàng lỗi có lý do để truy vết. |
+| 5 | [schemas.py](../src/ingestion/schemas.py) và [lake_writer.py](../src/common/lake_writer.py) | Dict hợp lệ → schema Arrow → merge với partition cũ → ghi Parquet. Một partition có nhiều mã. Chỉ thay file sau khi ghi xong file tạm. |
+| 6 | [audit.py](../src/ingestion/audit.py) và [state_store.py](../src/ingestion/state_store.py) | Kiểm kết quả ghi, ghi nhận task và mốc hợp lệ, kết thúc run, tạo `reports/<run_id>.json`. `finally` giải phóng state lock khi có exception. |
 
-**4 mục tiêu thiết kế cốt lõi:**
-1. **Raw bất biến (Immutable Raw Lake):** Mọi response API đều được lưu nguyên văn dạng `.jsonl.gz` kèm `body_sha256` trước khi biến đổi. Sau này đổi logic parse hay thêm cột, ta **replay 100% từ Raw** mà không cần gọi lại API.
-2. **Tách IO:** `LocalLakeWriter` nhận root từ `LAKE_URI`. Hiện chỉ hỗ trợ local/file URI; `s3://`, `gs://` bị từ chối rõ ràng. Cloud writer thuộc phase sau.
-3. **Phòng thủ theo dữ liệu thực tế (Stress-Test Driven):** Tích hợp sẵn 5 lớp bảo vệ cho các lỗi đã gặp thật khi test 50 mã ngày 27/11/2026 (`MATIC/MKR/TON` delist ngầm vẫn trả HTTP 200, nến chưa đóng, `/protocol/curve-dex` nặng 80,75 MB, sai số `float`, ghi lệch partition qua mốc `00:00 UTC`).
-4. **Giới hạn tài nguyên và cô lập lỗi:** `ThreadPoolExecutor(6)` + `TokenBucket`, trạng thái độc lập từng mã/dataset. Full ngày 05/12 mất khoảng **89 giây cả container**, receipt API trải khoảng 20,5 giây; chưa đạt hay đo p95 cho mục tiêu 6–7 giây.
+`publish` ở bước 4 thuộc ingestion. Phạm vi của nó dừng ở lake và state. Công bố bảng Gold cho dashboard là một bước khác trong [thiết kế Serving](dbt_medallion_design.md).
 
----
+### Cách tính khoảng cần lấy
 
-## 2. Kiến trúc nội bộ Ingestion Service (`src/providers` & `src/ingestion`)
+Đọc `asset_windows` trong `context.json` để biết yêu cầu thực tế. `windows` là cửa sổ khởi đầu dùng chung. Hai khái niệm khác nhau khi các mã có watermark khác nhau.
+
+| Trạng thái trước khi chạy | Khoảng giờ UTC cho cutoff 09h | Kỳ vọng |
+|---|---|---|
+| BTC chưa có mốc | 168 giờ trước cutoff đến trước 09h | Có thể ít hơn 168 nếu mới niêm yết. Kiểm metadata listing |
+| BTC có mốc mở nến 07h | [04h, 09h) do trừ 3 giờ từ 07h | 04–07h chồng lấn, 08h là khóa mới nếu lịch sử liên tục |
+| Chạy lại với mốc 08h | [05h, 09h) | So 4 khóa cũ. Nếu giá trị giữ nguyên thì 0 khóa mới, receipt vẫn có thể được cập nhật |
+| Backfill từ 22h hôm trước đến 02h | 22h, 23h, 00h, 01h | Bốn nến, hai partition. Không lùi mốc 08h |
+
+Với nến ngày, dùng biên 00:00 UTC, khởi tạo 365 ngày và nhìn lại 5 ngày. Code chọn đầu cửa sổ tự động sớm hơn giữa `watermark - lookback` và `end - step`. Backfill có `--from` riêng. Sửa đổi cũ hơn lookback cần đối soát và bù chủ đích. `max(bar_ts)` đúng chưa loại trừ lỗ hổng ở giữa.
+
+### Vì sao ba nguồn cần ba cách đọc?
+
+| Nguồn | Đơn vị cần bảo vệ | Lỗi dễ mắc |
+|---|---|---|
+| Binance Spot | BTCUSDT, nến 1h và 1d, volume cơ sở BTC, quote USDT | Nhầm miligiây với giây hoặc lấy nến chưa đóng. Taker buy ratio phải chia hai đại lượng cùng đơn vị. |
+| OKX Spot | BTC-USDT, `1Dutc` và `confirm=1` | So khác biên ngày hoặc ghi đè Binance. Giữ sàn trong khóa, đối chiếu từng ngày trùng nhau. Trường không được trả về giữ NULL. |
+| DefiLlama | TVL tại lúc quan sát, phí và doanh thu trong 24h, 7d, 30d | Bốn phản hồi bulk cho protocols, chains, fees, revenue. Map bằng cấu hình, kiểm parent và nhánh con để tránh cộng lặp. Tổng thiếu thành phần giữ NULL và trạng thái. |
+
+Ví dụ một giao thức có phí 100 USD và phần thu về 20 USD. Hai số đo hai ý nghĩa, không cộng thành 120 USD. Nếu chỉ biết một nhánh đóng góp 20 USD trong hai nhánh cần tính, lưu subtotal để điều tra. Không công bố 20 USD như tổng đầy đủ. Không suy ra snapshot ngày hôm qua bằng cách gọi API hiện tại với cutoff cũ.
+
+### Đọc YAML cấu hình và kiểm lỗi mạng
+
+Trong [pipeline.yaml](../config/pipeline.yaml), mỗi nhóm là một mapping. Ví dụ `windows.hourly_init_hours` trong cách viết tắt tương ứng `values["windows"]["hourly_init_hours"]` trong `make_context`. Phân biệt ba nhóm khi sửa cấu hình.
+
+| Nhóm | Giá trị trong file | Cần kiểm gì sau khi đổi? |
+|---|---|---|
+| `universe` | CSV, 50 mã, danh sách smoke | Thay thành viên hoặc mapping có tạo đúng phiên bản? Thử mã rời và quay lại. |
+| `providers` | Tối đa 6 worker, timeout 20 giây, `max_retries: 4`, ngân sách weight | Worker giới hạn số việc đồng thời. Ngân sách API giới hạn lượng request theo trọng số. Tăng worker chưa chắc rút ngắn lượt chạy. |
+| `windows` và `thresholds` | 168 giờ / 365 ngày ban đầu, lookback 3 giờ / 5 ngày, ngưỡng lệch giá 1% | Đếm lại khoảng cần lấy, so những cặp thực sự khớp. Vượt ngưỡng là tín hiệu cần kiểm tra. |
+
+`schedule` chỉ mô tả lịch dự kiến. File YAML không tự tạo DAG. `state.table_prefix` mặc định rỗng, nên khi tiếp tục bộ 50 mã đã nghiệm thu phải truyền đúng prefix như ví dụ CLI.
+
+Khi gặp lỗi, tra manifest theo label và lần thử. Tôn trọng `Retry-After`, đối chiếu giới hạn theo host trong [provider](../src/providers/market.py) và [bộ điều tiết](../src/common/rate_limit.py). Đừng coi lần HTTP 200 cuối cùng là bằng chứng đủ mọi trang. Kiểm khóa đầu, khóa cuối, số mốc phân biệt và khoảng chưa niêm yết.
+
+## Trình tự một lượt ghi
+
+Mở [run và publish](../src/ingestion/batch_runner.py). Đọc `run()` như phần quản lý vòng đời và `publish()` như phần chuyển bằng chứng đã lưu thành dữ liệu có khóa. Sơ đồ rút gọn dưới đây giả định một lượt không gặp lỗi. Nhánh lấy mới gọi provider. Nhánh replay dùng archive có sẵn.
 
 ```mermaid
----
-config:
-  look: classic
----
-flowchart TB
-    CFG["config/pipeline.yaml + seeds/dim_asset_universe.csv"] --> RUNNER["BatchIngestionRunner"]
-    PG_R[("Postgres state: ingestion_watermark")] -->|"đọc last_bar_ts"| RUNNER
-
-    subgraph PRE["Bước 1: Pre-flight Guard"]
-        EX["Binance /api/v3/exchangeInfo"] --> CHK["Kiểm tra status == TRADING cho 50 mã"]
+sequenceDiagram
+    participant C as CLI
+    participant R as batch_runner
+    participant S as StateStore
+    participant P as market.py
+    participant L as Lake
+    participant V as Validator
+    C->>R: job, config, phạm vi
+    R->>L: Khóa writer cục bộ
+    R->>S: acquire, kiểm lake_id, begin run
+    alt Lấy mới
+        R->>S: Đọc watermark và ghi nhận danh mục
+        R->>L: Lưu context.json
+        R->>P: probe theo từng cửa sổ
+        loop Từng response HTTP kể cả lần retry
+            P->>L: Ghi body, envelope và manifest
+        end
+        P-->>R: Kết quả khảo sát nguồn
+        R->>L: Lưu source-report.json
+    else Replay
+        R->>L: Đọc context và báo cáo nguồn gốc
     end
-
-    subgraph FETCH["Bước 2: Parallel Fetch (ThreadPool=6 + Shared TokenBucket)"]
-        TB["TokenBucket (1.200 weight/phút << trần 6.000)"]
-        BN["BinanceProvider (data-api.binance.vision)"]
-        OKX["OKXProvider (fallback & đối soát 1d)"]
-        DL["DefiLlama: 4 bulk response / 3 URL"]
-        TB --- BN
+    R->>L: Kiểm toàn bộ manifest trước khi merge
+    loop Từng mã và dataset
+        R->>V: Payload và thông tin lần nhận
+        V-->>R: Hàng hợp lệ, hàng loại, profile
+        R->>L: Ghi quarantine nếu có
     end
-
-    subgraph VAL["Bước 3: Defensive Validation (Pydantic Decimal)"]
-        V1["Lọc close_time < ingest_ts (chặn nến chưa đóng)"]
-        V2["Bắt STALE_SYMBOL (max close_time < expected - 3h)"]
-        V3["Kiểm tra OHLC invariants + taker_buy <= quote_vol"]
+    loop Từng dataset và ngày
+        R->>L: Merge rồi thay partition khi cần
     end
-
-    subgraph WRITE["Bước 4: Atomic Partitioned Write (LakeWriter)"]
-        RAW[("raw/source=.../dt=.../part-<tick_id>.jsonl.gz")]
-        BRZ[("bronze/<dataset>/dt=date(bar_ts)/part-0.parquet")]
-        QRT[("_quarantine/<dataset>/dt=.../part-<tick_id>.jsonl.gz")]
+    R->>L: Audit và đọc mốc mới nhất
+    loop Từng task
+        R->>S: Ghi task và mốc đủ điều kiện
     end
-
-    RUNNER --> PRE --> FETCH
-    FETCH -->|"bytes gốc + SHA-256, trước parse"| RAW
-    RAW --> VAL
-    VAL -->|"hợp lệ (tách theo dt=date(bar_ts))"| BRZ
-    VAL -->|"sai schema / vi phạm luật"| QRT
-    BRZ -->|"sau khi ghi thành công"| PG_W[("Postgres state: GREATEST(watermark) + ingestion_task_state")]
+    R->>S: finish run
+    R->>L: Lưu báo cáo kết quả
+    R->>S: Giải phóng advisory lock
+    R-->>C: Trả report sau khi thoát khóa file
 ```
 
-### 2.1 Cấu trúc module cho ba nguồn của project
+### Bốn biến quan trọng trong publish
 
-```text
-src/
-  common/
-    config.py         # YAML + seed + policy; environment runtime
-    logging.py        # Structured JSON logger gắn run_id, tick_id, symbol
-    rate_limit.py     # TokenBucket thread-safe; retry ở Capture dùng chung
-    lock.py           # Kernel file lock; PostgreSQL advisory lock ở StateStore
-    lake_writer.py    # LocalLakeWriter: exact Raw bytes, atomic Parquet partition merge
-  providers/
-    market.py         # Capture/retry, Binance/OKX pagination, DefiLlama bulk, source profile
-  ingestion/
-    schemas.py        # Pydantic models dùng Decimal (CandleBar, DefiLlamaSnapshot)
-    state_store.py    # Đọc/ghi Postgres: ingestion_watermark, ingestion_task_state
-    universe.py       # Snapshot hash, mapping freeze và new/removed/returning; state lưu history
-    batch_runner.py   # Điều phối ThreadPool, cô lập lỗi từng mã, ghi Raw/Bronze/Quarantine
-    validator.py      # Closed/UTC/Decimal/OHLC/gap/stale và snapshot completeness
-    audit.py          # Key, partition, row count và business hash
-    cli.py            # python -m src.ingestion.cli all|hourly|daily|backfill|replay-from-raw|audit
+| Biến | Khóa hoặc cấu trúc | Lý do cần nó |
+|---|---|---|
+| `archive.records` | Label như `binance/BTCUSDT/1h/0` → lần thử cuối | Chọn đúng phản hồi của trang. Manifest vẫn giữ lịch sử các lần thử có response. |
+| `groups` | `(dataset, ngày)` → rows, schema, keys | BTC và ETH cùng ngày có thể chung một file. Gom trước để không viết lại file cho từng mã. |
+| `pending` | Các cặp `(task, latest)` | Giữ ứng viên watermark trong RAM khi chưa biết kết quả ghi và audit. |
+| `committed` | `(symbol, dataset)` → bộ đếm | Tách kết quả từng mã sau khi đã ghi chung file. Tên biến nói về merge Parquet, transaction state diễn ra sau. |
+
+Ví dụ BTC có nến 23h và 00h, ETH có nến 00h của cùng dataset. Kết quả là **ba dòng, hai nhóm ngày, hai task**. Nếu ghi ngày sau thất bại, ngày trước có thể đã được thay. `failed_datasets` khiến các task của dataset đó được đánh dấu lỗi kể cả khi một số dòng đã ghi. Một dataset khác đã audit đạt vẫn có thể tiến mốc riêng.
+
+### Từ response đến một hàng có kiểu
+
+| Chặng | Biểu diễn | Phép kiểm trên ví dụ |
+|---|---|---|
+| [Capture.get](../src/providers/market.py) | Bytes đã giải mã HTTP | Lưu bytes, thời điểm nhận, URL và hash trước khi parse. Timeout trước khi có response không tạo được body để lưu. |
+| [RawReplayCapture](../src/ingestion/batch_runner.py) | Bản ghi manifest và body | Kiểm nguồn, instrument, thứ tự retry, đúng run và phiên bản danh mục khi có. Hash đúng vẫn có thể trỏ nhầm endpoint. |
+| [validate_candles](../src/ingestion/validator.py) | Một cặp `(raw, record)` | `raw[0]` là epoch ms. Kiểm nến thuộc khoảng yêu cầu và đã đóng trước receipt. |
+| [CandleBar](../src/ingestion/schemas.py) | Đối tượng Pydantic | `"600"` và `"1000"` thành Decimal. Taker quote vượt quote tổng là lỗi. |
+| [CANDLE_ARROW_SCHEMA](../src/ingestion/schemas.py) | Cột Arrow | Tiền dùng `decimal128(38,18)`. Timestamp lưu độ chính xác microsecond và múi giờ UTC. Thời điểm nguồn vẫn được giải từ ms. |
+| [LocalLakeWriter.merge](../src/common/lake_writer.py) | Parquet ZSTD | So theo khóa, sắp thứ tự, tạo bảng Arrow và ghi file nếu có thay đổi. |
+
+**Cách đọc retry.** Với `max_retries=4`, một lời gọi có thể thử tối đa năm lần kể cả lần đầu. `TransportError` và HTTP 429/500/502/503/504 đi qua các nhánh khác nhau. Khi chưa có hướng dẫn riêng, khoảng đợi tăng theo `2 ** attempt`. `Retry-After` vượt 60 giây khiến host bị chặn cho lượt đó. Một label có hai response 429 rồi 200 chỉ cung cấp một trang thành công. Đếm số dòng manifest để suy ra số nến sẽ sai.
+
+### Thử xung đột A, A, B ngay trong bộ nhớ
+
+Bài tập gọi validator thật với giá giả lập, không tạo HTTP client, file lake hoặc kết nối PostgreSQL. Mở PowerShell tại root với venv đã cài dependency. Metadata mô phỏng chỉ đủ cho validator, không dùng để kiểm hash hay replay.
+
+```powershell
+@'
+from datetime import UTC, datetime
+from src.ingestion.validator import validate_candles
+
+start = int(datetime(2026, 12, 5, 8, tzinfo=UTC).timestamp()) * 1000
+end = start + 3_600_000
+meta = dict(received_at="2026-12-05T09:05:02+00:00", run_id="demo",
+            body_sha256="0" * 64, business_raw_file="fixture.jsonl.gz")
+a = [start, "100", "105", "98", "102", "10", end - 1,
+     "1000", 42, "6", "600", "0"]
+b = a.copy()
+b[4] = "103"
+
+for batch in ([a], [a, a], [a, a, b]):
+    rows, rejected, profile = validate_candles(
+        {"symbol": "BTC"}, "binance", "1h",
+        [(raw, meta) for raw in batch], start, end
+    )
+    print(len(rows), len(rejected), profile["publication_status"])
+'@ | .local/ci-venv/Scripts/python.exe -B -
 ```
 
----
+| Đầu vào cùng mốc 08h | Hàng hợp lệ | Hàng loại | Trạng thái | Giải thích |
+|---|---:|---:|---|---|
+| A | 1 | 0 | `ok` | Đủ một giờ và đúng miền giá trị |
+| A, A | 1 | 0 | `ok` | Hai bản trùng nội dung thu về một khóa |
+| A, A, B | 0 | 3 | `error` | Cùng lô có giá đóng 102 và 103. Validator loại toàn nhóm để tránh chọn theo thứ tự phản hồi |
 
-## 3. Hợp đồng API, Chính sách & Ngân sách Rate Limit
+Nếu B đến ở **lượt sau**, đứng riêng và có receipt mới hơn, writer có thể nhận bản sửa đó. Nếu B có cùng receipt với A đã lưu mà giá trị khác, writer báo xung đột. Đây là lý do phải đọc cả validator lẫn writer khi giải thích chống trùng.
 
-### 3.1 Binance Public Market Data (`https://data-api.binance.vision`)
+## Đọc trạng thái mà không nhầm với chất lượng
 
-- **Chính sách & Legal:** Endpoint chuyên dụng của Binance cho dữ liệu thị trường công khai, **không cần API key**, không vi phạm điều khoản chia sẻ dữ liệu cá nhân/tài khoản, hợp lệ cho public portfolio (kèm dòng ghi chú nguồn & disclaimer không khuyến nghị đầu tư).
-- **Giới hạn & Ngân sách thực tế (chạy 24/7):**
-  - Trần Binance: `6.000 weight / phút / IP`.
-  - Mỗi request `GET /api/v3/klines`: tốn **`2 weight`**, trả tối đa **`1.000` nến/lần gọi** (= **41,6 ngày** nến `1h` hoặc **2,7 năm** nến `1d`).
-  - `GET /api/v3/exchangeInfo`: tốn **`20 weight`** (gọi 1 lần đầu mỗi batch).
-  - **1 vòng `batch_hourly` (50 mã):** `20 + 50 × 2 = 120 weight` = **2,0% trần 1 phút** (và 1 giờ chỉ gọi 1 lần → **0,033% tổng công suất ngày**).
-  - **Cả tuần (24 × 7 = 168 vòng):** `168 × 120 = 20.160 weight/tuần` — hoàn toàn vô hại, cực kỳ lịch sự với server nguồn.
-  - **Cơ chế tự phanh:** Đặt `TokenBucket(capacity=1200/min)` (chỉ bằng 20% trần), luôn đọc header `X-MBX-USED-WEIGHT-1M` từ response; nếu vượt `3.000` thì chủ động sleep, nếu gặp `HTTP 429` thì tôn trọng `Retry-After` + exponential backoff có jitter.
-- **12 cột dữ liệu kéo được từ `klines` (không chỉ OHLCV):**
+| Giá trị | Xảy ra khi nào? | Tác động |
+|---|---|---|
+| `ok` | Nến hợp lệ, đủ tập khóa kỳ vọng hoặc tạo được dòng snapshot | Khi audit đạt và có mốc, task có thể nâng watermark. Snapshot vẫn có thể thiếu một metric. |
+| `empty` | Không có hàng hợp lệ và không còn giờ/ngày kỳ vọng bị thiếu, chẳng hạn cửa sổ trước listing OKX | Tính vào nhóm hoàn tất nhưng không có mốc mới |
+| `not_configured` | Seed không có cặp cho nguồn | Loại khỏi mẫu số kiểm độ phủ cấu hình |
+| `stale` | Nguồn có nến đóng nhưng trễ quá ngưỡng hoặc instrument có trạng thái ngừng phù hợp | Không nâng mốc. Validator trả danh sách rỗng khi phát hiện nguồn stale. State có thể đánh dấu mốc cũ là stale. |
+| `error` | Gap, hàng bị loại, lỗi nguồn, merge, audit hoặc state | Không đề xuất nâng mốc cho task lỗi. Hàng hợp lệ của task có gap vẫn có thể đã vào Bronze. |
 
-| Index | Tên cột chuẩn hoá | Kiểu lưu (Silver) | Ý nghĩa phân tích (Insight) |
-|---|---|---|---|
-| `0` | `bar_ts` (`open_time`) | `TIMESTAMPTZ` (UTC) | Khoá tự nhiên cùng `(symbol, interval)` |
-| `1–4` | `open, high, low, close` | `NUMERIC(38, 18)` | Giá OHLC chính xác cho coin giá nhỏ (`0.0000xxxx`) |
-| `5` | `volume` | `NUMERIC(38, 18)` | Khối lượng theo base asset |
-| `6` | `close_time` | `TIMESTAMPTZ` (UTC) | Dùng để lọc cứng nến chưa đóng (`close_time < ingest_ts`) |
-| `7` | `quote_asset_volume` | `NUMERIC(38, 18)` | Thanh khoản quy đổi sang USDT (`USD volume`) |
-| `8` | `number_of_trades` | `BIGINT` | Số lệnh khớp → tính **`avg_trade_size_usd`** (dấu vết cá voi) |
-| `9` | `taker_buy_base_vol` | `NUMERIC(38, 18)` | Khối lượng mua chủ động theo base asset |
-| `10` | `taker_buy_quote_vol` | `NUMERIC(38, 18)` | Giá trị mua chủ động USDT → tính **`taker_buy_ratio`** (Orderflow) |
-| `11` | *(unused)* | Bỏ qua | Trường dự phòng của Binance |
+**Ví dụ 196/197.** Nếu 196 task đạt và một task bị gap, tỷ lệ ≈ 99,49% vượt ngưỡng 90% trong cấu hình. `completeness_gate_passed` vẫn có thể là true trong khi cả run là `partial` do có task lỗi. Lỗi không được xử lý bên trong task có thể đi ra nhánh exception của `run()` và ghi `failed`. Cần đọc `errors`, `tasks` và `assessment` cùng nhau.
 
+**Ba phép đo thời gian.** Validator so độ trễ của nguồn với cuối cửa sổ đã yêu cầu. `freshness()` so mốc trong lake với giờ thực lúc audit. dbt kiểm thời điểm nến đóng so với receipt và mốc tham chiếu. Ví dụ lúc 11:05 UTC, nến 1h kỳ vọng mở 10h. Lake dừng ở 08h thì `lag_intervals=2`. Replay lịch sử có thể đúng tuyệt đối nhưng vẫn trễ hai giờ. Mã mất hoàn toàn khỏi lake có thể không xuất hiện trong map freshness, nên đối chiếu thêm danh sách mã kỳ vọng.
 
-### 3.2 OKX Public API (`https://www.okx.com`) — Fallback & Đối soát chéo
+**Phân biệt ba checksum.** Hash body trả lời phản hồi có còn nguyên vẹn. Hash file cho biết byte Parquet có đổi. Hash nghiệp vụ loại trường bắt đầu bằng `_` rồi sắp theo khóa toàn cục để so kết quả. `raw_fields_json` vẫn nằm trong phép so nghiệp vụ. Cùng giá đóng chưa chắc đã cùng hash nếu trường khác đổi. Xem [cách audit dùng cache](../src/ingestion/audit.py).
 
-- Lịch sử dùng `GET /api/v5/market/history-candles?instId={BASE}-USDT&bar=1Dutc&limit=300`, phân trang lùi bằng `after`, chỉ nhận `confirm=1`. OKX hiện dùng đối soát; chưa tự thay primary khi Binance lỗi.
-- Độ phủ theo `okx_inst_id` trong seed và metadata spot thực tế. Mã chưa cấu hình được ghi `not_configured`; không tự thêm sàn hoặc đổi primary vì giá chênh. Số đo từng cửa sổ nằm trong [báo cáo chất lượng](reports/api-quality-2026-12-02.md) và [review 10 mã](reports/api-review-10-2026-12-04.md).
+## Khi nào được nâng watermark?
 
-### 3.3 DefiLlama Public API (`https://api.llama.fi`) — On-chain Fundamentals
+[Khóa file](../src/common/lock.py) bảo vệ lake. Advisory lock PostgreSQL bảo vệ phiên ghi ingestion dùng chung database. `.lake-id` gắn lake với state để phát hiện mount nhầm. Sau khi merge và audit, [StateStore](../src/ingestion/state_store.py) ghi task và mốc tương ứng trong transaction. `GREATEST(mốc_cũ, mốc_đề_xuất)` giữ mốc không lùi khi bù quá khứ. Mã hoặc dataset có lỗi không được tự nâng qua phần thiếu.
 
-- **Quy tắc sống còn (rút ra từ Stress-Test):**
-  - **Batch hằng ngày (`batch_daily`):** **TUYỆT ĐỐI CHỈ GỌI 3 BULK ENDPOINT** (bật `Accept-Encoding: gzip`, hoàn tất ~3 giây cho toàn thị trường):
-    1. `GET /protocols` → lấy TVL hiện tại, `parentProtocol`, `mcap`, `category`, `chains`.
-    2. `GET /v2/chains` → lấy TVL cấp Layer1 / Layer2 (ví dụ `Bitcoin`, `Solana`, `OP Mainnet`, `Arbitrum`).
-    3. `GET /overview/fees?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true` (gọi 2 lần: `dataType=dailyFees` và `dataType=dailyRevenue`) → lấy `total24h`, `total7d`, `total30d`.
-  - **TVL history 365 ngày — chưa triển khai:** Thiết kế gọi `/protocol/{slug}` tuần tự, timeout riêng, bật gzip. Phải lưu bytes nguồn bất biến trước khi projection bỏ `tokens`/`tokensInUsd`; đánh giá dung lượng/memory trước khi chạy. Snapshot bulk hiện có không thay thế lịch sử TVL.
-  - **Gộp đa phiên bản (`parentProtocol`):** Các giao thức như Aave (`aave-v2`, `aave-v3`) và Uniswap (`uniswap-v2`, `uniswap-v3`, `uniswap-v4`) bị tách thành nhiều bản ghi con. Adapter chuẩn hoá khoá bằng `parentProtocol.removeprefix("parent#")` rồi cộng dồn TVL/Fees; đồng thời tách rõ 3 cột mapping trong seed (`chain_name`, `tvl_slug`, `fees_slug` — ví dụ THORChain dùng `tvl_slug=thorchain-dex` nhưng `fees_slug=thorchain`).
+**Đọc lại** và **ghi lại** là hai quyết định riêng. Retry HTTP tạo thêm bằng chứng Raw. Khi merge Bronze, cùng khóa và cùng dữ liệu nghiệp vụ với receipt mới chỉ làm mới dấu vết. Một bản sửa mới hơn được thay thế. Hai giá mâu thuẫn cùng khóa trong một lô phải được kiểm tra trước khi chọn bản ghi.
 
----
+| Điểm gián đoạn | Còn lại gì? | Cách xác minh và phục hồi |
+|---|---|---|
+| API lỗi hoặc thiếu trang | Raw của lần thử nếu nhận response, báo cáo nguồn | Kiểm status, khoảng thời gian và số trang. Chỉ replay khi có đủ bằng chứng, nếu thiếu phải lấy lại đúng khoảng. |
+| File tạm chưa thay partition | Partition cũ và mốc cũ | Sửa lỗi ghi, chạy lại cùng cửa sổ. Kiểm khóa và số hàng. |
+| Đã thay Parquet, chưa commit state | Dữ liệu có thể đi trước mốc | Retry đọc chồng lấn, đối chiếu theo khóa. Tránh tự đặt mốc bằng timestamp hiện tại. |
+| Replay cũ sau khi sàn đính chính | Bronze đang có receipt mới hơn | Bản cũ phải bị bỏ qua. So giá trị và receipt, kiểm watermark không lùi. |
 
-## 4. Năm lớp Phòng thủ Dữ liệu (Defensive Ingestion Guards)
+**Vì sao giữ ba loại lưu trữ?** JSONL nén giữ nguyên phản hồi để đổi parser và điều tra. Parquet có kiểu và cột để DuckDB đọc có chọn lọc. PostgreSQL cung cấp transaction, khóa và lịch sử xử lý giữa các tiến trình. Ghi thành công một file chỉ bảo đảm ranh giới file đó. Khi cần đối soát toàn lake, chờ writer hoàn tất.
 
-| # | Rủi ro thực tế | Cơ chế chặn ở Ingestion | Hành động khi vi phạm |
-|---|---|---|---|
-| **G1** | Mã bị delist / đổi tên (`MATIC → POL`, `MKR → SKY`, `TON`) | Gọi `exchangeInfo` đầu batch, kiểm tra `status == "TRADING"` | Ghi `ingestion_task_state.status = 'stale'`, cập nhật `watermark.status = 'delisted'`, bắn cảnh báo P2 |
-| **G2** | API trả HTTP 200 nhưng chỉ còn nến cũ từ nhiều tháng trước (**Silent Stale**) | So sánh `max(close_time)` của nến đã đóng với `expected_closed_bar_ts - 3h` | Gắn `stale` + cảnh báo; **không** đánh dấu `ok` im lặng |
-| **G3** | Binance trả luôn cây nến giờ hiện tại đang chạy (**Unclosed Candle**) | Lọc cứng `close_time < ingest_ts` trước khi validate & ghi | Loại bỏ nến đang mở; **tuyệt đối không dùng để nâng `watermark`** |
-| **G4** | Sai số dấu phẩy động (`float`) hoặc bản ghi sai OHLC (`high < close`) | Validate từng dòng qua Pydantic `CandleBar` với `Decimal` | Đẩy riêng dòng lỗi sang `_quarantine/<dataset>/dt=.../` kèm lý do; các dòng hợp lệ vẫn ghi Bronze |
-| **G5** | Mất điện / tắt Docker vắt ngang `00:00 UTC` làm nến hôm qua rơi nhầm vào thư mục hôm nay | Writer nhóm DataFrame theo **`dt = date(bar_ts)`** (event date UTC), ghi tách từng partition | Đảm bảo Hive Partition Pruning ở `dbt` luôn tìm thấy đúng nến của từng ngày |
+## Hợp đồng dữ liệu
 
----
+| Mục | Quyết định |
+|---|---|
+| Grain nến | Một `(symbol, venue, interval, bar_ts)` trong từng dataset |
+| Grain DefiLlama | Một `(symbol, snapshot_dt)`; 7 metric cùng metadata completeness |
+| Thời gian | UTC, cửa sổ `[from, to)`, `bar_ts` là giờ/ngày mở nến |
+| Nến đóng | Binance close time đúng `bar_ts + step - 1ms`, đã qua thời điểm nhận; OKX `confirm=1`, hết interval |
+| Precision | `Decimal` → Arrow/DuckDB `DECIMAL(38,18)`, tối đa 20 chữ số phần nguyên và 18 phần lẻ; vượt giới hạn thì reject, không làm tròn |
+| Trường nguồn | `raw_fields_json`: 12 trường Binance, 9 trường OKX; không suy ra trade count/taker của OKX |
+| Raw checksum | SHA-256 của **HTTP-decoded body bytes trước parse**, lưu base64 trong envelope JSONL.gz; không hash lại JSON sau serialize |
+| Provenance | `_ingested_at` là receipt gốc; `_run_id`, `_body_sha256`, `_raw_file`. DefiLlama dùng JSON map hash/path của 4 response trong hai trường cuối |
+| Snapshot DefiLlama | Ngày nhận UTC; giữ `metrics_json` (value/status/subtotal/missing sources), `source_metadata_json` (identity, mcap/flag nếu nguồn có). Không phải historical point-in-time |
+| NULL | `partial`, `unavailable`, `source_unavailable`, `not_configured` giữ total NULL; zero thật giữ zero |
+| Partition | Nến theo ngày UTC của `bar_ts`; snapshot theo `snapshot_dt` |
+| Lookback | Từng mã **và từng dataset** độc lập: 3 giờ hoặc 5 ngày trước watermark; lần đầu 168 giờ / 365 ngày |
 
-## 5. Watermark, Lookback, Tự phục hồi & Replay
+Scale 9/10 cũ không chứa đủ giá/volume OKX thực tế. `DECIMAL(38,18)` thay thế hợp đồng đó cho local; chưa tuyên bố tương đương mọi kiểu số trên BigQuery/cloud.
 
-### 5.1 Công thức kéo nến & Tự phục hồi khi mất điện (3 tiếng hoặc nhiều ngày)
+## Version danh mục
 
-1. Đọc `last_bar_ts` từ bảng `ingestion_watermark` cho từng `(symbol, dataset)`.
-2. Tính mốc bắt đầu kéo:
-   - Với `ohlcv_1h`: `start_ts = last_bar_ts - timedelta(hours=3)` (lookback 3 giờ chống sửa nến muộn).
-   - Với `ohlcv_1d`: `start_ts = last_bar_ts - timedelta(days=5)` (lookback 5 ngày).
-   - Nếu lần đầu chạy (`last_bar_ts IS NULL`): kéo backfill mặc định (`168h` cho `1h` và `365d` cho `1d`).
-3. **Kịch bản mất điện 3 tiếng (hoặc tắt laptop 3 ngày):**
-   - Vì 1 request Binance trả tối đa `1.000` nến `1h` (~41 ngày), chỉ **1 lần gọi duy nhất** cho mỗi mã đã kéo trọn bộ các giờ bị thiếu + 3 giờ lookback.
-   - Nếu mất điện > 41 ngày, vòng lặp tự phân trang (`while cursor < end_ts`) đến khi chạm nến đóng mới nhất.
-4. **Cập nhật Watermark an toàn:** Chỉ sau khi ghi Bronze Parquet thành công (atomic rename / S3 PUT), chạy:
-   ```sql
-   INSERT INTO ingestion_watermark (symbol, dataset, last_bar_ts, last_success_at, status)
-   VALUES (%s, %s, %s, now(), 'active')
-   ON CONFLICT (symbol, dataset) DO UPDATE
-   SET last_bar_ts     = GREATEST(ingestion_watermark.last_bar_ts, EXCLUDED.last_bar_ts),
-       last_success_at = now(),
-       status          = 'active';
-   ```
+Loader chốt snapshot đủ 50 mã trước khi lọc `--symbols`. Thay đổi mapping hoặc thành viên tạo version mới. Snapshot bất biến ở `lake/universe/versions/<version>.json`. PostgreSQL ghi selection khi quan sát cấu hình và cung cấp khoảng hiệu lực qua `state.<prefix>universe_membership`. Lượt A → B → A có hai version và ba lần chọn. Selection ghi trước khi fetch, kết quả hoàn thành nằm trong run/task log.
 
-### 5.2 Ghi nguyên tử (Atomic Write) & Replay từ Raw
+Mã mới bắt đầu bằng initial window. Mã rời giữ toàn bộ dữ liệu và watermark. Mã quay lại với cùng identity dùng watermark đã lưu. Replay lấy mapping từ context của lượt gốc và giữ selection hiện hành. Mã tái sử dụng ticker cần xác minh identity trước khi nối chuỗi. [Code](../src/ingestion/universe.py) · [Migration](../sql/state/002_universe_history.sql) · [Kiểm thử đổi danh mục](../tests/integration/test_phase1a_pipeline.py)
 
-- **Raw:** Envelope JSONL.gz chứa metadata và `body_b64`. SHA-256 trên HTTP-decoded bytes trước parse; replay giải base64 và kiểm đúng bytes đó.
-- **Local (`file://`):** Merge mọi mã theo partition rồi ghi temp cùng directory → fsync → replace `part-0.parquet`; fsync directory trên Linux. Atomic từng file, không phải toàn lake. Task/watermark commit transaction sau file liên quan; prefix gắn UUID `.lake-id`.
-- **Cloud:** Chưa có writer. Atomic object PUT chưa đủ cho publication nhiều partition; cần thiết kế manifest/publish riêng.
-- **Replay:** `python -m src.ingestion.cli replay-from-raw --replay-run <archive> --source-lake <lake>`. Giữ context/receipt gốc, xác minh manifest, không tạo HTTP client; receipt cũ không ghi đè mới. Business hash bỏ metadata `_...`.
+## Xem Raw BTC
 
----
+Các ví dụ đọc file từ root repo bằng môi trường Python local. Dùng bộ chứng cứ lịch sử bên dưới nếu còn trên máy. Trên bộ khác, thay đường dẫn, run và ngày bằng giá trị thực từ manifest. Không cần kết nối mạng hay warehouse.
 
-## 6. Kiểm thử Ingestion (CI Offline — Chống Geo-block IP Mỹ)
+Lake trên host: **`.local/phase1a/2026-12-05/lake`**. Đây là thư mục lake thực tế khởi tạo từ bộ 50 mã ngày `05/12` và đã bù dữ liệu tới `2026-12-12` (`683` Raw `JSONL.gz`, `761` file Parquet / `53.177` dòng Bronze); `.local/lake` là mount mặc định khác.
 
-CI chạy offline, không phụ thuộc API live hay vị trí runner. Test thật nằm trong `tests/unit/test_ingestion_{common,validator,state}.py`, `tests/unit/test_api_probe.py` và `tests/integration/test_phase1a_pipeline.py`; fixture HTTPX hữu hạn dựng trong test. Các tên JSON dưới đây minh họa tình huống thiết kế, không phải danh sách file đã tạo:
-- `binance_klines_normal.json`: 24 nến bình thường + 1 nến cuối chưa đóng (`close_time > now`) → assert chỉ ghi 24 dòng, watermark dừng ở nến thứ 24.
-- `binance_klines_stale_matic.json`: HTTP 200 nhưng nến cuối từ năm 2024 → assert trạng thái `stale`, không vào Bronze hợp lệ.
-- `binance_klines_bad_decimal.json`: giá `0.00000357` và 1 dòng `high < low` → assert giữ nguyên `Decimal("0.00000357")` và dòng lỗi đi vào `_quarantine`.
-- `defillama_parent_protocol.json`: `aave-v2` + `aave-v3` → assert tổng TVL/Fees gộp đúng về `AAVE`; `RENDER` không có slug → giữ `NULL`.
-- `outage_cross_midnight.json`: nến kéo bù từ `22:00` hôm qua đến `03:00` hôm nay → assert ghi tách đúng 2 thư mục `dt=hôm_qua` và `dt=hôm_nay`.
+| Vùng | Mục đích |
+|---|---|
+| `raw/source=binance/dataset=ohlcv_1h/dt=2026-12-05/` | Envelope của HTTP response Binance 1h |
+| `raw/source=binance/dataset=ohlcv_1d/dt=2026-12-05/` | Envelope Binance 1d |
+| `raw/source=okx/dataset=ohlcv_1d/dt=2026-12-05/` | Envelope OKX 1d |
+| `raw/source=defillama/dataset={protocols,chains,fees,revenue}/dt=2026-12-05/` | 4 response bulk, chứa cả những hàng ngoài 50 mã được map |
+| `.runs/20261205T025645-45d3cea6ac/manifest.jsonl` | Mỗi dòng ghi URL/status/hash và đường dẫn response |
+| `.runs/<run_id>/context.json` | Cửa sổ, danh mục/mapping và policy thực sự dùng |
+| `.runs/<run_id>/raw/<uuid>.json.gz` | Bản lưu HTTP-decoded body cho công cụ probe cũ |
+| `bronze/<dataset>/dt=YYYY-MM-DD/part-0.parquet` | Dòng đã validate, merge theo khóa; đây là đầu vào dbt Bronze |
+| `universe/versions/uv1_<hash>.json` | Snapshot danh mục bất biến của các lượt dùng ingestion mới |
+
+`dt` của Raw là **ngày nhận response**, không phải ngày mở nến. Một Raw response có thể chứa 168 giờ hoặc nhiều ngày. Bronze nến dùng ngày UTC của `bar_ts`, nên dữ liệu của một Raw có thể đi vào nhiều partition.
+
+### “Raw của Raw” là gì?
+
+Envelope `.jsonl.gz` có đúng hai vùng chính: `meta` và `body_b64`. `body_b64` mã hóa bytes response **sau HTTP decoding, trước parse JSON**; gzip bên ngoài là nén lưu trữ. SHA-256 tính trên bytes này, không phải JSON serialize lại.
+
+Vì vậy không đọc envelope thành một bảng OHLCV rồi dùng `meta`/`body_b64` làm cột giá. Cần giải envelope → đọc mảng/object nguồn → map field. `LocalLakeWriter.read_raw()` đã giải gzip/base64 và kiểm checksum giúp bạn.
+
+Tên file hiện có dạng `<uuid>.json.jsonl.gz`; tìm bằng manifest thay vì đoán tên. Bản `.runs/.../raw/*.json.gz` là body JSON trực tiếp sau giải gzip, không có envelope. Hai bản cùng HTTP body phục vụ đường replay/probe tương thích, không phải hai tập nến để cộng lại.
+
+### Xem một Raw BTC và các field nguồn
+
+Chạy trong PowerShell từ root repo:
+
+```powershell
+@'
+import json
+from decimal import Decimal
+from pathlib import Path
+from src.common.lake_writer import LocalLakeWriter
+
+lake = Path('.local/phase1a/2026-12-05/lake')
+run = lake / '.runs/20261205T025645-45d3cea6ac'
+records = [json.loads(line) for line in (run / 'manifest.jsonl').read_text().splitlines()]
+record = next(r for r in records if r['label'] == 'binance/BTCUSDT/1h/0' and r['status'] == 200)
+meta, body = LocalLakeWriter.read_raw(lake / record['business_raw_file'])
+rows = json.loads(body, parse_float=Decimal)
+names = ['open_time_ms', 'open', 'high', 'low', 'close', 'base_volume',
+         'close_time_ms', 'quote_volume', 'trade_count', 'taker_buy_base',
+         'taker_buy_quote', 'unused']
+print('Raw:', record['business_raw_file'])
+print('Received:', meta['received_at'], 'Run:', meta['run_id'])
+print('Universe:', meta.get('universe_version', 'legacy: xem context.json'))
+print('Rows:', len(rows))
+print(json.dumps(dict(zip(names, rows[-1], strict=True)), indent=2, default=str))
+'@ | .local/ci-venv/Scripts/python.exe -
+```
+
+Map field không suy diễn theo vị trí giống nhau giữa hai sàn:
+
+| Index | Binance 12 field | OKX 9 field |
+|---:|---|---|
+| 0 | Open time, epoch ms | Open time, epoch ms |
+| 1–4 | Open/high/low/close | Open/high/low/close |
+| 5 | Base volume | Base volume của spot |
+| 6 | Close time ms | `volCcy`, giữ thành `volume_ccy` |
+| 7 | Quote volume | `volCcyQuote`, giữ thành `quote_asset_volume` |
+| 8 | Trade count | `confirm`; chỉ nhận `1` |
+| 9–10 | Taker buy base/quote | Không có; Bronze giữ NULL |
+| 11 | Trường dự phòng | Không có |
+
+Với DefiLlama đổi label thành `defillama/chains`, `defillama/protocols`, `defillama/fees` hoặc `defillama/revenue`. Sau decode, list là tập hàng; object fees/revenue có list ở `payload['protocols']`. In `sorted(row.keys())` và tối đa 1–2 hàng đã chọn để xem shape, không cần dump toàn bộ bulk.
+
+### Xem tên và kiểu cột mà dbt sẽ đọc
+
+Ví dụ chỉ đọc một partition nhỏ bằng DuckDB in-memory:
+
+```powershell
+@'
+import duckdb
+path = '.local/phase1a/2026-12-05/lake/bronze/binance_ohlcv_1h/dt=2026-12-05/part-0.parquet'
+with duckdb.connect(':memory:') as connection:
+    connection.execute('SET threads=1')
+    print(connection.execute('DESCRIBE SELECT * FROM read_parquet(?)', [path]).fetchall())
+    print(connection.execute('SELECT symbol,bar_ts,close,_run_id,_raw_file FROM read_parquet(?) WHERE symbol=? ORDER BY bar_ts LIMIT 2', [path, 'BTC']).fetchall())
+'@ | .local/ci-venv/Scripts/python.exe -
+```
+
+Đọc schema Parquet bằng PyArrow cũng được: `pyarrow.parquet.ParquetFile(path).schema_arrow`. Dùng `ParquetFile` khi kiểm một file để không trộn cột Hive partition với cột nằm bên trong file.
+
+Giá/volume là `DECIMAL(38,18)`, timestamp là UTC; `dt` có thể được reader thêm từ đường dẫn Hive. File schema canonical nằm trong `src/ingestion/schemas.py`.
+
+### Truy ngược một dòng Bronze về Raw
+
+1. Lấy `_raw_file`, `_body_sha256`, `_run_id` từ dòng Bronze.
+2. Với nến, mở `lake / _raw_file` bằng `LocalLakeWriter.read_raw()` và so hash.
+3. Chọn nến nguồn có open time tương ứng `bar_ts`; xem `raw_fields_json` để đối chiếu đủ 12/9 field.
+4. Đọc `.runs/<_run_id>/context.json` để biết cửa sổ/mapping. Lượt mới có `universe_version`, `universe_snapshot` và `universe_selection`; lượt cũ vẫn đọc được nhưng không được tự gán version hiện tại cho nó.
+5. Với DefiLlama, `_raw_file` và `_body_sha256` là **JSON map 4 nguồn**. Giải `json.loads`, kiểm từng response; `metrics_json` cho biết phép tổng hợp và trạng thái từng metric.
+
+Nhiều nến cùng response dùng chung body hash vì hash được tính trên cả phản hồi.
+
+**Bài kiểm tra chéo.** Từ root project, chạy đoạn sau trong PowerShell với cùng bộ lake. Truy vấn giới hạn ở hai nến BTC.
+
+```powershell
+@'
+import json
+from decimal import Decimal
+from hashlib import sha256
+from pathlib import Path
+
+import duckdb
+from src.common.lake_writer import LocalLakeWriter
+
+lake = Path(".local/phase1a/2026-12-05/lake")
+path = lake / "bronze/binance_ohlcv_1h/dt=2026-12-05/part-0.parquet"
+with duckdb.connect(":memory:") as con:
+    btc = con.execute("""
+        select symbol, bar_ts, close, _run_id, _raw_file, _body_sha256
+        from read_parquet(?) where symbol = 'BTC'
+        order by bar_ts limit 2
+    """, [str(path)]).fetchall()
+
+assert len(btc) == 2, "Expected two BTC candles"
+for symbol, bar_ts, price, run_id, file, expected_hash in btc:
+    meta, body = LocalLakeWriter.read_raw(lake / file)
+    assert sha256(body).hexdigest() == expected_hash
+    assert meta["run_id"] == run_id
+    rows = json.loads(body, parse_float=Decimal)
+    open_ms = int(bar_ts.timestamp()) * 1000
+    matches = [row for row in rows if int(row[0]) == open_ms]
+    assert len(matches) == 1
+    assert Decimal(matches[0][4]) == price
+print("Matched BTC candles:", len(btc))
+'@ | .local/ci-venv/Scripts/python.exe -B -
+```
+
+Truy bằng đường dẫn của chính hàng đang kiểm vì một lần cập nhật có thể đã thay receipt của nến cũ. Bài tập này kiểm giá đóng và nguồn gốc hai nến, chưa kiểm toàn bộ OHLCV.
+
+## CLI và replay
+
+Chỉ `audit` là thao tác đọc lake. Các lệnh mẫu còn lại ghi dữ liệu. Mốc ngày và prefix trong từng ví dụ thuộc các bối cảnh khác nhau. Khi chạy tiếp một lake, giữ cùng prefix cho mọi lệnh ghi. Không dùng cutoff cũ cho lượt cập nhật mới.
+
+Lệnh dưới đây chạy **trong runtime container**, mount lake ghi được tại `/data/lake` và nhận owner environment đúng project. Xem caps/mount ở [runbook](docker-local.md#ingestion-phase-1a). Không chạy đồng thời writer khác.
+
+```sh
+# Ví dụ lịch sử trên 50 mã. Lần đầu lấy 168h/365d, lần sau dùng watermark.
+python -m src.ingestion.cli all --to 2026-12-05T02:00:00Z --state-table-prefix p1a50_
+python -m src.ingestion.cli hourly --symbols BTC,ETH --state-table-prefix p1a50_
+python -m src.ingestion.cli daily --state-table-prefix p1a50_
+
+# Backfill nến, không phải backfill TVL.
+python -m src.ingestion.cli backfill --state-table-prefix p1a50_ --symbols BTC --dataset binance_1h \
+  --from 2026-12-04T22:00:00Z --to 2026-12-05T02:00:00Z
+
+# Replay giữ context và receipt gốc; không tạo HTTP client.
+python -m src.ingestion.cli replay-from-raw \
+  --replay-run /data/source/.runs/20261205T025645-45d3cea6ac \
+  --source-lake /data/source --state-table-prefix p1areplay_
+
+# Chỉ đọc Parquet, không cần login PostgreSQL.
+python -m src.ingestion.cli audit --lake-uri file:///data/lake
+```
+
+Replay sang lake khác: mount nguồn chỉ đọc và dùng **prefix mới**. Không xóa `.lake-id` để vượt guard. Replay về lake đã có dữ liệu mới chỉ nhận receipt mới hơn; receipt bằng nhau nhưng business value khác thì báo lỗi. Receipt mới cùng giá trị vẫn refresh provenance, chặn bản sửa cũ chen giữa hai receipt ghi đè.
+
+Business hash loại trường `_...`. Receipt/run có thể đổi nên checksum Parquet bytes không nhất thiết giống. Nếu API sửa dữ liệu trong lookback, business hash phải đổi và report ghi `changed`; không ép hash bằng nhau bằng cách bỏ bản sửa thật.
+
+### Kiểm tra khi review một lượt chạy
+
+| Bước | Tình huống cần phân biệt | Cách đọc kết quả |
+|---|---|---|
+| CLI | Lẫn capture với replay | `--replay-run` bắt buộc khi replay. `--source-lake` chỉ dùng khi replay. `--from` và `--dataset` dành cho backfill, hai đầu cửa sổ phải khớp biên UTC. |
+| Raw | Đúng checksum nhưng sai mã hoặc sàn | Kiểm metadata của từng lần thử, run, URL, instrument, interval và loại metric trước khi merge. Retry hợp lệ giữ lịch sử lỗi và lấy phản hồi cuối cùng. Body có thể tái sử dụng trong lượt, giới hạn 32 MiB. |
+| Nến | Hai giá khác nhau cùng khóa | Loại cả nhóm khỏi lô, giữ từng bản trong quarantine và giữ nguyên giá Bronze cũ nếu đã có. Mã đó không tiến watermark. Khóa khác hợp lệ vẫn được ghi. |
+| State | `rows` và `rows_written` | `rows` đếm dòng được nhận. `rows_written` bằng `inserted + changed + metadata_refreshed` theo mã trên các partition đã ghi thành công. `skipped` là bản cũ hoặc giống hệt. `unmerged` là dòng chưa xử lý xong do lỗi. |
+| Độ mới | Chất lượng lô và độ trễ hiện tại | `stale_hours` theo config tại lúc capture, archive cũ dùng 3 giờ. `freshness[dataset][symbol].lag_intervals` so lần ghi nhận mới nhất trong Bronze với nến vừa đóng theo UTC hoặc ngày nhận snapshot. Replay lịch sử có thể thành công và vẫn trễ. |
+
+**Kiểm toán độc lập.** Lệnh `audit` luôn đọc lại Bronze, trả mã khác 0 khi thiếu lake, dataset hiện diện nhưng trống, sai partition hoặc trùng khóa. Chỉ kiểm các dataset có trong lake, không mặc định phải đủ cả bốn khi mới chạy hourly. Đối chiếu thêm danh mục và khoảng ngày kỳ vọng để phát hiện mất hẳn một dataset hoặc thiếu ngày.
+
+**Tái sử dụng audit.** Khi chạy job, writer kiểm SHA-256 của từng file. File đổi được kiểm tiếp theo nội dung nghiệp vụ. Nếu chỉ đổi metadata thì giữ kết quả cũ. Đổi dữ liệu nghiệp vụ hoặc tập ngày sẽ tính lại toàn dataset bằng thứ tự khóa toàn cục. SQLite tạm sắp xếp hàng trên đĩa khi cần. `audit_stats` đếm partition riêng biệt cần đọc nội dung và partition tái sử dụng. Mọi lượt vẫn đọc byte của file để kiểm checksum.
+
+**Phục hồi.** `.bronze-audit-v1.json` là cache dẫn xuất tại gốc lake. Thiếu cache hoặc sai checksum sẽ tính lại. Khi nghi ngờ, chạy `audit` độc lập trước. Nếu cần tạo lại cache, dừng writer của đúng project và đổi tên file cache để giữ bản đối chứng trước lượt kế tiếp. Không thay đổi `.lake-id`, Raw hay watermark. Khi quay lại phiên bản cũ, lưu ý `rows_written` cũ đếm đầu vào, kết quả lịch sử không được sửa hồi tố.
+
+## Test và bằng chứng
+
+```powershell
+.local/ci-venv/Scripts/python.exe -m ruff check .
+.local/ci-venv/Scripts/python.exe -m pytest -q
+```
+
+Fixture HTTPX hữu hạn kiểm cross-midnight, Decimal/null, rerun, replay chặn HTTP, giá mới hơn, watermark Binance/OKX riêng và fault injection. Unit StateStore dùng mock; **kiểm PostgreSQL thực là lượt live local riêng**. CI không gọi API live.
+
+`scripts/verify_phase1a.py` dùng DuckDB đọc độc lập tất cả giá/volume với trường nguồn, xác minh Raw và đọc state qua identity guard. Script kiểm cụ thể bộ artifact/prefix `p1a50_`, `p1areplay_`, hai lake fault của ngày nghiệm thu; không phải công cụ truy vấn database tùy ý.
+
+Ngày 05/12: **50 test đạt**, 197 task cấu hình thành công, 0 duplicate/partition sai; initial/rerun/replay/old replay cùng business hash. Hai lỗi trước Bronze và trước commit không nâng watermark; retry phục hồi đúng. Xem [báo cáo](reports/phase-1a-acceptance-2026-12-05.md) cho từng mã và giới hạn nguồn.
+
+### Benchmark replay offline ngày 13/12/2026
+
+Đối chứng `30cef51` và bản sửa trên `dev-foundation-trial`. Dùng Python 3.13, PyArrow 25.0.1 trên Windows, cùng bản sao 761 file Bronze, 197 watermark từ bản lưu, không HTTP và không ghi PostgreSQL. Chạy từng phiên bản riêng. Mỗi job có một lượt khởi tạo và năm lượt lặp trên cùng lake. Chỉ đo thời gian `run()`, bao gồm kiểm Raw, merge, audit và ghi báo cáo. Việc sao chép và đối soát độc lập nằm ngoài khoảng đo. Không xóa cache hệ điều hành.
+
+| Job và phép đo | Trước | Sau | Thay đổi |
+|---|---:|---:|---:|
+| Hourly, lượt đầu | 3,384 s | 3,815 s | Chậm hơn 12,8% |
+| Daily, lượt đầu | 4,196 s | 4,273 s | Chậm hơn 1,8% |
+| Hourly, trung vị 5 lần lặp | 3,143 s | 0,548 s | Giảm 82,6% |
+| Daily, trung vị 5 lần lặp | 4,196 s | 1,088 s | Giảm 74,1% |
+| Audit hourly, trung vị khi lặp | 2,617 s | 0,063 s | Giảm 97,6% |
+| Audit daily, trung vị khi lặp | 2,818 s | 0,062 s | Giảm 97,8% |
+| Lần xác minh Raw hourly / daily | 102 / 213 | 52 / 112 | Mỗi phản hồi được kiểm một lần trong hai lô này |
+| File Parquet bị ghi lại khi replay giống hệt | 0 | 0 | Giữ tính lặp an toàn |
+| Đỉnh bộ nhớ Python khi chạy audit toàn bộ | 70,77 MiB | 30,85 MiB | Giảm 56,4% |
+
+Đo bộ nhớ riêng một lần mỗi phiên bản bằng `tracemalloc` trong `audit_lake`, tắt tái sử dụng. Số này chỉ phản ánh cấp phát do Python theo dõi. Bộ nhớ native của Arrow, SQLite và tổng RSS của process nằm ngoài phép đo.
+
+Lô `20261212T104401-9fea9c5e58` xử lý 5.200 nến giờ, tương ứng 104 giờ cho 50 mã. Lô `20261212T104427-c5fe8d774c` xử lý 438 dòng ngày gồm cả snapshot. Từng lượt giữ nguyên hash nghiệp vụ, hash và mốc sửa của 761 file cùng 197 watermark. Cache chiếm khoảng 133 KiB. Không ngoại suy mức giảm trên cho một tick lấy dữ liệu mới, backfill hoặc máy khác.
+
+Kiểm chứng riêng bằng cách dựng lại Bronze từ đầu theo thứ tự 7 archive. Đối chiếu hash với báo cáo gốc sau mỗi lượt. Tại đích có 53.177 dòng. Bốn view và 39 test dbt đạt. Đối soát 407.339 giá trị số từ Raw và 650 nhóm mã/ngày có đủ 24 nến giờ đều khớp. Độ trễ và giới hạn dữ liệu DefiLlama vẫn cần đánh giá trước khi tạo feature.
+
+Ruff và 89 test đạt. Các ca nên đọc khi review nằm trong [test validator](../tests/unit/test_ingestion_validator.py) và [test pipeline](../tests/integration/test_phase1a_pipeline.py). Ưu tiên tráo metadata, retry 429, giá xung đột đảo thứ tự, cache hỏng, partition sai, receipt mới cùng giá và replay khi giá đã được sửa.
+
+### Kiểm chứng live trên Docker ngày 13/12/2026
+
+Đối chứng commit 30cef51 với bản sửa. Runtime 1 CPU / 1 GiB RAM, PostgreSQL 17 riêng 384 MiB, bind mount Windows. Năm mã BTC, ETH, SOL, AAVE, UNI. Lượt all kết thúc 08:00 UTC ngày 13/12, incremental đến 11:00 UTC, backfill thêm ba ngày nến giờ. Mỗi cửa sổ gọi API riêng cho hai bản. Thứ tự chạy được đảo giữa các lượt. Đo run() gồm HTTP, xử lý, Parquet, audit và PostgreSQL.
+
+| Job | Trước | Sau | Thay đổi |
+|---|---:|---:|---:|
+| Initial all | 30,529 s | 33,697 s | Chậm hơn 10,4% |
+| Incremental 3 giờ | 9,942 s | 7,980 s | Giảm 19,7% |
+| Backfill 05/12 08:00 – 06/12 08:00 UTC | 10,453 s | 7,659 s | Giảm 26,7% |
+| Backfill 04/12 08:00 – 05/12 08:00 UTC | 9,824 s | 8,635 s | Giảm 12,1% |
+| Backfill 03/12 08:00 – 04/12 08:00 UTC | 9,654 s | 7,128 s | Giảm 26,2% |
+| Backfill trung vị | 9,824 s | 7,659 s | Giảm 22,0% |
+| Replay backfill cuối | 5,965 s | 4,090 s | Giảm 31,4% |
+
+Mỗi bản có 6 run completed, 45 task OK, 20 watermark active. Raw có 54 HTTP 200. Bronze cuối có 4.870 dòng, 37.095 giá trị số khớp nguồn, không gap, duplicate hoặc sai partition. Hai bản không khác dữ liệu nghiệp vụ. Incremental thêm 15 dòng và refresh metadata 20 dòng. Mỗi backfill thêm 120 dòng.
+
+Watermark Binance 1h tiến 07:00 → 10:00 UTC ngày 13/12 rồi giữ nguyên sau backfill và replay. So MAX event time trong Parquet với từng khóa state đạt 20/20. Replay không ghi Bronze. PostgreSQL bản cũ báo rows_written=120, bản sửa báo đúng 0.
+
+Giới hạn phép đo gồm một lượt mỗi cửa sổ mỗi bản, ảnh hưởng độ trễ mạng và phạm vi 5 mã. Initial chậm hơn do chi phí khởi tạo và kiểm tra bổ sung. Chưa chạy DAG end-to-end. Scheduler chung thực tế đang bật lúc kiểm tra và được giữ nguyên. Toàn bộ test dùng lake cùng PostgreSQL riêng, container đã dọn sau khi xuất kết quả. Dữ liệu chính không được cập nhật.
+
+Bằng chứng cục bộ tại DE_Foundation/tmp/stock-review/live13 gồm benchmark.md, verification.log, run.py, check.py và out/{before,after}/state-evidence.txt. Các file này ngoài gói Git, không đưa Raw, credentials hay log chi tiết lên GitHub.

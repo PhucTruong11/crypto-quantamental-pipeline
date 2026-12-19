@@ -1,26 +1,27 @@
-# Kafka / Redpanda Streaming: Kiến trúc Live 5m Anomaly Radar (Phase 2)
+# Kafka và Redpanda · Thiết kế cảnh báo nến 5 phút
 
-> Phiên bản: 2.0 | Phạm vi: Phase 2 (Tùy chọn, bật/tắt bằng Docker Compose profile `streaming`) | Liên kết: [architecture.md](architecture.md) · [dbt_medallion_design.md](dbt_medallion_design.md) · [airflow_orchestration_design.md](airflow_orchestration_design.md)
+[Mục lục](README.md) · [Docker](docker-local.md#profile-streaming-và-ram) · [Gold](dbt/gold-plan.md)
 
-> **Trạng thái:** Thiết kế Phase 2 tùy chọn. Broker/topic local đã được kiểm chứng hạ tầng; producer, detector và luồng cảnh báo chưa triển khai. Tài nguyên thực theo [AGENTS.md](../AGENTS.md).
+**Đã có** cấu hình broker và [khởi tạo topic](../infra/topics.ps1). **Đang thiết kế** producer, consumer, baseline, bảng cảnh báo và gửi thông báo. Tên file Python phía dưới là vị trí dự kiến, các thông số là đề xuất để thử nghiệm.
 
----
+## 1. Từ nến BTC đến offset
 
-## 1. Tầm nhìn & Vì sao dùng Kafka/Redpanda đúng chỗ (Project Vision)
+| Thành phần | Vai trò trong ví dụ BTCUSDT |
+|---|---|
+| REST và WebSocket | REST yêu cầu một khoảng để lấy bù. WebSocket nhận cập nhật liên tục. Producer chỉ phát khi nến 5 phút đã đóng. |
+| Kafka API và Redpanda | Ứng dụng dùng giao thức Kafka, broker local là Redpanda. Khi đổi broker cần thử client, xác thực, cấu hình topic, giới hạn và hành vi retry. |
+| Topic, key và partition | Topic chứa luồng sự kiện. Key BTCUSDT giúp các sự kiện cùng mã đi cùng partition khi giữ ổn định quy tắc phân phối. Thứ tự chỉ được xét trong partition. |
+| Consumer group | Các consumer cùng nhóm chia nhau partition. Với ba partition, tối đa ba consumer cùng nhóm nhận việc đồng thời từ topic đó. |
+| Offset và watermark | Offset đánh dấu vị trí đọc trong một partition theo nhóm. Watermark batch đánh dấu mốc nến của một mã và dataset. Không thể dùng offset làm timestamp. |
+| DLQ và quarantine | DLQ lưu sự kiện stream lỗi kèm vị trí gốc. Quarantine batch lưu dòng lỗi liên kết với run. Cả hai cần lý do và quy trình kiểm lại. |
 
-Batch `1h`/`1d` và radar nến đóng `5m` có hai đường xử lý riêng trong project:
+**Ví dụ lỗi.** Consumer đọc offset 41, ghi cảnh báo thành công rồi dừng trước khi commit vị trí kế tiếp 42. Khi đọc lại 41, khóa `(symbol, bar_ts, alert_type)` giúp tránh thêm dòng trùng. Nếu event 41 chưa xử lý xong, không commit vượt nó chỉ vì 42 đã xong. Thông báo bên ngoài cần kiểm riêng. Có thể lưu yêu cầu gửi cùng transaction với cảnh báo rồi dùng worker theo dõi trạng thái gửi và khóa chống trùng.
 
-- **Phase 1 (Batch `1h`/`1d`):** Chạy thuần Airflow + Lake + dbt (nhanh, đơn giản, không cần Kafka).
-- **Phase 2 (Streaming — đúng 1 Insight Realtime):** Dùng **Binance WebSocket → Kafka/Redpanda → Anomaly Detector** để xây tính năng **Live 5m Anomaly Radar** (phát hiện nổ volume, gom hàng âm thầm / Iceberg Absorption, bán tháo cực điểm chỉ sau vài giây khi nến `5m` đóng).
-- **Tại sao chọn Redpanda thay vì Apache Kafka JVM trên VPS 4 GB?**
-  - **Tương thích 100% giao thức Kafka API:** Mọi code Python (`confluent-kafka` / `aiokafka`), khái niệm topic, partition, key ordering, consumer group, manual offset commit, DLQ đều giống hệt Apache Kafka; sau này đổi sang Kafka thật hoặc Confluent Cloud chỉ cần đổi 1 biến `KAFKA_BOOTSTRAP`.
-  - **Giới hạn tài nguyên:** broker là service tùy chọn, phải đăng ký theo resource policy chung và kiểm budget trước khi bật. Không suy ra cả stack chạy được trên VPS chỉ từ mức dùng RAM của broker.
-
----
+**Ví dụ tính tín hiệu.** Với baseline 5 phút 100.000 USDT và nến mới 350.000 USDT, RVOL bằng 3,5. Kết hợp mức tăng 2% và tỷ lệ mua 65% sẽ thỏa luật VOL_BREAKOUT đề xuất. Baseline thiếu, bằng 0 hoặc quá hạn thì chưa đủ cơ sở kết luận. Kiểm đơn vị, loại nến hiện tại khỏi baseline và dùng cùng mã sau chuẩn hóa.
 
 ## 2. Kiến trúc Mini-Lambda Pattern (Kết hợp Batch Gold + Realtime Stream)
 
-Điểm "ăn tiền" nhất về mặt tư duy Data Engineering của Phase 2 là **Mini-Lambda Pattern**: tầng Streaming **không** tự lưu và tính lại lịch sử 7 ngày trong bộ nhớ (vừa nặng vừa khó phục hồi khi restart), mà **join trực tiếp sự kiện realtime `5m` với bảng nền `gold.asset_baseline_7d` do tầng Batch `1h` tính sẵn mỗi giờ**.
+Điểm "ăn tiền" nhất về mặt tư duy Data Engineering của Phase 2 là **Mini-Lambda Pattern**: tầng Streaming **không** tự lưu và tính lại lịch sử 7 ngày trong bộ nhớ (vừa nặng vừa khó phục hồi khi restart), mà **join trực tiếp sự kiện realtime `5m` với bảng nền `asset_baseline_7d` do tầng Batch `1h` tính sẵn mỗi giờ**.
 
 ```mermaid
 ---
@@ -37,13 +38,13 @@ sequenceDiagram
     participant D as anomaly-detector (Consumer Group)
     participant TG as Telegram / Discord + Tab 2 UI
 
-    BATCH->>PG: Upsert gold.asset_baseline_7d mỗi giờ
-    Note over WS,P: 1 kết nối multiplexed gộp 50 stream @kline_5m (0 REST weight)
+    BATCH->>PG: Upsert asset_baseline_7d mỗi giờ
+    Note over WS,P: 1 kết nối multiplexed gộp 50 stream @kline_5m
     WS->>P: Stream tick kline_5m liên tục
     P->>P: Chỉ nhận khi k.x == true (nến 5m ĐÃ ĐÓNG)
     P->>RP: Produce vào topic raw.kline_5m (key=symbol, acks=all, idempotent)
     RP->>D: Poll batch message (enable.auto.commit=false)
-    D->>PG: Refresh cache gold.asset_baseline_7d (TTL 15 phút)
+    D->>PG: Refresh cache asset_baseline_7d (TTL 15 phút)
     alt Message hỏng schema / lỗi parse
         D->>RP: Đẩy vào topic dlq.kline_5m (kèm error headers)
     else Nến hợp lệ & vượt ngưỡng bất thường
@@ -59,13 +60,16 @@ sequenceDiagram
 
 | Topic | Partitions | Replication (Local/VPS) | Key | Retention | Compression | Vai trò |
 |---|---|---|---|---|---|---|
-| `raw.kline_5m` | `3` | `1` | `symbol` (UTF-8, ví dụ `"BTCUSDT"`) | `3 ngày` (hoặc 256 MB) | `lz4` | Dòng sự kiện nến `5m` đã đóng của 50 mã (~14.400 msg/ngày) |
+| `raw.kline_5m` | `3` | `1` | `symbol` (UTF-8, ví dụ `"BTCUSDT"`) | `3 ngày`, `retention.bytes=268435456` | `lz4` | Dòng sự kiện nến `5m` đã đóng của 50 mã (~14.400 msg/ngày) |
 | `dlq.kline_5m` | `1` | `1` | `symbol` | `14 ngày` | `lz4` | Bản ghi lỗi schema, thiếu baseline, hoặc lỗi ghi DB sau khi hết retry |
 
-**Lý do thiết kế từng thông số:**
-- **Key = `symbol`:** Đảm bảo mọi nến `5m` của cùng 1 mã luôn rơi vào đúng 1 partition → **bảo toàn thứ tự thời gian (per-symbol ordering)** ngay cả khi scale `anomaly-detector` lên 3 replica.
-- **3 Partitions cho 50 mã:** Đủ để học và chứng minh phân tải consumer group mà không gây overhead file descriptor trên VPS nhỏ.
-- **Tải lượng thực tế cực nhẹ:** 50 mã × 12 nến `5m`/giờ × 24 giờ = **14.400 message/ngày** (~10 message/phút, ~5 MB/ngày trước nén) — Redpanda xử lý với CPU `< 1%`.
+### Thứ tự trên broker và thứ tự thị trường
+
+[Script tạo topic](../infra/topics.ps1) tạo topic còn thiếu rồi mô tả cấu hình. Nếu topic đã tồn tại, cần so giá trị thực với cấu hình mong muốn. Chỉ sửa script chưa làm số partition của topic cũ thay đổi.
+
+Giữ key BTCUSDT và cùng quy tắc phân phối giúp đưa các bản ghi vào cùng partition. Consumer có thể đọc offset 41 rồi 42 nhưng vẫn gặp nến 08:10 trước nến 08:05 do kết nối lại hoặc phát bù. So `bar_ts` trước khi cập nhật trạng thái theo thời gian. Nếu tăng số partition, cần kiểm lại việc phân phối key và thứ tự xử lý.
+
+Có thể dự tính 14.400 nến đóng mỗi ngày cho 50 mã. Trung bình 10 message/phút che mất đặc điểm 50 mã có thể cùng đóng nến trong vài giây. Đo lag ngay tại biên 5 phút, thời gian DB upsert, độ trễ từ `close_time` đến khi ghi cảnh báo và lượng byte thực trước khi quyết định scale.
 
 ### Schema Message chuẩn (JSON Envelope với `schema_version`)
 
@@ -99,18 +103,18 @@ sequenceDiagram
 
 ### 4.1 Kết nối WebSocket bền bỉ qua mốc 24 giờ
 - **Endpoint đã kiểm chứng thực tế:** `wss://data-stream.binance.vision:443/stream?streams=btcusdt@kline_5m/ethusdt@kline_5m/...`
-  - Dùng cổng **`443`** thay vì `9443` để đi xuyên firewall/proxy doanh nghiệp & cloud dễ dàng, đồng thời tốn **`0` REST API weight**.
+  - Đây là kết nối WebSocket. Kiểm khả năng kết nối từ môi trường triển khai và giới hạn của nguồn trước khi chọn region.
 - **Lọc nến đã đóng:** Binance đẩy tick cập nhật mỗi ~2 giây cho nến đang chạy (`k.x == false`). Producer **bỏ qua toàn bộ tick trung gian**, chỉ phát message vào `raw.kline_5m` khi `k.x == true`.
 - **Xử lý ngắt kết nối 24h của Binance:** Binance chủ động đóng kết nối WebSocket sau mỗi 24 giờ (và yêu cầu trả lời Pong frame). Producer triển khai:
   - `ping_interval=20`, `ping_timeout=60`
   - Vòng lặp reconnect tự động với exponential backoff có jitter (`1s → 2s → 4s → max 30s`) + tự reload danh sách mã `active` từ Postgres/config mỗi khi reconnect.
   - Graceful shutdown khi nhận `SIGTERM` (`producer.flush(timeout=10)`).
 
-### 4.2 Cấu hình Kafka Producer chuẩn Production
+### 4.2 Mẫu cấu hình producer cần kiểm thử
 ```python
 PRODUCER_CONFIG = {
-    "bootstrap.servers": os.environ["KAFKA_BOOTSTRAP"],   # redpanda:9092
-    "acks": "all",                                         # không mất message khi broker ghi nhận
+    "bootstrap.servers": os.environ["KAFKA_BOOTSTRAP"],   # crypto-quant-redpanda:9092
+    "acks": "all",                                         # chờ replica đồng bộ xác nhận, local chỉ có một bản
     "enable.idempotence": True,                            # chống gửi trùng khi retry mạng
     "retries": 5,
     "linger.ms": 50,                                       # gom nhẹ các nến đóng cùng mốc 5 phút
@@ -124,10 +128,28 @@ PRODUCER_CONFIG = {
 
 ### 5.1 Ngữ nghĩa xử lý (At-Least-Once + Idempotent Sink)
 - `group.id = "anomaly-detector"`
-- `enable.auto.commit = False` (tắt auto-commit để không bao giờ mất sự kiện nếu container crash giữa chừng).
-- `auto.offset.reset = "latest"` (khi bật mới chỉ bắt cảnh báo hiện tại, không spam Telegram bằng 3 ngày nến cũ).
-- **Trình tự xử lý an toàn:** `poll()` → validate Pydantic (`Decimal`) → đối chiếu cache `asset_baseline_7d` → ghi `serving.realtime_alerts` bằng `INSERT ... ON CONFLICT (symbol, bar_ts, alert_type) DO UPDATE` → gửi Telegram (chỉ khi dòng mới chèn và qua bộ lọc cooldown 15 phút) → **`consumer.commit(asynchronous=False)`**.
+- `enable.auto.commit = False` (xác nhận sau khi xử lý thành công).
+- `auto.offset.reset = "latest"` (khi thiếu offset hợp lệ sẽ bắt đầu ở cuối, cần cơ chế bù nếu muốn đọc lịch sử).
+- **Trình tự dự kiến cho cảnh báo** `poll()` → validate Pydantic (`Decimal`) → đối chiếu cache `asset_baseline_7d` → ghi `serving.realtime_alerts` bằng `INSERT ... ON CONFLICT (symbol, bar_ts, alert_type) DO UPDATE` → gửi Telegram (chỉ khi dòng mới chèn và qua bộ lọc cooldown 15 phút) → **xác nhận vị trí đã xử lý liên tục trên từng partition**.
 - Nếu message sai schema hoặc lỗi không phục hồi sau 3 lần thử → ghi nguyên payload + `error_reason` + `original_offset` vào **`dlq.kline_5m`** rồi mới commit offset để không làm kẹt (poison pill) cả partition.
+
+### Hợp đồng giữa Gold và consumer
+
+Một message hợp lệ vẫn chưa đủ để phát cảnh báo. Cần nối đúng mã, đúng đơn vị và đúng phiên bản baseline. Các bước sau diễn giải [mẫu Gold mục 6.3](dbt/gold-plan.md#63-dbtmodelsgoldasset_baseline_7dsql).
+
+1. **Chuẩn hóa mã.** Key phía broker trong ví dụ là `BTCUSDT`, mã nội bộ là `BTC`. Dùng mapping Binance của danh mục có hiệu lực. Không cắt cố định bốn ký tự của mọi instrument.
+2. **Chọn đúng thời điểm.** Ghi nhận mốc nến giờ `as_of_bar_ts`, thời gian công bố và phiên bản baseline. Chỉ dùng bản có sẵn tại thời điểm tính tín hiệu. Nếu phát lại quá khứ, lấy baseline tương ứng lịch sử thay vì bản mới nhất hôm nay.
+3. **Kiểm độ phủ.** Mẫu Gold nhìn lại 168 giờ. Có từ 120 giờ hợp lệ thì gắn `READY`, dưới đó là `WARMUP`. Đây là ngưỡng đề xuất. Cờ READY chưa đảm bảo nến cuối của từng mã còn mới vì mốc neo tính chung.
+4. **Kiểm công thức.** `avg_vol_5m_usd` trong bản thảo lấy trung bình quote volume giờ chia 12. Đây là **ước lượng theo giờ**, chưa đo phân phối volume 5 phút thực. Với BTCUSDT, giá trị gốc tính bằng USDT. Nếu chưa quy đổi, phải công bố rõ đơn vị trước khi sử dụng nhãn USD.
+5. **Xử lý kết quả.** Nến hợp lệ không trúng luật vẫn được coi là xử lý xong. Với sự kiện thiếu baseline tạm thời, phân biệt trường hợp đang khởi tạo, dữ liệu đến muộn và mapping sai. Tránh kích hoạt tín hiệu bằng giá trị nền giả.
+
+| Điểm dừng | Khi consumer chạy lại | Cách nghiệm thu đề xuất |
+|---|---|---|
+| Trước khi DB xác nhận | Đọc lại sự kiện chưa commit | Không mất cảnh báo đủ điều kiện |
+| DB đã ghi, offset chưa commit | Có thể upsert lại cùng khóa | Một khóa chỉ có một hàng. Không gửi thêm thông báo vì retry |
+| DB đã ghi, tiến trình dừng trước khi gửi | Nếu chỉ gửi khi insert mới, có thể mất thông báo | Lưu yêu cầu gửi bền vững cùng giao dịch và kiểm trạng thái gửi riêng |
+| Đã gửi nhưng chưa lưu xác nhận | Có nguy cơ gửi hai lần | Dùng mã sự kiện ổn định và cơ chế chống trùng phía nhận nếu có. Không hứa gửi đúng một lần khi chưa kiểm cả hai đầu |
+| Ghi DLQ thất bại | Chưa có nơi giữ bằng chứng | Không commit vượt offset lỗi. Cảnh báo và thử lại có giới hạn |
 
 ### 5.2 Bốn luật phát hiện bất thường (`Live 5m Anomaly Radar`)
 
@@ -160,23 +182,11 @@ CREATE INDEX IF NOT EXISTS idx_realtime_alerts_detected_at
   ON serving.realtime_alerts (detected_at DESC);
 ```
 
-- DAG `maintenance` hằng đêm tự dọn các cảnh báo cũ hơn `7 ngày` (`DELETE FROM serving.realtime_alerts WHERE detected_at < now() - interval '7 days'`) để bảng luôn nhỏ và nhanh (`< 50 ms` trên Tab 2 Dashboard).
+Đây là DDL đề xuất. So độ chính xác `numeric(28,10)` với hợp đồng Bronze `DECIMAL(38,18)` trước khi triển khai. Kiểm giá cực nhỏ, giá trị bị làm tròn, đơn vị của `ret_5m_pct` và cờ cảnh báo khi baseline thiếu.
 
----
+## 6. Giám sát và phục hồi
 
-## 6. Giám sát, Xử lý sự cố & Chuyển đổi Hạ tầng
-
-- **Giám sát trong DAG `watchdog`:** Gọi Redpanda Admin API (`http://redpanda:9644`) hoặc `rpk group describe anomaly-detector` để đo `consumer_lag`; nếu `lag > 50` hoặc `ws-producer` ngừng gửi > 15 phút → cảnh báo P2.
-- **Tự chịu lỗi khi nhánh Streaming tạm gián đoạn:** Nhánh Streaming chỉ phục vụ cảnh báo tức thời và Tab 2 (`Live 5m Radar`). Toàn bộ lịch sử chuẩn phân tích ở Gold (`fact_price_1h`, `screener_score`, `insight_sector`) luôn được **Batch `1h`/`1d` bảo chứng đầy đủ**, không bao giờ bị hổng dữ liệu phân tích dài hạn.
-- **Lệnh vận hành nhanh (`rpk`):**
-  ```bash
-  # Kiểm tra danh sách topic và lag của consumer group
-  docker compose exec redpanda rpk topic list
-  docker compose exec redpanda rpk group describe anomaly-detector
-
-  # Xem nhanh 5 message mới nhất ở DLQ để debug
-  docker compose exec redpanda rpk topic consume dlq.kline_5m -n 5
-  ```
-- **Tắt/Bật độc lập theo Phase:**
-  - Phase 1 (chỉ Batch): `docker compose --profile core --profile ui up -d`
-  - Phase 2 (bật thêm Streaming): `docker compose --profile core --profile streaming --profile ui up -d`
+- **Consumer lag** đo khoảng cách giữa vị trí xử lý và cuối partition. Kiểm thêm thời điểm event cuối vì lag bằng 0 vẫn có thể do producer đã ngừng. Ngưỡng thử nghiệm là trên 50 message hoặc 15 phút không có sự kiện.
+- **Ngắt WebSocket** cần so mốc 5 phút cuối với giờ thực, phát hiện khoảng trống và quyết định bù. Batch 1h/1d vẫn có thể chạy độc lập nhưng không khôi phục được trình tự nến 5 phút đã mất.
+- **Broker local** có một replica. Nếu mất volume, cần nguồn phục hồi khác. Thời gian giữ message có thể ngắn hơn dự kiến khi chạm giới hạn dung lượng.
+- **Thử nghiệm trước khi bật** gồm duplicate, timeout DB, DLQ chưa xác nhận, crash giữa ghi DB và commit, baseline cũ và khởi động lại sau thời gian retention. Xem [profile streaming và RAM](docker-local.md#profile-streaming-và-ram) trước khi dùng broker.
