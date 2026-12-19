@@ -1,5 +1,7 @@
+-- [Block 1] Cấu hình view Bronze cho snapshot DefiLlama theo ngày
 {{ config(materialized='view', tags=['bronze']) }}
 
+-- [Block 2] Giữ nguyên 7 metric, cột JSON trạng thái, metadata provenance và phân vùng dt
 select
     symbol,
     snapshot_dt,
@@ -19,4 +21,5 @@ select
     _body_sha256,
     _raw_file,
     cast(dt as date) as dt
+-- [Block 3] Đọc thẳng file Parquet DefiLlama từ lake qua macro read_lake_parquet()
 from {{ read_lake_parquet('defillama_daily') }}

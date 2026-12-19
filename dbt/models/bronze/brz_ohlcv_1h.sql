@@ -1,6 +1,8 @@
+-- [Block 1] Cấu hình view Bronze (đọc thẳng Parquet, không sao chép dữ liệu)
 {{ config(materialized='view', tags=['bronze']) }}
 {% set dataset = 'binance_ohlcv_1h' %}
 
+-- [Block 2] Giữ nguyên toàn bộ cột OHLCV gốc, metadata provenance và phân vùng ngày dt
 select
     symbol,
     venue,
@@ -23,4 +25,5 @@ select
     _body_sha256,
     _raw_file,
     cast(dt as date) as dt
+-- [Block 3] Gọi macro read_lake_parquet() để đọc phân vùng dt=*/part-0.parquet
 from {{ read_lake_parquet(dataset) }}
