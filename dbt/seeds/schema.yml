@@ -1,0 +1,35 @@
+# [Block 1] Khai báo seed danh mục 50 tài sản và ép kiểu cột cố định
+version: 2
+
+seeds:
+  - name: dim_asset_universe
+    description: Curated 50-asset Crypto & DeFi universe with venue and DefiLlama mappings.
+    config:
+      column_types:
+        symbol: varchar
+        binance_symbol: varchar
+        okx_inst_id: varchar
+        name: varchar
+        sector: varchar
+        chain_name: varchar
+        tvl_slug: varchar
+        fees_slug: varchar
+        fallback_exchange: varchar
+        is_active: boolean
+
+    # [Block 2] Kiểm thử khóa chính và danh sách sector hợp lệ cho seed
+    columns:
+      - name: symbol
+        data_tests: [not_null, unique]
+      - name: binance_symbol
+        data_tests: [not_null, unique]
+      - name: name
+        data_tests: [not_null]
+      - name: sector
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Layer1, DeFi, Layer2, Infra, Pay/Meme]
+      - name: is_active
+        data_tests: [not_null]
