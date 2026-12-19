@@ -1,132 +1,170 @@
-# dbt Medallion, Mô hình Dữ liệu & Data Quality: Thiết kế Chi tiết
+# Thiết kế dữ liệu · Từ nến đến chỉ số phân tích
 
-> Phiên bản: 2.0 | Phạm vi: `dbt-duckdb` (dev/CI) + `dbt-bigquery` (prod) | Liên kết: [architecture.md](architecture.md) · [ingestion_design.md](ingestion_design.md) · [airflow_orchestration_design.md](airflow_orchestration_design.md)
+[Mục lục](README.md) · [Bài thực hành dbt, Jinja và YAML](dbt/README.md) · [Bản thảo Gold và freshness](dbt/gold-plan.md)
 
-> DuckDB local có [bốn view Bronze](bronze-implementation-guide.md) và `platform_probe`. Các lớp Silver, Gold, Serving và target BigQuery bên dưới là thiết kế. [Profile đang dùng](../dbt/profiles.yml) · [Quy ước dbt](dbt-development-guide.md) · [Mẫu Silver](silver-implementation-guide.md)
+**Bắt đầu từ câu hỏi.** Nếu cần biết lực mua của BTC theo giờ, một dòng phải là một nến tại một sàn. Nếu cần biết lực mua toàn ngành trong ngày, đầu ra đã đổi cả thời gian lẫn đối tượng. Viết rõ ý nghĩa của một dòng (*grain*) trước khi chọn cột, khóa, phép nối và cách lưu.
 
----
+## Bản đồ model đang có
 
-## 1. Tầm nhìn & Vai trò trong dự án (Project Vision)
+Python ghi [Parquet](ingestion_design.md). [Bronze](../dbt/models/bronze/) đặt view lên file. [Silver](../dbt/models/silver/) lưu nến hoặc snapshot đã chuẩn hóa và cung cấp hai dimension dùng chung. Cùng tên Bronze nhưng chỉ Python sửa file lake.
 
-Nếu **Ingestion** đưa dữ liệu sạch vào Lake và **Airflow** lo lịch chạy, thì **dbt** chính là "bộ não nghiệp vụ" biến các file Parquet thô thành các bảng phân tích Quantamental đáng tin cậy (Orderflow theo phiên, Capital Efficiency `Fee/TVL`, tách Alpha khỏi BTC-Beta, Screener xếp hạng trong ngành và `asset_baseline_7d` cấp cho nhánh Realtime).
+| Dataset ở lake | View Bronze | Model Silver | Grain và nội dung |
+|---|---|---|---|
+| `binance_ohlcv_1h` | `brz_ohlcv_1h` | `stg_ohlcv_1h` | Một nến Binance mỗi giờ, có dữ liệu bên mua chủ động |
+| `binance_ohlcv_1d` | `brz_ohlcv_1d` | `stg_ohlcv_1d` | Một nến ngày Binance, dùng đối soát với nến giờ |
+| `okx_ohlcv_1d` | `brz_okx_ohlcv_1d` | `stg_okx_ohlcv_1d` | Một nến ngày OKX. Giữ trường thiếu để phân biệt hai nguồn |
+| `defillama_daily` | `brz_defillama_daily` | `stg_protocol_fundamental` | Một mã mỗi ngày nhận snapshot, bảy giá trị và trạng thái tương ứng |
 
-**5 nguyên tắc vàng của tầng dbt trong dự án này:**
-1. **Một bộ SQL, chạy 2 Engine (`DuckDB` dev/CI ↔ `BigQuery` prod):** Dùng macro + `adapter.dispatch` để chuyển môi trường chỉ bằng cờ `--target prod`, không sửa logic mô hình.
-2. **Incremental thông minh kèm Hive Partition Pruning động:** Local bắt đầu bằng đối soát theo khóa. Partition pruning là mục tiêu tối ưu sau khi đo scan và kiểm backfill.
-3. **Không bịa dữ liệu cho giá trị `NULL`:** Nhóm `Infra` / `Pay/Meme` vốn không có TVL/Fees; mọi tỷ số đi qua macro `safe_ratio` và gắn cờ minh bạch `RANKED` / `PARTIAL` / `NOT_RANKABLE`.
-4. **Kim tự tháp Data Quality & Write–Audit–Publish (WAP):** Mọi model Gold bật `contract: {enforced: true}`; test mức `error` fail sẽ chặn bước xuất Serving (Dashboard giữ bản sạch cũ).
-5. **Triệt tiêu khóa file `.duckdb` (Single-Writer Isolation):** Chỉ Airflow/dbt ghi vào `/data/duckdb/crypto_quant.duckdb`; sau khi test xanh mới xuất nguyên tử ra `gold_export/*.parquet` và upsert Postgres Serving cho Dashboard đọc.
+Khóa nến gồm `symbol, venue, interval, bar_ts`. Khóa DeFi gồm `symbol, snapshot_dt`. Nếu hợp nhất hai sàn bằng `union all` rồi join theo mã và ngày, một dòng DeFi có thể lặp hai lần. Chọn sàn theo chính sách đã định hoặc giữ sàn trong grain đầu ra. Kiểm số khóa trước và sau join.
 
----
+## Dim, fact, staging và mart
 
-## 2. Code hiện có và model dự kiến
+| Khái niệm | Một dòng trả lời gì? | Ví dụ |
+|---|---|---|
+| Staging (`stg_`) | Dữ liệu nguồn có dạng thống nhất thế nào? | `stg_ohlcv_1h` giữ giá, dấu vết Raw, thêm ngày UTC và tỷ lệ mua |
+| Dimension (`dim_`) | Sự kiện liên quan đối tượng nào, thời gian nào? | `dim_asset` chứa phiên bản tài sản, `dim_time_spine_1h` chứa từng giờ |
+| Fact (`fact_`) | Tại grain đã chọn đo được bao nhiêu? | Dự kiến `fact_price_daily` chọn giá theo mã/ngày và chỉ rõ nguồn |
+| Feature | Từ nhiều quan sát suy ra chỉ số nào? | Dự kiến tính mức bất thường bằng khối lượng hiện tại và nền lịch sử |
+| Mart | Người dùng sẽ tra cứu quyết định nào? | Dự kiến screener xếp hạng mã, báo cáo ngành theo ngày |
 
-[models/bronze](../dbt/models/bronze/) chứa SQL và YAML đã chạy. [macros](../dbt/macros/) chứa reader Parquet, `utc_date` và `safe_ratio`. [profiles.yml](../dbt/profiles.yml) cấu hình `dev` và `smoke`. Lineage bên dưới mô tả cả các model dự kiến của Silver và Gold.
+Một dimension có thể là view hoặc table. Một fact có thể lưu incremental. Hãy quyết định **đo gì** trước, rồi đo thời gian đọc, ghi và chi phí dựng lại để chọn [cách vật lý hóa](dbt/README.md#5-view-table-hay-incremental).
 
-## 3. Sơ đồ Lineage & Bảng Grain từng lớp Medallion
+### Danh mục thay đổi và SCD loại 2
 
-```mermaid
----
-config:
-  look: classic
----
-flowchart LR
-    subgraph BRZ["Bronze (External Parquet Views)"]
-        B1["brz_ohlcv_1h"]
-        B2["brz_ohlcv_1d"]
-        B3["brz_okx_ohlcv_1d"]
-        B4["brz_defillama_daily"]
-    end
+[Seed CSV](../dbt/seeds/dim_asset_universe.csv) → [kiểu cột](../dbt/seeds/schema.yml) → [snapshot](../dbt/snapshots/snap_dim_asset.sql) → [dim_asset](../dbt/models/silver/dim_asset.sql). Snapshot so các `check_cols` theo `symbol`. Khi phát hiện thay đổi, đóng phiên bản trước và mở phiên bản mới. Nếu mã biến mất khỏi seed, `invalidate_hard_deletes=True` đóng bản đang mở khi snapshot quan sát thay đổi đó.
 
-    subgraph SLV["Silver (Cleaned, Deduped, NUMERIC(38,18))"]
-        S1["stg_ohlcv_1h (hourly)"]
-        S2["stg_ohlcv_1d (daily)"]
-        S3["stg_okx_ohlcv_1d"]
-        S4["stg_protocol_fundamental"]
-        SNAP["snap_dim_asset (SCD2)"]
-    end
+| Ví dụ mã X | Ngành | `valid_from` | `valid_to` | `is_current` | `is_active` |
+|---|---|---|---|---|---|
+| Bản một | Infra | 01/12 | 06/12 | false | true |
+| Bản hai | DeFi | 06/12 | 09/12 | false | true |
+| Bản ba | DeFi | 09/12 | NULL | true | false |
 
-    subgraph GLD["Gold (Facts, Features & Business Marts)"]
-        F1["fact_price_1h & feature_orderflow_1h (hourly)"]
-        BASE["asset_baseline_7d (hourly -> Phase 2 Streaming)"]
-        F2["fact_price_daily & feature_technical_daily"]
-        F3["fact_protocol_fundamental (Fee/TVL, P/S)"]
-        F4["fact_sector_correlation (Beta & Residual Alpha)"]
-        M1["insight_sector (Tab 1)"]
-        M2["screener_score (Tab 3)"]
-    end
+X vẫn có dòng hiện hành nhưng đã bị đánh dấu ngừng theo dõi. Nếu chỉ hỏi ngành hiện tại, chọn `is_current`. Nếu cần danh sách đang theo dõi, kiểm thêm `is_active`. Nếu cần phân tích tại thời điểm đã biết, dùng khoảng nửa mở để mốc 06/12 chỉ trúng bản hai.
 
-    B1 --> S1 --> F1
-    F1 --> BASE
-    B2 --> S2 --> F2
-    B3 --> S3 -.->|"assert_binance_okx_close_diff"| F2
-    S1 -.->|"assert_1h_reconciles_1d"| F2
-    B4 --> S4 --> F3
-    SNAP --> M1
-    SNAP --> M2
-    F2 --> F4 --> M1
-    F1 --> M1
-    F2 --> M2
-    F3 --> M2
+```sql
+-- Ví dụ chọn thông tin đã được dbt quan sát lúc nhận nến
+select c.symbol, c.bar_ts, c._ingested_at, a.sector
+from {{ ref('stg_ohlcv_1h') }} c
+left join {{ ref('dim_asset') }} a
+  on a.symbol = c.symbol
+ and c._ingested_at >= a.valid_from
+ and (c._ingested_at < a.valid_to or a.valid_to is null)
 ```
 
-### Bảng đặc tả Grain & Chiến lược Materialization
+Kiểm số lần khớp mỗi khóa. Không khớp có thể do ingest trước snapshot đầu tiên, khớp hai lần gợi ý khoảng hiệu lực chồng nhau. Với nến backfill, thời điểm nhận có thể muộn hơn sự kiện nhiều tháng. Muốn biết mapping **thật sự dùng khi fetch**, truy `_run_id` và [universe version](ingestion_design.md#version-danh-mục). Muốn mô phỏng quyết định ở quá khứ, cần dữ liệu đã có sẵn tại thời điểm quyết định. Snapshot mới tạo không tự dựng lại các lần đổi ngành trước đó.
 
-| Tầng | Model | Materialization | Tag | Grain (Khoá tự nhiên) | Điểm kỹ thuật nổi bật |
-|---|---|---|---|---|---|
-| **Bronze** | `brz_ohlcv_1h`, `brz_ohlcv_1d`, `brz_okx_ohlcv_1d`, `brz_defillama_daily` | view | bronze | Khóa theo dataset bên dưới | Giữ Decimal, NULL và provenance của Parquet |
-| **Silver** | `stg_ohlcv_1h`, `stg_ohlcv_1d`, `stg_okx_ohlcv_1d` | incremental dự kiến | silver | `(symbol, venue, interval, bar_ts)` | Nạp khóa mới hoặc receipt mới hơn, kể cả backfill mã mới |
-| **Silver** | `stg_protocol_fundamental` | incremental dự kiến | silver | `(symbol, snapshot_dt)` | Tách status từng metric, giữ số 0/NULL và lịch sử mã inactive |
-| **Snapshot** | `snap_dim_asset` | `snapshot` (`check`) | `daily` | `(symbol, dbt_valid_from)` | Lưu lịch sử đổi mã (`MATIC → POL`), đổi trạng thái `is_active` |
-| **Gold** | `feature_orderflow_1h` | `incremental` (`delete+insert`) | `hourly` | `(symbol, bar_ts)` | `taker_buy_ratio`, `avg_trade_size_usd`, `session_bucket` (`Asia`/`Europe`/`US`), `is_missing` từ Time Spine |
-| **Gold** | `asset_baseline_7d` | `table` | `hourly` | `(symbol)` | Tính `avg_vol_5m_equiv`, `std_vol_5m_equiv`, `avg_taker_buy_7d`, `vol_7d_std` đẩy sang Postgres cho Phase 2 Streaming |
-| **Gold** | `fact_protocol_fundamental` | `incremental` (`delete+insert`) | `daily` | `(symbol, dt)` | `fee_tvl_ann`, `ps_fees_ann`, `ps_rev_ann` qua `safe_ratio`, gắn cờ `metric_status` |
-| **Gold** | `fact_sector_correlation` | `table` | `daily` | `(sector_a, sector_b, as_of_dt)` + `(symbol, as_of_dt)` | Ma trận tương quan 30d giữa 5 ngành + `beta_vs_btc_30d` + **`residual_return = r_asset - beta * r_btc`** |
-| **Gold** | `screener_score` | `table` (`contract: enforced`) | `daily` | `(symbol, as_of_dt)` | Xếp hạng Percentile trong cùng ngành theo 6 nhân tố + `data_completeness` + `RANKED`/`PARTIAL`/`NOT_RANKABLE` |
-| **Gold** | `insight_sector` | `table` (`contract: enforced`) | `daily` | `(sector, as_of_dt)` | Tổng hợp TVL, Fees/Rev 30d, Taker Flow, hiệu ứng phiên Á–Âu–Mỹ, Residual Alpha theo ngành |
+### Phát hiện giờ thiếu
 
----
+[dim_time_spine_1h](../dbt/models/silver/dim_time_spine_1h.sql) tạo một hàng mỗi giờ từ min đến max toàn bảng, gồm cả hai đầu. [Macro phân phiên](../dbt/macros/utc_session_bucket.sql) chia UTC thành Asia 00–07, Europe 08–15 và US 16–23 theo quy ước dự án.
 
-## 4. Chi tiết Kỹ thuật SQL Cốt lõi
+Giả sử BTC có 07h và 09h nhưng thiếu 08h. Dùng spine làm bảng trái để giờ thiếu vẫn xuất hiện. Đặt điều kiện BTC trong `on`. Nếu lọc BTC trong `where` sau join, các dòng thiếu có symbol NULL sẽ bị loại.
 
-### 4.1 Incremental Silver
+```sql
+select h.bar_ts
+from {{ ref('dim_time_spine_1h') }} h
+left join {{ ref('stg_ohlcv_1h') }} c
+  on c.bar_ts = h.bar_ts and c.symbol = 'BTC'
+ and c.venue = 'binance' and c.interval = '1h'
+where c.bar_ts is null
+order by h.bar_ts
+limit 24
+```
 
-[Mẫu Silver](silver-implementation-guide.md) định nghĩa điều kiện nạp theo khóa và receipt cho cả bốn nguồn. Chỉ giới hạn scan vào partition thay đổi khi đã có manifest bao phủ cả backfill/replay và đã đo kết quả ngang với full build.
+Khi kiểm đủ danh mục, giới hạn theo thời gian niêm yết, phạm vi yêu cầu và khoảng hiệu lực từng mã. Spine nội bộ không phát hiện việc **tất cả** mã cùng thiếu các giờ sau max. So thêm với giờ vừa đóng theo cutoff bên ngoài.
 
-### 4.2 Macro chia an toàn (`safe_ratio.sql`) & Cầu nối `asset_baseline_7d.sql`
+## Tư duy thiết kế Gold
 
-- **`safe_ratio.sql`:** Trả `NULL` khi mẫu số `IS NULL` hoặc `<= 0` → không bao giờ crash chia 0 và không điền giả `0` làm sai lệch xếp hạng `Fee/TVL` hay `P/S`.
-- **`asset_baseline_7d.sql` (Cầu nối Lambda giữa Batch và Phase 2 Streaming):**
-  - Tính trên cửa sổ 168 giờ gần nhất (`7 ngày`) cho từng mã:
-    - `avg_vol_5m_usd = avg(quote_asset_volume / 12.0)` (quy đổi trung bình mỗi nến `5m`)
-    - `std_vol_5m_usd = stddev_samp(quote_asset_volume / 12.0)`
-    - `avg_taker_buy_7d = avg(taker_buy_ratio)`
-    - `hourly_ret_std_7d = stddev_samp(pct_return_1h)`
-  - Được `publish_hourly_serving` upsert lên Postgres mỗi giờ để container `anomaly-detector` (Phase 2) đọc từ cache chỉ tốn `< 1 ms` thay vì phải truy vấn lịch sử 7 ngày trên mỗi nến `5m`.
+[Thư mục Gold](../dbt/models/gold/) hiện có khung file. [Phụ lục](dbt/gold-plan.md) chứa SQL đề xuất. Ví dụ thiết kế chỉ số lực mua ngày cho BTC từ nến giờ như sau.
 
----
+1. **Chọn nguồn và grain.** Dùng Binance 1h đã đóng. Đầu ra một mã, một sàn, một ngày UTC. Nếu tham chiếu nến ngày Binance thì đối soát trước khi sử dụng.
+2. **Xác định hàng đủ điều kiện.** Với ngày giao dịch đầy đủ, kiểm 24 mốc giờ phân biệt, tính duy nhất, tổng quote dương và tử số có đủ. Phân biệt ngày hiện tại, ngày mới niêm yết và ngày bị thiếu.
+3. **Chọn phép tổng hợp.** Open đầu ngày, close cuối ngày, high lớn nhất, low nhỏ nhất, cộng volume cùng đơn vị. Tỷ lệ ngày là tổng mua chia tổng giao dịch trên cùng tập hàng. Hai giờ 600/1.000 và 100/100 cho 700/1.100 ≈ 63,64%. Trung bình 60% và 100% ra 80%, vì mỗi giờ được tính trọng số bằng nhau.
+4. **Kiểm thời điểm.** Với snapshot DeFi, giới hạn cả ngày quan sát và thời điểm dữ liệu tới so với thời điểm quyết định. Nếu chỉ lưu bản mới nhất trong ngày, có thể không còn bản đủ sớm cho backtest. Không điền dữ liệu tương lai. TVL là giá trị tại thời điểm đo, không cộng TVL qua các giờ.
+5. **Tính lại đúng phạm vi.** Một sửa đổi ở ngày D có thể ảnh hưởng cửa sổ trượt những ngày sau. Ví dụ trung bình bảy ngày bao gồm ngày hiện tại cần xét D đến D+6. Xác định rõ cách xử lý ngày thiếu trước khi dùng `rows between 6 preceding and current row` vì bảy dòng có thể kéo dài hơn bảy ngày.
 
-## 5. Kim tự tháp Data Quality & Write–Audit–Publish (WAP)
+## Ví dụ thiết kế một fact có thể kiểm chứng
 
-| Cấp độ | Cơ chế dbt | Ví dụ cụ thể trong dự án | Hành động khi fail |
-|---|---|---|---|
-| **1. Freshness 24/7** | `dbt source freshness` | `raw_ohlcv_1h`: warn `90m`, error `180m`; `raw_defillama_daily`: warn `26h`, error `48h` | Cảnh báo Telegram / dừng `publish` |
-| **2. Generic & Expression** | `schema.yml` + `dbt_utils` | `not_null`, `unique_combination_of_columns(symbol, bar_ts)`, `high >= greatest(open, close)`, `taker_buy_quote_vol <= quote_asset_volume` | `severity: error` chặn publish + ghi `store_failures` |
-| **3. Singular Cross-Check** | `tests/assert_*.sql` | ① `assert_no_unclosed_candles`<br/>② `assert_no_stale_active_symbols`<br/>③ `assert_1h_reconciles_1d` (`sum(vol 24x1h)` vs `vol 1d < 1%`)<br/>④ `assert_binance_okx_close_diff` (`|close_bn - close_okx| < 1%`) | ①② = `error` chặn publish;<br/>③④ = `warn` ghi `store_failures` + alert P2 |
-| **4. Data Contracts** | `contract: {enforced: true}` | Áp dụng cho mọi model Gold (`screener_score`, `insight_sector`, `asset_baseline_7d`) | Ngăn đổi tên/kiểu cột làm gãy Dashboard & Phase 2 Detector |
-| **5. Unit Tests (CI)** | dbt native `unit_tests` | Test macro `safe_ratio`, `session_bucket`, dedupe `stg_ohlcv_1h`, xếp hạng `PARTIAL`/`NOT_RANKABLE` | Chạy mỗi PR trên DuckDB `:memory:`, không cần gọi mạng |
+**Câu hỏi** — Tỷ trọng mua chủ động theo ngày của một mã tăng thật hay thay đổi vì mất giờ? Bắt đầu với bốn hàng giả lập thay cho hai ngày đầy đủ. Trong bài tập, mỗi ngày chỉ kỳ vọng hai giờ. Ngày thứ hai có đủ hai mốc nhưng thiếu một tử số. Truy vấn chạy độc lập trong DuckDB, không cần dbt.
 
----
+```sql
+with candles(day_id, hour_id, buy_quote, total_quote) as (
+  values (1, 8, 600, 1000), (1, 9, 100, 100),
+         (2, 8, 600, 1000), (2, 9, null, 100)
+),
+daily as (
+  select day_id,
+         count(*) as rows_seen,
+         count(distinct hour_id) as hours_seen,
+         count(buy_quote) as hours_with_buy,
+         count(total_quote) as hours_with_total,
+         sum(buy_quote) as buy_sum,
+         sum(total_quote) as total_sum
+  from candles
+  group by day_id
+)
+select day_id, hours_seen, hours_with_buy,
+       case when rows_seen = 2 and hours_seen = 2
+              and hours_with_buy = 2 and hours_with_total = 2
+              and total_sum > 0
+            then round(100.0 * buy_sum / total_sum, 2)
+       end as buy_pct
+from daily order by day_id
+```
 
-## 6. Chuyển đổi Local (`DuckDB`) → Cloud (`BigQuery`) & CI Idempotency
+| Ngày | Giờ phân biệt | Có dữ liệu mua | `buy_pct` |
+|---|---:|---:|---:|
+| 1 | 2 | 2 | 63,64 |
+| 2 | 2 | 1 | NULL |
 
-- **Độc lập Engine:**
-  - `dev` / `ci`: `dbt-duckdb` đọc thẳng Parquet qua `read_parquet(..., hive_partitioning=true)` (mất `< 5 giây`).
-  - `prod`: `dbt-bigquery` (`location: asia-southeast1`, `maximum_bytes_billed: 500000000` chặn cứng 500 MB/query để luôn nằm gọn trong Always Free 1 TB/tháng) đọc Hive External Table trỏ sang GCS `asia-southeast1`.
-- **Chiến lược chống khóa file `.duckdb`:**
-  - `dbt` chỉ chạy dưới pool `dbt_duckdb = 1 slot`.
-  - Sau khi toàn bộ test `error` pass, script `src/load/export_gold.py` mở DuckDB **read-only** trong vài trăm mili-giây để xuất Parquet ra `gold_export/_tmp/*.parquet` → `os.replace()` (atomic) và upsert Postgres Serving.
-  - Streamlit **chỉ đọc `gold_export` hoặc Postgres/BigQuery**, tuyệt đối không mount hay mở file `.duckdb`.
-- **Kiểm thử Idempotency trong CI (`scripts/check_idempotency.py`):**
-  1. Chạy `ingest + dbt build --target ci` lần 1 trên offline fixtures → lưu `row_count` và `md5` toàn bảng các model Silver/Gold.
-  2. Chạy lặp lại lần 2 trên cùng bộ fixtures (mô phỏng retry/lookback trùng lặp) → assert `row_count` và `md5` **khớp 100%**.
+Nếu chỉ dùng `sum(buy_quote) / sum(total_quote)`, ngày 2 vẫn có thể hiện 54,55%. SQL bỏ qua NULL ở tử số, trong khi mẫu số vẫn bao gồm cả hai giờ. `safe_ratio` chặn phép chia sai, nhưng tổng đầu vào đã mất thông tin về giờ thiếu. Cần kiểm cả **độ phủ** trước khi chia. Trong Silver tỷ lệ lưu từ 0 đến 1. Ví dụ này nhân 100 tại đầu ra nên cột mang hậu tố `_pct`.
+
+**Chuyển thành model thực.** Thay `values` bằng `ref('stg_ohlcv_1h')`, bổ sung symbol và venue vào khóa nhóm, dùng `bar_date` theo UTC. Lập tập mốc từ spine kết hợp lịch niêm yết. Đối chiếu từng mốc kỳ vọng, vì hai giờ bất kỳ chưa chắc là đúng hai giờ yêu cầu. Nếu muốn báo cáo cả mã không có hàng, bắt đầu từ danh sách kỳ vọng rồi left join dữ liệu thật.
+
+### Khi nào phải tính lại nhiều hơn một hàng?
+
+Giả sử giá đóng ba giờ liên tiếp là 100, 110 và 121. Lợi suất đơn `close_t / close_trước - 1` ban đầu là 10% ở cả 09h và 10h. Sàn sửa giá 09h thành 100. Silver chỉ cần thay nến 09h nhưng Gold phải tính lại **09h thành 0% và 10h thành 21%**.
+
+| Phép biến đổi | Đầu vào thay ở t | Phạm vi kết quả cần kiểm |
+|---|---|---|
+| Tỷ lệ mua của chính nến | Tử số hoặc mẫu số | t |
+| Lợi suất so với nến giờ trước | Close | t và t+1h. Nếu cách nhau hai giờ, giữ NULL cho lợi suất 1h |
+| Trung bình bảy ngày gồm ngày t | Chỉ một ngày sửa | t đến t+6 ngày, cần đọc thêm sáu ngày trước để tính cửa sổ đầu |
+| Xếp hạng theo ngày giữa các mã | Một điểm số hoặc tập thành viên đổi | Cả nhóm được xếp hạng hôm đó, dù các mã khác không đổi |
+
+Đây là **phạm vi phụ thuộc của công thức**. Lookback của Python chỉ quyết định khoảng lấy lại từ API. Nó không xác định các hàng Gold phải tính lại. Một phép thử hữu ích là thay duy nhất giá 09h trên fixture, chạy incremental rồi so với bản dựng từ đầu ở database khác.
+
+## Thiết kế công bố một phiên bản
+
+Đây là phương án cho Serving sau Silver. Hiện chưa có quy trình chuyển phiên bản này trong runtime. Hãy hình dung hai bảng cùng xuất hiện trên một màn hình, giá ngày và xếp hạng ngành. Nếu một bảng chuyển sang ngày mới trước bảng kia, từng bảng có thể đúng riêng lẻ nhưng kết luận của màn hình lại sai.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Candidate
+    Candidate --> Rejected: Thiếu khóa hoặc sai độ phủ
+    Candidate --> Verified: Đối soát đạt
+    Verified --> Published: Chuyển phiên bản
+    Published --> Superseded: Có bản mới hơn
+    Superseded --> Published: Khôi phục bản đã kiểm
+    Rejected --> [*]
+```
+
+1. **Ghi riêng.** Gắn cùng mã phiên bản cho tất cả bảng ứng viên. Lưu danh sách input run, khoảng UTC, version danh mục, phiên bản code và số khóa kỳ vọng.
+2. **Kiểm.** Xác nhận đầy đủ bảng, đúng grain, freshness theo mã, số giờ thiếu và lý do loại. Lưu ngoại lệ như một phần kết quả kiểm. Không chọn bản theo thời điểm file được tạo.
+3. **Chuyển.** Nếu triển khai trên PostgreSQL, một phương án là ghi đủ bảng theo version rồi cập nhật một bản ghi chỉ phiên bản hiện hành trong transaction. Mỗi lần tải trang chốt một version và dùng lại cho mọi truy vấn. Reader chỉ thấy phạm vi Serving được cấp.
+4. **Khôi phục.** Nếu bước ghi hoặc kiểm lỗi, giữ nguyên version đang đọc. Nếu phát hiện lỗi sau khi công bố, chọn lại bản trước đã kiểm và xác minh mọi bảng trên trang cùng version. Giữ Raw và bằng chứng để điều tra. Không lùi watermark nguồn chỉ vì một công thức Gold sai.
+
+**Bài kiểm thử cần có** — Giả lập lỗi ngay sau khi ghi bảng giá nhưng trước khi ghi bảng xếp hạng. Người đọc vẫn phải thấy cả hai bảng của phiên bản cũ. Sau khi retry thành công, cả hai chuyển cùng phiên bản và không tăng số khóa trùng.
+
+## Test kiểm được gì?
+
+| Test đang có | Phát hiện | Giới hạn cần nhớ |
+|---|---|---|
+| [Candle domain](../dbt/tests/assert_silver_candle_domain.sql) | Sai sàn, interval, biên OHLC, ngày UTC, lượng mua vượt tổng | Cần kết hợp test bắt buộc có giá trị trong YAML |
+| [Metric status](../dbt/tests/assert_silver_metric_status.sql) | Trạng thái ngoài danh sách, số âm, `ok` thiếu số hoặc trạng thái khác vẫn có tổng | Trạng thái hợp lệ chưa xác nhận mapping đúng giao thức |
+| [Preserves Bronze](../dbt/tests/assert_silver_preserves_bronze.sql) | Thiếu hoặc thừa khóa và sai khác các cột được so qua full outer join | Chỉ bảo vệ cột có trong phép so. Kiểm riêng công thức mới |
+| [No unclosed candles](../dbt/tests/assert_no_unclosed_candles.sql) | Close time sau receipt hoặc sau [mốc tham chiếu UTC](../dbt/macros/reference_utc.sql) | `as_of_utc` giúp cố định mốc kiểm. Nó không đổi lịch sử snapshot hay lọc toàn lake |
+| [1h so với 1d](../dbt/tests/assert_1h_reconciles_1d.sql) | Lệch OHLC hoặc tổng volume vượt 1e-8 trên ngày có 24 hàng và khớp ngày Binance | `warn` và lưu dòng lỗi. Inner join bỏ qua ngày thiếu một phía. Cần kiểm độ phủ riêng |
+
+**Độ mới** cần đo theo cả dataset và từng mã. Nếu ETH cập nhật còn BTC đứng yên, max timestamp chung vẫn mới. Với replay cũ, so theo cutoff của lượt gốc để đánh giá tái lập và so riêng với hiện tại để đánh giá khả năng phục vụ.
+
+**Write → Audit → Publish** là thiết kế tiếp theo. Ghi bảng ứng viên theo run, kiểm khóa, độ phủ, độ mới, độ lệch và hợp đồng cột rồi mới chuyển phiên bản reader nhìn thấy. Nếu lỗi, giữ bản công bố trước và lưu lý do. Một lượt dbt build có thể đã cập nhật một số bảng trước khi test khác lỗi. Cần cơ chế chuyển phiên bản Serving riêng để người đọc thấy dữ liệu nhất quán.
