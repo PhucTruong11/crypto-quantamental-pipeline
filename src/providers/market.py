@@ -342,8 +342,10 @@ def probe(capture, context):
             report["errors"].append({"request": label, "reason": str(exc)})
             return None
 
-    bn = attempt("binance/exchangeInfo", BASES["binance"] + "/api/v3/exchangeInfo")
-    ok = attempt("okx/instruments", BASES["okx"] + "/api/v5/public/instruments", {"instType": "SPOT"})
+    bn = ok = None
+    if context.get("datasets") != []:
+        bn = attempt("binance/exchangeInfo", BASES["binance"] + "/api/v3/exchangeInfo")
+        ok = attempt("okx/instruments", BASES["okx"] + "/api/v5/public/instruments", {"instType": "SPOT"})
     binance_info = {r["symbol"]: r for r in bn["symbols"]} if bn else {}
     okx_info = {r["instId"]: r for r in ok["data"]} if ok else {}
     def inspect_asset(asset):

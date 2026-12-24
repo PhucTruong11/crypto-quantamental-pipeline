@@ -132,7 +132,7 @@ def make_context(cfg, state, job, end, start=None, dataset=None):
     windows = {"1h": [cutoff - values["windows"]["hourly_init_hours"] * HOUR, cutoff],
                "1d": [cutoff // DAY * DAY - values["windows"]["daily_init_days"] * DAY, cutoff // DAY * DAY]}
     selected = {"all": list(DATASETS), "hourly": ["binance_1h"], "daily": ["binance_1d", "okx_1d"],
-                "backfill": [dataset]}[job]
+                "defillama": [], "backfill": [dataset]}[job]
     if any(k not in DATASETS for k in selected):
         raise ValueError("Unknown backfill dataset")
     by_asset = {}
@@ -156,7 +156,7 @@ def make_context(cfg, state, job, end, start=None, dataset=None):
     snapshot = cfg.universe_snapshot or build_snapshot(cfg.universe)
     return {"end": cutoff, "windows": windows, "asset_windows": by_asset, "universe": cfg.universe,
             "universe_snapshot": snapshot, "universe_version": snapshot["version"],
-            "datasets": selected, "include_fundamentals": job in {"all", "daily"},
+            "datasets": selected, "include_fundamentals": job in {"all", "daily", "defillama"},
             "threshold_pct": values["thresholds"]["cross_exchange_max_diff_pct"],
             "stale_hours": values["thresholds"]["stale_bar_max_lag_hours"],
             "quality_policy": cfg.quality_policy, "max_workers": values["providers"]["max_workers"],
@@ -300,6 +300,26 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
     return report
 
 
+def capture_raw(cfg, context, run_id, client=None):
+    snapshot = context_snapshot(context)
+    folder = cfg.lake_root / ".runs" / run_id
+    folder.mkdir(parents=True)
+    atomic_write(folder / "context.json", json_bytes(context))
+    owned_client = client is None
+    client = client or httpx.Client(timeout=cfg.values["providers"]["request_timeout_seconds"],
+        headers={"Accept-Encoding": "gzip", "User-Agent": "crypto-quantamental-ingestion/1"},
+        event_hooks={"request": [request_hook(cfg.values["providers"]["rate_limit_weight_per_min"])]})
+    try:
+        source_report = probe(Capture(folder, client, retries=cfg.values["providers"]["max_retries"],
+            pause=0, weight_threshold=cfg.values["providers"]["weight_pause_threshold"],
+            writer=LocalLakeWriter(cfg.lake_root), universe_version=snapshot["version"]), context)
+    finally:
+        if owned_client:
+            client.close()
+    atomic_write(folder / "source-report.json", json_bytes(source_report))
+    return folder, source_report
+
+
 def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=None, source_root=None,
         client=None, fault=None, replay_symbols=None):
     validate_job(job, end, start, dataset, replay_run, source_root)
@@ -310,9 +330,9 @@ def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=No
         try:
             state.begin(run_id)
             if replay_run:
-                context = json.loads((replay_run / "context.json").read_text())
+                context = json.loads((replay_run / "context.json").read_text(encoding="utf-8"))
                 snapshot = context_snapshot(context)
-                source_report = json.loads((replay_run / "source-report.json").read_text())
+                source_report = json.loads((replay_run / "source-report.json").read_text(encoding="utf-8"))
                 if replay_symbols:
                     selected = set(replay_symbols.split(","))
                     if selected - {a["symbol"] for a in context["universe"]}:
@@ -325,21 +345,7 @@ def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=No
                 snapshot = context_snapshot(context)
                 context["universe_snapshot_path"] = save_snapshot(cfg.lake_root, snapshot)
                 context["universe_selection"] = state.activate_universe(snapshot, run_id)
-                folder = cfg.lake_root / ".runs" / run_id
-                folder.mkdir(parents=True)
-                atomic_write(folder / "context.json", json_bytes(context))
-                owned_client = client is None
-                client = client or httpx.Client(timeout=cfg.values["providers"]["request_timeout_seconds"],
-                    headers={"Accept-Encoding": "gzip", "User-Agent": "crypto-quantamental-ingestion/1"},
-                    event_hooks={"request": [request_hook(cfg.values["providers"]["rate_limit_weight_per_min"])]})
-                try:
-                    source_report = probe(Capture(folder, client, retries=cfg.values["providers"]["max_retries"],
-                        pause=0, weight_threshold=cfg.values["providers"]["weight_pause_threshold"],
-                        writer=LocalLakeWriter(cfg.lake_root), universe_version=snapshot["version"]), context)
-                finally:
-                    if owned_client:
-                        client.close()
-                atomic_write(folder / "source-report.json", json_bytes(source_report))
+                folder, source_report = capture_raw(cfg, context, run_id, client)
                 replay_run, source_root = folder, cfg.lake_root
                 archive = RawReplayCapture(folder, cfg.lake_root, snapshot["version"])
             report = publish(cfg, state, archive, context, source_report, run_id, fault)
