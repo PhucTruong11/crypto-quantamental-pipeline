@@ -155,6 +155,21 @@ stateDiagram-v2
 
 **Bài kiểm thử cần có** — Giả lập lỗi ngay sau khi ghi bảng giá nhưng trước khi ghi bảng xếp hạng. Người đọc vẫn phải thấy cả hai bảng của phiên bản cũ. Sau khi retry thành công, cả hai chuyển cùng phiên bản và không tăng số khóa trùng.
 
+## Độ mới của screener và cảnh báo
+
+Screener chọn ngày nến đã đóng gần nhất trước ngày UTC của `reference_utc()`. Dòng tiền của ngày D dùng 7 ngày UTC từ D−6 đến hết D. `asset_baseline_7d` vẫn chạy theo giờ cho Radar. Snapshot phải có cả ngày quan sát và ngày nhận không muộn hơn D. Đây là kiểm soát thời điểm của snapshot và cửa sổ dòng tiền, chưa phải mô phỏng toàn bộ lịch sử dữ liệu đến muộn.
+
+| `fundamental_freshness` | Ảnh hưởng |
+|---|---|
+| `FRESH` | Tuổi tối đa 1 ngày theo mặc định. Chỉ số còn thiếu vẫn giữ NULL. |
+| `STALE` | Giữ ngày, tuổi và tier nguồn. Loại metric DeFi khỏi điểm và tổng ngành. |
+| `MISSING` | Chưa có snapshot phù hợp tại ngày chốt. |
+| `NOT_APPLICABLE` | Ngoài phạm vi DeFi hoặc chưa cấu hình ánh xạ. |
+
+Biến dbt `fundamental_max_age_days` là số ngày cho phép, đặt 0 nếu chỉ dùng đúng ngày D. Điểm có trọng số dùng các nhân tố còn hợp lệ. `RANKED` cần đủ 6 nhân tố, `PARTIAL` cần tối thiểu 3 nhân tố thị trường, còn lại là `NOT_RANKABLE`.
+
+Hai test cảnh báo lưu kết quả trong schema audit. `assert_defillama_snapshot_gaps` liệt kê khoảng trống toàn nguồn từ snapshot đầu tiên đến hết hôm qua UTC, không đếm từng mã. `assert_binance_okx_close_diff` giữ toàn bộ cặp lệch trên 1%, ghi sàn có giá cao hơn và phân nhóm `RECENT` cho 5 ngày cuối của bảng giá. Lọc nhóm này để kiểm tra trước, không thay giá Binance bằng OKX.
+
 ## Test kiểm được gì?
 
 | Test đang có | Phát hiện | Giới hạn cần nhớ |

@@ -354,6 +354,26 @@ print("Matched BTC candles:", len(btc))
 
 Truy bằng đường dẫn của chính hàng đang kiểm vì một lần cập nhật có thể đã thay receipt của nến cũ. Bài tập này kiểm giá đóng và nguồn gốc hai nến, chưa kiểm toàn bộ OHLCV.
 
+## Chụp DefiLlama khi Docker tắt
+
+[Script Windows](../scripts/defillama_task.ps1) chỉ tạo bản xem trước trong bộ nhớ. Chạy `$task = ./scripts/defillama_task.ps1` từ gốc repo để kiểm tra `$task.Actions` và `$task.Triggers`. Chưa đăng ký lịch. Mẫu đề xuất chạy 00:15 UTC (07:15 Việt Nam), thử lại 3 lần cách nhau 15 phút khi lỗi và bỏ lượt chạy chồng. Máy tắt cả ngày UTC thì mất ngày đó.
+
+**Bước 1 · Lưu Raw.** Lệnh dưới đây gọi API thật khi được thực thi. Dùng Python của dự án có đủ thư viện trong `requirements.txt`. Không cần PostgreSQL hay Airflow.
+
+```powershell
+.local/ci-venv/Scripts/python.exe -B -m src.ingestion.defillama_snapshot capture --lake-uri .local/phase1a/2026-12-05/lake
+```
+
+Chỉ lấy protocols, chains, fees và revenue. Sau khi cả bốn phản hồi hợp lệ, cùng ngày UTC và khớp checksum, script tạo `defillama_snapshots/YYYY-MM-DD.json` trong lake. Chạy lại cùng ngày lấy lại đường dẫn archive. Nếu phản hồi rỗng, lỗi hoặc vắt qua nửa đêm, Raw vẫn còn nhưng lượt đó không vào hàng chờ. Chạy lại để chụp ngày hiện tại.
+
+**Bước 2 · Nạp Bronze.** Khi được phép ghi, build lại image chứa module mới, kiểm tra warehouse và khóa theo [runbook Docker](docker-local.md). Dùng đúng mount lake ở bước 1. Trong runtime, chạy lệnh riêng dưới đây trước lượt `daily` hoặc `all`. Hai lệnh đó không tự quét hàng chờ.
+
+```bash
+python -m src.ingestion.defillama_snapshot import-pending --lake-uri file:///data/lake --state-table-prefix p1a50_
+```
+
+Import theo ngày tăng dần, dùng mapping đã lưu và replay không gọi HTTP. Tệp có `imported_by` là lượt đã hoàn tất. Khi lỗi, xem report theo run ID, khắc phục rồi chạy lại. Khóa `(symbol, snapshot_dt)` và thời gian nhận bảo vệ bản mới hơn cùng ngày. Sau import cần chạy dbt để cập nhật Silver và Gold. Hàng chờ chỉ có dữ liệu từ ngày bắt đầu chụp.
+
 ## CLI và replay
 
 Chỉ `audit` là thao tác đọc lake. Các lệnh mẫu còn lại ghi dữ liệu. Mốc ngày và prefix trong từng ví dụ thuộc các bối cảnh khác nhau. Khi chạy tiếp một lake, giữ cùng prefix cho mọi lệnh ghi. Không dùng cutoff cũ cho lượt cập nhật mới.

@@ -62,7 +62,8 @@ class LocalLakeWriter:
                 raise ValueError("Immutable Raw collision")
         else:
             atomic_write(path, gzip.compress(json_bytes(record) + b"\n"))
-        return str(path.relative_to(self.root))
+        # Archives captured on Windows must also replay inside Linux containers.
+        return path.relative_to(self.root).as_posix()
 
     @staticmethod
     def read_raw(path):

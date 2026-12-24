@@ -1,0 +1,165 @@
+version: 2
+
+unit_tests:
+  # [Block 1] Unit test fact_price_1h: nến bị gap giờ phải trả pct_return_1h = NULL
+  - name: test_fact_price_1h_gap_returns_null
+    model: fact_price_1h
+    overrides:
+      macros: {is_incremental: false}
+    given:
+      - input: ref('stg_ohlcv_1h')
+        rows:
+          - {symbol: BTC, venue: binance, interval: 1h, bar_ts: "2026-12-05 00:00:00+00", close_time: "2026-12-05 00:59:59.999+00", bar_date: "2026-12-05", open: 100.0, high: 105.0, low: 99.0, close: 100.0, volume: 10.0, quote_asset_volume: 1000.0, number_of_trades: 50, _ingested_at: "2026-12-05 03:00:00+00"}
+          - {symbol: BTC, venue: binance, interval: 1h, bar_ts: "2026-12-05 01:00:00+00", close_time: "2026-12-05 01:59:59.999+00", bar_date: "2026-12-05", open: 100.0, high: 112.0, low: 100.0, close: 110.0, volume: 12.0, quote_asset_volume: 1320.0, number_of_trades: 60, _ingested_at: "2026-12-05 03:00:00+00"}
+          - {symbol: BTC, venue: binance, interval: 1h, bar_ts: "2026-12-05 03:00:00+00", close_time: "2026-12-05 03:59:59.999+00", bar_date: "2026-12-05", open: 110.0, high: 125.0, low: 110.0, close: 121.0, volume: 15.0, quote_asset_volume: 1815.0, number_of_trades: 70, _ingested_at: "2026-12-05 04:05:00+00"}
+      - input: ref('dim_asset')
+        rows:
+          - {symbol: BTC, sector: Layer1, is_current: true}
+    expect:
+      rows:
+        - {symbol: BTC, sector: Layer1, bar_ts: "2026-12-05 00:00:00+00", pct_return_1h: null}
+        - {symbol: BTC, sector: Layer1, bar_ts: "2026-12-05 01:00:00+00", pct_return_1h: 0.1}
+        - {symbol: BTC, sector: Layer1, bar_ts: "2026-12-05 03:00:00+00", pct_return_1h: null}
+
+  # [Block 2] Unit test feature_orderflow_1h: kiểm phiên Á–Âu–Mỹ và không tạo is_missing trước ngày listing
+  - name: test_feature_orderflow_1h_sessions_and_missing_bounds
+    model: feature_orderflow_1h
+    overrides:
+      macros: {is_incremental: false}
+    given:
+      - input: ref('dim_time_spine_1h')
+        rows:
+          - {bar_ts: "2026-12-05 07:00:00+00", bar_date: "2026-12-05", session_bucket: Asia}
+          - {bar_ts: "2026-12-05 08:00:00+00", bar_date: "2026-12-05", session_bucket: Europe}
+          - {bar_ts: "2026-12-05 16:00:00+00", bar_date: "2026-12-05", session_bucket: US}
+      - input: ref('stg_ohlcv_1h')
+        rows:
+          - {symbol: BTC, bar_ts: "2026-12-05 07:00:00+00", taker_buy_base_vol: 6.0, taker_buy_quote_vol: 600.0, taker_buy_ratio: 0.6, _ingested_at: "2026-12-05 17:05:00+00"}
+          - {symbol: BTC, bar_ts: "2026-12-05 16:00:00+00", taker_buy_base_vol: 4.0, taker_buy_quote_vol: 400.0, taker_buy_ratio: 0.4, _ingested_at: "2026-12-05 17:05:00+00"}
+          - {symbol: NEWCOIN, bar_ts: "2026-12-05 16:00:00+00", taker_buy_base_vol: 5.0, taker_buy_quote_vol: 500.0, taker_buy_ratio: 0.5, _ingested_at: "2026-12-05 17:05:00+00"}
+      - input: ref('fact_price_1h')
+        rows:
+          - {symbol: BTC, bar_ts: "2026-12-05 07:00:00+00", close: 100.0, volume: 10.0, quote_asset_volume: 1000.0, number_of_trades: 10, pct_return_1h: null}
+          - {symbol: BTC, bar_ts: "2026-12-05 16:00:00+00", close: 100.0, volume: 10.0, quote_asset_volume: 1000.0, number_of_trades: 20, pct_return_1h: null}
+          - {symbol: NEWCOIN, bar_ts: "2026-12-05 16:00:00+00", close: 10.0, volume: 100.0, quote_asset_volume: 1000.0, number_of_trades: 25, pct_return_1h: null}
+      - input: ref('dim_asset')
+        rows:
+          - {symbol: BTC, sector: Layer1, is_current: true}
+          - {symbol: NEWCOIN, sector: DeFi, is_current: true}
+    expect:
+      rows:
+        - {symbol: BTC, bar_ts: "2026-12-05 07:00:00+00", session_bucket: Asia, is_missing: false, avg_trade_size_usd: 100.0}
+        - {symbol: BTC, bar_ts: "2026-12-05 08:00:00+00", session_bucket: Europe, is_missing: true, avg_trade_size_usd: null}
+        - {symbol: BTC, bar_ts: "2026-12-05 16:00:00+00", session_bucket: US, is_missing: false, avg_trade_size_usd: 50.0}
+        - {symbol: NEWCOIN, bar_ts: "2026-12-05 16:00:00+00", session_bucket: US, is_missing: false, avg_trade_size_usd: 40.0}
+
+  # [Block 3] Unit test fact_protocol_fundamental: kiểm tra FULL / PARTIAL / NON_DEFI_OR_UNMAPPED và giữ NULL
+  - name: test_fact_protocol_fundamental_null_and_tier_semantics
+    model: fact_protocol_fundamental
+    overrides:
+      macros: {is_incremental: false}
+    given:
+      - input: ref('stg_protocol_fundamental')
+        rows:
+          - {symbol: UNI, snapshot_dt: "2026-12-05", sector: DeFi, tvl_usd: 1000.0, tvl_status: ok, fees_24h_usd: 1.0, fees_24h_status: ok, fees_7d_usd: 7.0, fees_7d_status: ok, fees_30d_usd: 50.0, fees_30d_status: ok, revenue_24h_usd: 0.5, revenue_24h_status: ok, revenue_7d_usd: 3.5, revenue_7d_status: ok, revenue_30d_usd: 25.0, revenue_30d_status: ok, _ingested_at: "2026-12-05 03:00:00+00"}
+          - {symbol: AAVE, snapshot_dt: "2026-12-05", sector: DeFi, tvl_usd: 2000.0, tvl_status: ok, fees_24h_usd: null, fees_24h_status: partial, fees_7d_usd: null, fees_7d_status: partial, fees_30d_usd: null, fees_30d_status: partial, revenue_24h_usd: null, revenue_24h_status: partial, revenue_7d_usd: null, revenue_7d_status: partial, revenue_30d_usd: null, revenue_30d_status: partial, _ingested_at: "2026-12-05 03:00:00+00"}
+          - {symbol: DOGE, snapshot_dt: "2026-12-05", sector: Pay/Meme, tvl_usd: null, tvl_status: not_configured, fees_24h_usd: null, fees_24h_status: not_configured, fees_7d_usd: null, fees_7d_status: not_configured, fees_30d_usd: null, fees_30d_status: not_configured, revenue_24h_usd: null, revenue_24h_status: not_configured, revenue_7d_usd: null, revenue_7d_status: not_configured, revenue_30d_usd: null, revenue_30d_status: not_configured, _ingested_at: "2026-12-05 03:00:00+00"}
+    expect:
+      rows:
+        - {symbol: UNI, snapshot_dt: "2026-12-05", fee_tvl_ann: 0.6, rev_tvl_ann: 0.3, rev_to_fee_ratio: 0.5, ps_fees_ann: null, fundamental_tier: FULL}
+        - {symbol: AAVE, snapshot_dt: "2026-12-05", fee_tvl_ann: null, rev_tvl_ann: null, rev_to_fee_ratio: null, ps_fees_ann: null, fundamental_tier: PARTIAL}
+        - {symbol: DOGE, snapshot_dt: "2026-12-05", fee_tvl_ann: null, rev_tvl_ann: null, rev_to_fee_ratio: null, ps_fees_ann: null, fundamental_tier: NON_DEFI_OR_UNMAPPED}
+
+  # [Block 4] Unit test screener_score: kiểm chống look-ahead (không lấy snapshot 12/12 cho ngày 11/12) và 3 hạng status
+  - name: test_screener_score_ranking_tiers_and_no_lookahead
+    model: screener_score
+    overrides:
+      vars: {as_of_utc: "2026-12-12T04:00:00Z", fundamental_max_age_days: 1}
+    given:
+      - input: ref('feature_technical_daily')
+        rows:
+          - {symbol: UNI, sector: DeFi, bar_date: "2026-12-11", close: 10.0, ret_7d: 0.05, ret_30d: 0.20, vol_30d_ann: 0.60, quote_vol_30d_avg: 1000000.0, drawdown_90d: -0.1, bars_history_count: 100}
+          - {symbol: DOGE, sector: Pay/Meme, bar_date: "2026-12-11", close: 0.2, ret_7d: 0.01, ret_30d: 0.10, vol_30d_ann: 0.90, quote_vol_30d_avg: 5000000.0, drawdown_90d: -0.2, bars_history_count: 100}
+          - {symbol: NEWX, sector: Infra, bar_date: "2026-12-11", close: 1.0, ret_7d: null, ret_30d: null, vol_30d_ann: null, quote_vol_30d_avg: null, drawdown_90d: 0.0, bars_history_count: 5}
+          - {symbol: OLD, sector: Infra, bar_date: "2026-12-11", close: 5.0, ret_30d: 0.2, vol_30d_ann: 0.5, quote_vol_30d_avg: 1000.0}
+      - input: ref('dim_asset')
+        rows:
+          - {symbol: UNI, sector: DeFi, is_active: true, is_current: true}
+          - {symbol: DOGE, sector: Pay/Meme, is_active: true, is_current: true}
+          - {symbol: NEWX, sector: Infra, is_active: true, is_current: true}
+      - input: ref('feature_orderflow_1h')
+        rows:
+          - {symbol: UNI, bar_ts: "2026-12-11T23:00:00Z", is_missing: false, taker_buy_ratio: 0.55}
+          - {symbol: DOGE, bar_ts: "2026-12-11T23:00:00Z", is_missing: false, taker_buy_ratio: 0.48}
+          - {symbol: NEWX, bar_ts: "2026-12-11T23:00:00Z", is_missing: false, taker_buy_ratio: 0.50}
+          - {symbol: UNI, bar_ts: "2026-12-12T00:00:00Z", is_missing: false, taker_buy_ratio: 0.9}
+      - input: ref('fact_sector_correlation')
+        rows:
+          - {symbol: UNI, as_of_dt: "2026-12-11", beta_vs_btc_30d: 1.1, corr_vs_btc_30d: 0.7, residual_return_30d: 0.08}
+          - {symbol: DOGE, as_of_dt: "2026-12-11", beta_vs_btc_30d: 1.4, corr_vs_btc_30d: 0.8, residual_return_30d: -0.02}
+          - {symbol: NEWX, as_of_dt: "2026-12-11", beta_vs_btc_30d: null, corr_vs_btc_30d: null, residual_return_30d: null}
+      - input: ref('fact_protocol_fundamental')
+        rows:
+          - {symbol: UNI, snapshot_dt: "2026-12-10", _ingested_at: "2026-12-10T00:15:00Z", tvl_usd: 1000.0, tvl_status: ok, fees_30d_usd: 50.0, fees_30d_status: ok, revenue_30d_usd: 25.0, revenue_30d_status: ok, fee_tvl_ann: 0.6, rev_tvl_ann: 0.3, fundamental_tier: FULL}
+          - {symbol: UNI, snapshot_dt: "2026-12-12", _ingested_at: "2026-12-12T00:15:00Z", tvl_usd: 9999.0, tvl_status: ok, fees_30d_usd: 999.0, fees_30d_status: ok, revenue_30d_usd: 999.0, revenue_30d_status: ok, fee_tvl_ann: 1.2, rev_tvl_ann: 1.2, fundamental_tier: FULL}
+          - {symbol: DOGE, snapshot_dt: "2026-12-05", _ingested_at: "2026-12-05T00:15:00Z", tvl_usd: null, tvl_status: not_configured, fees_30d_usd: null, fees_30d_status: not_configured, revenue_30d_usd: null, revenue_30d_status: not_configured, fee_tvl_ann: null, rev_tvl_ann: null, fundamental_tier: NON_DEFI_OR_UNMAPPED}
+          - {symbol: OLD, snapshot_dt: "2026-12-09", _ingested_at: "2026-12-09T00:15:00Z", tvl_usd: 100, fees_30d_usd: 10, fee_tvl_ann: 1.2, fundamental_tier: FULL}
+          - {symbol: OLD, snapshot_dt: "2026-12-11", _ingested_at: "2026-12-12T05:00:00Z", tvl_usd: 200, fees_30d_usd: 20, fee_tvl_ann: 1.2, fundamental_tier: FULL}
+    expect:
+      rows:
+        - {symbol: UNI, as_of_dt: "2026-12-11", fundamental_snapshot_dt: "2026-12-10", fundamental_age_days: 1, fundamental_freshness: FRESH, avg_taker_buy_7d: 0.55, factors_available: 6, ranking_status: RANKED, composite_score_weighted: 1.0, strict_fundamental_score: 1.0, sector_rank: 1}
+        - {symbol: DOGE, as_of_dt: "2026-12-11", fundamental_snapshot_dt: "2026-12-05", fundamental_age_days: 6, fundamental_freshness: NOT_APPLICABLE, avg_taker_buy_7d: 0.48, factors_available: 4, ranking_status: PARTIAL, composite_score_weighted: 1.0, strict_fundamental_score: null, sector_rank: 1}
+        - {symbol: NEWX, as_of_dt: "2026-12-11", fundamental_snapshot_dt: null, fundamental_age_days: null, fundamental_freshness: MISSING, avg_taker_buy_7d: 0.50, factors_available: 1, ranking_status: NOT_RANKABLE, composite_score_weighted: null, strict_fundamental_score: null, sector_rank: null}
+        - {symbol: OLD, as_of_dt: "2026-12-11", fundamental_snapshot_dt: "2026-12-09", fundamental_age_days: 2, fundamental_freshness: STALE, avg_taker_buy_7d: null, factors_available: 3, ranking_status: PARTIAL, composite_score_weighted: 1.0, strict_fundamental_score: null, sector_rank: 1}
+
+  # [Block 5] Unit test [window] chống lệch ngày replay: 2 bảng correlation phải chốt cùng ngày đóng D-1 với screener_score
+  - name: test_fact_sector_correlation_excludes_open_utc_day
+    model: fact_sector_correlation
+    overrides:
+      vars: {as_of_utc: "2026-12-12T04:00:00Z"}
+    given:
+      - input: ref('fact_price_daily')
+        rows:
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-10", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-11", pct_return_1d: 0.02}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-12", pct_return_1d: 0.50}
+          - {symbol: UNI, sector: DeFi, bar_date: "2026-12-10", pct_return_1d: 0.02}
+          - {symbol: UNI, sector: DeFi, bar_date: "2026-12-11", pct_return_1d: 0.03}
+          - {symbol: UNI, sector: DeFi, bar_date: "2026-12-12", pct_return_1d: 0.90}
+      - input: ref('feature_technical_daily')
+        rows:
+          - {symbol: BTC, bar_date: "2026-12-11", ret_30d: 0.10}
+          - {symbol: BTC, bar_date: "2026-12-12", ret_30d: 0.80}
+          - {symbol: UNI, bar_date: "2026-12-11", ret_30d: 0.25}
+          - {symbol: UNI, bar_date: "2026-12-12", ret_30d: 0.99}
+    expect:
+      rows:
+        - {symbol: BTC, sector: Layer1, as_of_dt: "2026-12-11", pair_days_30d: 2, ret_30d: 0.10, btc_ret_30d: 0.10}
+        - {symbol: UNI, sector: DeFi, as_of_dt: "2026-12-11", pair_days_30d: 2, ret_30d: 0.25, btc_ret_30d: 0.10}
+
+  - name: test_fact_sector_corr_matrix_excludes_open_utc_day
+    model: fact_sector_corr_matrix
+    overrides:
+      vars: {as_of_utc: "2026-12-12T04:00:00Z"}
+    given:
+      - input: ref('fact_price_daily')
+        rows:
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-10", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-11", pct_return_1d: 0.02}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-12", pct_return_1d: 0.50}
+    expect:
+      rows:
+        - {sector_a: Layer1, sector_b: Layer1, as_of_dt: "2026-12-11", pair_days_30d: 2}
+
+  - name: test_asset_baseline_7d_excludes_open_utc_hour
+    model: asset_baseline_7d
+    overrides:
+      vars: {as_of_utc: "2026-12-12T04:30:00Z"}
+    given:
+      - input: ref('feature_orderflow_1h')
+        rows:
+          - {symbol: BTC, sector: Layer1, bar_ts: "2026-12-12 03:00:00+00", is_missing: false, quote_asset_volume: 1200.0, taker_buy_ratio: 0.6, pct_return_1h: 0.01, avg_trade_size_usd: 100.0}
+          - {symbol: BTC, sector: Layer1, bar_ts: "2026-12-12 04:00:00+00", is_missing: false, quote_asset_volume: 9999.0, taker_buy_ratio: 0.9, pct_return_1h: 0.50, avg_trade_size_usd: 999.0}
+    expect:
+      rows:
+        - {symbol: BTC, sector: Layer1, as_of_bar_ts: "2026-12-12 03:00:00+00", bars_available_7d: 1, baseline_status: WARMUP, avg_vol_5m_usd: 100.0, avg_taker_buy_7d: 0.6}
