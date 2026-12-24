@@ -12,6 +12,24 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-24 — Bù nến cho 50 mã và build lại đến Gold
+
+**Bronze tăng từ 53.177 lên 68.491 dòng.** Đã rà từng mã từ đầu lịch sử trong lake. Nến liên tục trong phạm vi niêm yết và ánh xạ của từng sàn. Mốc chốt là 04:00 UTC ngày 24/12 (11:00 giờ Việt Nam). Docker CLI dùng database `crypto_quant_dev`, prefix `p1a50_`, scheduler chung giữ tắt và DAG Crypto vẫn paused.
+
+| Nguồn | Khoảng bổ sung UTC | Thêm | Tổng dòng | Độ phủ |
+|---|---|---:|---:|---|
+| Binance 1h | [12/12 10:00, 24/12 04:00) | 14.100 | 31.300 | 50 mã từ 28/11/2026 02:00 |
+| Binance 1d | [12/12, 24/12) | 600 | 19.200 | 50 mã từ 05/12/2025 |
+| OKX 1d | [12/12, 24/12) | 564 | 17.841 | 47 mã, TAO từ lúc niêm yết. CAKE, FET, RUNE chưa cấu hình |
+| DefiLlama | 24/12 | 50 | 150 | Chỉ có snapshot ngày 05, 12 và 24/12/2026 |
+
+- **Ingestion.** Run giờ `20261224T044357-d493b25c92` và ngày `20261224T044444-2414f079f6`. 11 phản hồi HTTP 429 đều được thử lại thành công. Kiểm SHA-256 của 849 payload Raw. Cả 197 watermark khớp dữ liệu. Hai lượt replay cô lập từ Raw khớp kết quả, lượt hai không thêm hay đổi dòng. Cả 1.250 nhóm đủ 24 nến giờ khớp nến ngày, gồm 600 nhóm mới.
+- **dbt và DuckDB.** 30 test tích hợp và 7 unit test dbt đạt. Sau khi đồng bộ `fundamental_freshness`, mốc ngày đóng `< utc_date(reference_utc())` cho correlation, mốc giờ đóng cho `asset_baseline_7d` và schema `main_audit`, hai lần full build cùng một lần incremental đều đạt 374/376 mục xanh, 2 cảnh báo lưu trong `main_audit`, 0 lỗi, khớp từng dòng qua 18 bảng vật lý. Đã cập nhật `.local/duckdb/crypto_quant_gold.duckdb` (798 file Parquet Bronze giữ nguyên SHA-256). Cả 50 baseline đều đủ 168 giờ (`READY`). Chưa xuất sang Serving.
+- **Cần theo dõi.** `main_audit.assert_binance_okx_close_diff` ghi 13/17.841 cặp lệch giá đóng cửa trên 1%, trong đó nhóm `RECENT` (5 ngày cuối) có 1 cặp là METIS ngày 20/12, Binance 1,670 và OKX 1,688 (1,08%, `higher_close_venue=OKX`). Giữ nguyên giá của từng sàn.
+- **Giới hạn DeFi.** `main_audit.assert_defillama_snapshot_gaps` ghi 2 khoảng trống (06–11/12 gồm 6 ngày và 13–23/12 gồm 11 ngày, tổng 17 ngày). API snapshot hiện tại không khôi phục được trạng thái đã bỏ lỡ. Ngày 24/12 có 30 mã `FULL`, 8 `PARTIAL`, 1 `UNAVAILABLE` và 11 `NON_DEFI_OR_UNMAPPED`. Tại ngày chốt 23/12, `screener_score` (32 cột) gắn `STALE` cho 39 mã dùng snapshot 12/12 cũ 11 ngày (`> fundamental_max_age_days=1`) và `NOT_APPLICABLE` cho 11 mã ngoài DeFi, nên loại metric DeFi cũ khỏi điểm và tổng ngành (`0 RANKED`, `50 PARTIAL`); kiểm chứng replay tại `as_of_utc=2026-12-13T04:00:00Z` khớp ngày đóng 12/12 với đủ 50/50 beta & alpha, `39 FRESH`, `30 RANKED` và `20 PARTIAL`.
+
+Bằng chứng local trong `.local/catchup-20261224/` gồm `reconciliation.txt`, `replay.log`, `build-1.log` đến `build-3.log` và bản sao Gold trước khi cập nhật `original.duckdb`. Lake nằm tại `.local/phase1a/2026-12-05/lake`.
+
 ## 2026-12-12 — Bù tiếp từ 08/12 đến nến đã đóng lúc 10:00 UTC
 
 **Thêm 5.588 nến và 50 snapshot, nâng tổng số lên 53.177 dòng Bronze.** Docker CLI chạy trên lake `.local/phase1a/2026-12-05/lake`, database `crypto_quant_dev`, prefix `p1a50_`. Scheduler chung giữ tắt, DAG Crypto vẫn paused. Hai lượt dùng `--from` ngay sau watermark và `--to 2026-12-12T10:00:00Z`. Không lấy nến đang mở.
