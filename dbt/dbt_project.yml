@@ -48,4 +48,4 @@ snapshots:
 
 data_tests:
   crypto_quant:
-    +store_failures_schema: audit
+    +schema: audit
