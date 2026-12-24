@@ -1,0 +1,265 @@
+version: 2
+
+models:
+  # [Block 1] Hợp đồng (contract: enforced) cho nhánh Gold Hourly (3 bảng)
+  - name: fact_price_1h
+    description: Hourly price fact with contiguous 1h return (gap returns NULL). Grain (symbol, bar_ts).
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_grain: {arguments: {columns: [symbol, bar_ts]}}
+    columns:
+      - {name: symbol, data_type: varchar, data_tests: [not_null]}
+      - {name: sector, data_type: varchar, data_tests: [not_null]}
+      - {name: bar_ts, data_type: timestamptz, data_tests: [not_null]}
+      - {name: close_time, data_type: timestamptz, data_tests: [not_null]}
+      - {name: bar_date, data_type: date, data_tests: [not_null]}
+      - {name: open, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: high, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: low, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: close, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: volume, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: quote_asset_volume, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: number_of_trades, data_type: bigint, data_tests: [non_negative]}
+      - {name: prev_close_1h, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: pct_return_1h, data_type: double}
+      - {name: _ingested_at, data_type: timestamptz, data_tests: [not_null]}
+
+  - name: feature_orderflow_1h
+    description: Hourly orderflow & session microstructure aligned to continuous UTC time spine.
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_grain: {arguments: {columns: [symbol, bar_ts]}}
+    columns:
+      - {name: symbol, data_type: varchar, data_tests: [not_null]}
+      - {name: sector, data_type: varchar, data_tests: [not_null]}
+      - {name: bar_ts, data_type: timestamptz, data_tests: [not_null]}
+      - {name: bar_date, data_type: date, data_tests: [not_null]}
+      - name: session_bucket
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [Asia, Europe, US]}}
+      - {name: is_missing, data_type: boolean, data_tests: [not_null]}
+      - {name: quote_asset_volume, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: number_of_trades, data_type: bigint, data_tests: [non_negative]}
+      - {name: pct_return_1h, data_type: double}
+      - {name: taker_buy_ratio, data_type: double, data_tests: [ratio_bounds]}
+      - {name: taker_sell_quote_vol, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: net_taker_flow_usd, data_type: "decimal(38,18)"}
+      - {name: avg_trade_size_usd, data_type: double, data_tests: [non_negative]}
+      - {name: vol_zscore_24h, data_type: double}
+      - {name: _ingested_at, data_type: timestamptz}
+
+  - name: asset_baseline_7d
+    description: Rolling 7d (168h) baseline per asset for Phase 2 5m anomaly radar.
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: symbol, data_type: varchar, data_tests: [not_null, unique]}
+      - {name: sector, data_type: varchar, data_tests: [not_null]}
+      - {name: as_of_bar_ts, data_type: timestamptz, data_tests: [not_null]}
+      - {name: bars_available_7d, data_type: integer, data_tests: [not_null, non_negative]}
+      - name: baseline_status
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [READY, WARMUP]}}
+      - {name: avg_vol_5m_usd, data_type: double, data_tests: [non_negative]}
+      - {name: std_vol_5m_usd, data_type: double, data_tests: [non_negative]}
+      - {name: avg_taker_buy_7d, data_type: double, data_tests: [ratio_bounds]}
+      - {name: std_taker_buy_7d, data_type: double, data_tests: [non_negative]}
+      - {name: hourly_ret_std_7d, data_type: double, data_tests: [non_negative]}
+      - {name: avg_trade_size_7d, data_type: double, data_tests: [non_negative]}
+
+  # [Block 2] Hợp đồng cho nhánh Gold Daily: giá, kỹ thuật, fundamental & tương quan (5 bảng)
+  - name: fact_price_daily
+    description: Daily price fact with OKX cross-exchange close reconciliation. Grain (symbol, bar_date).
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_grain: {arguments: {columns: [symbol, bar_date]}}
+    columns:
+      - {name: symbol, data_type: varchar, data_tests: [not_null]}
+      - {name: sector, data_type: varchar, data_tests: [not_null]}
+      - {name: bar_date, data_type: date, data_tests: [not_null]}
+      - {name: bar_ts, data_type: timestamptz, data_tests: [not_null]}
+      - {name: close_time, data_type: timestamptz, data_tests: [not_null]}
+      - {name: open, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: high, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: low, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: close, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: volume, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: quote_asset_volume, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: number_of_trades, data_type: bigint, data_tests: [non_negative]}
+      - {name: taker_buy_ratio, data_type: double, data_tests: [ratio_bounds]}
+      - {name: pct_return_1d, data_type: double}
+      - {name: okx_close, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: okx_close_diff_pct, data_type: double, data_tests: [non_negative]}
+      - {name: has_okx_reconciliation, data_type: boolean, data_tests: [not_null]}
+      - {name: _ingested_at, data_type: timestamptz, data_tests: [not_null]}
+
+  - name: feature_technical_daily
+    description: Daily momentum, moving averages, 30d annualized volatility, liquidity and 90d drawdown.
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_grain: {arguments: {columns: [symbol, bar_date]}}
+    columns:
+      - {name: symbol, data_type: varchar, data_tests: [not_null]}
+      - {name: sector, data_type: varchar, data_tests: [not_null]}
+      - {name: bar_date, data_type: date, data_tests: [not_null]}
+      - {name: close, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: ret_1d, data_type: double}
+      - {name: ret_7d, data_type: double}
+      - {name: ret_30d, data_type: double}
+      - {name: ma_7, data_type: double, data_tests: [non_negative]}
+      - {name: ma_30, data_type: double, data_tests: [non_negative]}
+      - {name: dist_from_ma30_pct, data_type: double}
+      - {name: vol_30d_ann, data_type: double, data_tests: [non_negative]}
+      - {name: quote_vol_30d_avg, data_type: double, data_tests: [non_negative]}
+      - {name: drawdown_90d, data_type: double}
+      - {name: bars_history_count, data_type: integer, data_tests: [not_null, non_negative]}
+
+  - name: fact_protocol_fundamental
+    description: Daily DeFi protocol fundamentals & capital efficiency; preserves NULLs with explicit tier.
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_grain: {arguments: {columns: [symbol, snapshot_dt]}}
+    columns:
+      - {name: symbol, data_type: varchar, data_tests: [not_null]}
+      - {name: snapshot_dt, data_type: date, data_tests: [not_null]}
+      - {name: sector, data_type: varchar, data_tests: [not_null]}
+      - {name: tvl_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: tvl_status, data_type: varchar, data_tests: [not_null]}
+      - {name: fees_24h_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: fees_24h_status, data_type: varchar, data_tests: [not_null]}
+      - {name: fees_7d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: fees_7d_status, data_type: varchar, data_tests: [not_null]}
+      - {name: fees_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: fees_30d_status, data_type: varchar, data_tests: [not_null]}
+      - {name: revenue_24h_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: revenue_24h_status, data_type: varchar, data_tests: [not_null]}
+      - {name: revenue_7d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: revenue_7d_status, data_type: varchar, data_tests: [not_null]}
+      - {name: revenue_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: revenue_30d_status, data_type: varchar, data_tests: [not_null]}
+      - {name: fee_tvl_ann, data_type: double, data_tests: [non_negative]}
+      - {name: rev_tvl_ann, data_type: double, data_tests: [non_negative]}
+      - {name: rev_to_fee_ratio, data_type: double, data_tests: [non_negative]}
+      - {name: ps_fees_ann, data_type: double}
+      - {name: ps_rev_ann, data_type: double}
+      - {name: fundamental_coverage_ratio, data_type: double, data_tests: [not_null, ratio_bounds]}
+      - name: fundamental_tier
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [FULL, PARTIAL, NON_DEFI_OR_UNMAPPED, UNAVAILABLE]}}
+      - {name: _ingested_at, data_type: timestamptz, data_tests: [not_null]}
+
+  - name: fact_sector_correlation
+    description: Rolling 30d BTC beta, correlation and residual idiosyncratic alpha per asset.
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_grain: {arguments: {columns: [symbol, as_of_dt]}}
+    columns:
+      - {name: symbol, data_type: varchar, data_tests: [not_null]}
+      - {name: sector, data_type: varchar, data_tests: [not_null]}
+      - {name: as_of_dt, data_type: date, data_tests: [not_null]}
+      - {name: pair_days_30d, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: corr_vs_btc_30d, data_type: double}
+      - {name: beta_vs_btc_30d, data_type: double}
+      - {name: ret_30d, data_type: double}
+      - {name: btc_ret_30d, data_type: double}
+      - {name: residual_return_30d, data_type: double}
+
+  - name: fact_sector_corr_matrix
+    description: Rolling 30d cross-sector correlation matrix across 5 crypto sectors.
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_grain: {arguments: {columns: [sector_a, sector_b, as_of_dt]}}
+    columns:
+      - {name: sector_a, data_type: varchar, data_tests: [not_null]}
+      - {name: sector_b, data_type: varchar, data_tests: [not_null]}
+      - {name: as_of_dt, data_type: date, data_tests: [not_null]}
+      - {name: pair_days_30d, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: sector_corr_30d, data_type: double}
+
+  # [Block 3] Hợp đồng cho 2 bảng Mart đầu ra cho Screener & Dashboard (Tab 1 & Tab 3)
+  - name: screener_score
+    description: Intra-sector 6-factor Quantamental Screener OBT with transparent NULL handling.
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_grain: {arguments: {columns: [symbol, as_of_dt]}}
+    columns:
+      - {name: symbol, data_type: varchar, data_tests: [not_null]}
+      - {name: sector, data_type: varchar, data_tests: [not_null]}
+      - {name: is_active, data_type: boolean, data_tests: [not_null]}
+      - {name: as_of_dt, data_type: date, data_tests: [not_null]}
+      - {name: close, data_type: "decimal(38,18)", data_tests: [not_null, non_negative]}
+      - {name: ret_7d, data_type: double}
+      - {name: ret_30d, data_type: double}
+      - {name: vol_30d_ann, data_type: double, data_tests: [non_negative]}
+      - {name: quote_vol_30d_avg, data_type: double, data_tests: [non_negative]}
+      - {name: avg_taker_buy_7d, data_type: double, data_tests: [ratio_bounds]}
+      - {name: beta_vs_btc_30d, data_type: double}
+      - {name: residual_return_30d, data_type: double}
+      - {name: fundamental_snapshot_dt, data_type: date}
+      - {name: fundamental_age_days, data_type: integer, data_tests: [non_negative]}
+      - name: fundamental_freshness
+        description: Snapshot age eligibility at the UTC day close, independent of source coverage.
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [FRESH, STALE, MISSING, NOT_APPLICABLE]}}
+      - {name: tvl_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: fees_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: revenue_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: fee_tvl_ann, data_type: double, data_tests: [non_negative]}
+      - name: fundamental_tier
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [FULL, PARTIAL, NON_DEFI_OR_UNMAPPED, UNAVAILABLE]}}
+      - {name: rank_momentum, data_type: double, data_tests: [ratio_bounds]}
+      - {name: rank_taker_flow, data_type: double, data_tests: [ratio_bounds]}
+      - {name: rank_liquidity, data_type: double, data_tests: [ratio_bounds]}
+      - {name: rank_low_vol, data_type: double, data_tests: [ratio_bounds]}
+      - {name: rank_fees, data_type: double, data_tests: [ratio_bounds]}
+      - {name: rank_fee_tvl, data_type: double, data_tests: [ratio_bounds]}
+      - {name: factors_available, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: data_completeness, data_type: double, data_tests: [not_null, ratio_bounds]}
+      - {name: composite_score_weighted, data_type: double, data_tests: [ratio_bounds]}
+      - {name: strict_fundamental_score, data_type: double, data_tests: [ratio_bounds]}
+      - name: ranking_status
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [RANKED, PARTIAL, NOT_RANKABLE]}}
+      - {name: sector_rank, data_type: integer, data_tests: [non_negative]}
+
+  - name: insight_sector
+    description: Sector-level Quantamental summary with 7d Asia/Europe/US session orderflow.
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_grain: {arguments: {columns: [sector, as_of_dt]}}
+    columns:
+      - {name: sector, data_type: varchar, data_tests: [not_null]}
+      - {name: as_of_dt, data_type: date, data_tests: [not_null]}
+      - {name: asset_count, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: ranked_count, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: partial_count, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: not_rankable_count, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: tvl_reporting_assets, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: fees_reporting_assets, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: total_tvl_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: total_fees_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: total_revenue_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: sector_fee_tvl_ann, data_type: double, data_tests: [non_negative]}
+      - {name: avg_ret_7d, data_type: double}
+      - {name: avg_ret_30d, data_type: double}
+      - {name: avg_residual_return_30d, data_type: double}
+      - {name: avg_beta_vs_btc_30d, data_type: double}
+      - {name: avg_taker_buy_7d, data_type: double, data_tests: [ratio_bounds]}
+      - {name: asia_avg_taker_buy_7d, data_type: double, data_tests: [ratio_bounds]}
+      - {name: europe_avg_taker_buy_7d, data_type: double, data_tests: [ratio_bounds]}
+      - {name: us_avg_taker_buy_7d, data_type: double, data_tests: [ratio_bounds]}
+      - {name: asia_quote_vol_share_7d, data_type: double, data_tests: [ratio_bounds]}
+      - {name: europe_quote_vol_share_7d, data_type: double, data_tests: [ratio_bounds]}
+      - {name: us_quote_vol_share_7d, data_type: double, data_tests: [ratio_bounds]}
