@@ -19,16 +19,19 @@ btc_30d as (
     from window_30d where symbol = 'BTC'
 ),
 
--- [Block 3] Tính corr, covar, var theo từng mã với BTC (có ORDER BY chống trôi 1e-16 trên DuckDB)
+-- [Block 3] Tính corr, covar, var trên cùng tập ngày đủ cặp lợi suất (ORDER BY chống trôi 1e-16 trên DuckDB)
 paired as (
     select
         w.symbol,
         max(w.sector) as sector,
         max(w.as_of_dt) as as_of_dt,
         count(*) filter (where w.pct_return_1d is not null and b.btc_return_1d is not null) as pair_days_30d,
-        corr(w.pct_return_1d, b.btc_return_1d order by w.bar_date) as raw_corr_vs_btc_30d,
-        covar_samp(w.pct_return_1d, b.btc_return_1d order by w.bar_date) as cov_asset_btc,
-        var_samp(b.btc_return_1d order by w.bar_date) as var_btc
+        corr(w.pct_return_1d, b.btc_return_1d order by w.bar_date)
+            filter (where w.pct_return_1d is not null and b.btc_return_1d is not null) as raw_corr_vs_btc_30d,
+        covar_samp(w.pct_return_1d, b.btc_return_1d order by w.bar_date)
+            filter (where w.pct_return_1d is not null and b.btc_return_1d is not null) as cov_asset_btc,
+        var_samp(b.btc_return_1d order by w.bar_date)
+            filter (where w.pct_return_1d is not null and b.btc_return_1d is not null) as var_btc
     from window_30d w
     left join btc_30d b on w.bar_date = b.bar_date
     group by w.symbol
@@ -42,8 +45,18 @@ btc_ret as (select max(ret_30d) as btc_ret_30d from tech_as_of where symbol = 'B
 calc as (
     select
         p.symbol, p.sector, p.as_of_dt, p.pair_days_30d,
-        case when p.symbol = 'BTC' and p.pair_days_30d >= 20 then 1.0 when p.pair_days_30d >= 20 then p.raw_corr_vs_btc_30d else null end as corr_vs_btc_30d,
-        case when p.symbol = 'BTC' and p.pair_days_30d >= 20 then 1.0 when p.pair_days_30d >= 20 then {{ safe_ratio('p.cov_asset_btc', 'p.var_btc') }} else null end as beta_vs_btc_30d,
+        case
+            when p.symbol = 'BTC' and p.pair_days_30d >= 20 then 1.0
+            when p.pair_days_30d >= 20 and p.var_btc > 0
+                 and p.raw_corr_vs_btc_30d is not null and not isnan(p.raw_corr_vs_btc_30d)
+                then least(1.0, greatest(-1.0, p.raw_corr_vs_btc_30d))
+            else null
+        end as corr_vs_btc_30d,
+        case
+            when p.symbol = 'BTC' and p.pair_days_30d >= 20 then 1.0
+            when p.pair_days_30d >= 20 then {{ safe_ratio('p.cov_asset_btc', 'p.var_btc') }}
+            else null
+        end as beta_vs_btc_30d,
         t.ret_30d, br.btc_ret_30d
     from paired p
     left join tech_as_of t on p.symbol = t.symbol

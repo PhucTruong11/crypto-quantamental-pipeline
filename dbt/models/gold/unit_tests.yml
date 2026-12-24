@@ -163,3 +163,161 @@ unit_tests:
     expect:
       rows:
         - {symbol: BTC, sector: Layer1, as_of_bar_ts: "2026-12-12 03:00:00+00", bars_available_7d: 1, baseline_status: WARMUP, avg_vol_5m_usd: 100.0, avg_taker_buy_7d: 0.6}
+
+  # [Block 6] Unit test Beta BTC (Checklist B): lệch tập ngày cặp, <20 cặp, 0 cặp, var_btc=0 và thiếu BTC
+  - name: test_fact_sector_correlation_beta_paired_days_and_missing_cases
+    model: fact_sector_correlation
+    overrides:
+      vars: {as_of_utc: "2026-12-24T04:00:00Z"}
+    given:
+      - input: ref('fact_price_daily')
+        rows:
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-03", pct_return_1d: 0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-04", pct_return_1d: -0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-05", pct_return_1d: 0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-06", pct_return_1d: -0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-07", pct_return_1d: 0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-08", pct_return_1d: -0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-09", pct_return_1d: 0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-10", pct_return_1d: -0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-11", pct_return_1d: 0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-12", pct_return_1d: -0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-13", pct_return_1d: 0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-14", pct_return_1d: -0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-15", pct_return_1d: 0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-16", pct_return_1d: -0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-17", pct_return_1d: 0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-18", pct_return_1d: -0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-19", pct_return_1d: 0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-20", pct_return_1d: -0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-21", pct_return_1d: 0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-22", pct_return_1d: -0.0625}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-23", pct_return_1d: 0.5}
+          # ALT: 20 cặp khớp ALT = 2 * BTC + 1 ngày ALT = NULL trong khi BTC biến động 50%
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-03", pct_return_1d: 0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-04", pct_return_1d: -0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-05", pct_return_1d: 0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-06", pct_return_1d: -0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-07", pct_return_1d: 0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-08", pct_return_1d: -0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-09", pct_return_1d: 0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-10", pct_return_1d: -0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-11", pct_return_1d: 0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-12", pct_return_1d: -0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-13", pct_return_1d: 0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-14", pct_return_1d: -0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-15", pct_return_1d: 0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-16", pct_return_1d: -0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-17", pct_return_1d: 0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-18", pct_return_1d: -0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-19", pct_return_1d: 0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-20", pct_return_1d: -0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-21", pct_return_1d: 0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-22", pct_return_1d: -0.125}
+          - {symbol: ALT, sector: DeFi, bar_date: "2026-12-23", pct_return_1d: null}
+          # N19: chỉ đủ 19 cặp (< ngưỡng 20) -> giữ mã nhưng corr/beta/alpha = NULL
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-04", pct_return_1d: -0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-05", pct_return_1d: 0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-06", pct_return_1d: -0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-07", pct_return_1d: 0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-08", pct_return_1d: -0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-09", pct_return_1d: 0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-10", pct_return_1d: -0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-11", pct_return_1d: 0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-12", pct_return_1d: -0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-13", pct_return_1d: 0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-14", pct_return_1d: -0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-15", pct_return_1d: 0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-16", pct_return_1d: -0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-17", pct_return_1d: 0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-18", pct_return_1d: -0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-19", pct_return_1d: 0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-20", pct_return_1d: -0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-21", pct_return_1d: 0.0625}
+          - {symbol: N19, sector: Infra, bar_date: "2026-12-22", pct_return_1d: -0.0625}
+          # N0: 0 cặp hợp lệ -> vẫn phải giữ dòng của mã trong kết quả
+          - {symbol: N0, sector: Infra, bar_date: "2026-12-23", pct_return_1d: null}
+      - input: ref('feature_technical_daily')
+        rows:
+          - {symbol: BTC, bar_date: "2026-12-23", ret_30d: 0.2}
+          - {symbol: ALT, bar_date: "2026-12-23", ret_30d: 0.4}
+          - {symbol: N19, bar_date: "2026-12-23", ret_30d: 0.1}
+          - {symbol: N0, bar_date: "2026-12-23", ret_30d: null}
+    expect:
+      rows:
+        - {symbol: BTC, sector: Layer1, as_of_dt: "2026-12-23", pair_days_30d: 21, corr_vs_btc_30d: 1.0, beta_vs_btc_30d: 1.0, ret_30d: 0.2, btc_ret_30d: 0.2, residual_return_30d: 0.0}
+        - {symbol: ALT, sector: DeFi, as_of_dt: "2026-12-23", pair_days_30d: 20, corr_vs_btc_30d: 1.0, beta_vs_btc_30d: 2.0, ret_30d: 0.4, btc_ret_30d: 0.2, residual_return_30d: 0.0}
+        - {symbol: N19, sector: Infra, as_of_dt: "2026-12-23", pair_days_30d: 19, corr_vs_btc_30d: null, beta_vs_btc_30d: null, ret_30d: 0.1, btc_ret_30d: 0.2, residual_return_30d: null}
+        - {symbol: N0, sector: Infra, as_of_dt: "2026-12-23", pair_days_30d: 0, corr_vs_btc_30d: null, beta_vs_btc_30d: null, ret_30d: null, btc_ret_30d: 0.2, residual_return_30d: null}
+
+  - name: test_fact_sector_correlation_zero_btc_variance
+    model: fact_sector_correlation
+    overrides:
+      vars: {as_of_utc: "2026-12-24T04:00:00Z"}
+    given:
+      - input: ref('fact_price_daily')
+        rows:
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-04", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-05", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-06", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-07", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-08", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-09", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-10", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-11", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-12", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-13", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-14", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-15", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-16", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-17", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-18", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-19", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-20", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-21", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-22", pct_return_1d: 0.01}
+          - {symbol: BTC, sector: Layer1, bar_date: "2026-12-23", pct_return_1d: 0.01}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-04", pct_return_1d: 0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-05", pct_return_1d: -0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-06", pct_return_1d: 0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-07", pct_return_1d: -0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-08", pct_return_1d: 0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-09", pct_return_1d: -0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-10", pct_return_1d: 0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-11", pct_return_1d: -0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-12", pct_return_1d: 0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-13", pct_return_1d: -0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-14", pct_return_1d: 0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-15", pct_return_1d: -0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-16", pct_return_1d: 0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-17", pct_return_1d: -0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-18", pct_return_1d: 0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-19", pct_return_1d: -0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-20", pct_return_1d: 0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-21", pct_return_1d: -0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-22", pct_return_1d: 0.02}
+          - {symbol: FLATALT, sector: DeFi, bar_date: "2026-12-23", pct_return_1d: -0.02}
+      - input: ref('feature_technical_daily')
+        rows:
+          - {symbol: BTC, bar_date: "2026-12-23", ret_30d: 0.2}
+          - {symbol: FLATALT, bar_date: "2026-12-23", ret_30d: 0.1}
+    expect:
+      rows:
+        - {symbol: BTC, sector: Layer1, as_of_dt: "2026-12-23", pair_days_30d: 20, corr_vs_btc_30d: 1.0, beta_vs_btc_30d: 1.0, residual_return_30d: 0.0}
+        - {symbol: FLATALT, sector: DeFi, as_of_dt: "2026-12-23", pair_days_30d: 20, corr_vs_btc_30d: null, beta_vs_btc_30d: null, residual_return_30d: null}
+
+  - name: test_fact_sector_correlation_missing_btc
+    model: fact_sector_correlation
+    overrides:
+      vars: {as_of_utc: "2026-12-24T04:00:00Z"}
+    given:
+      - input: ref('fact_price_daily')
+        rows:
+          - {symbol: ORPHAN, sector: DeFi, bar_date: "2026-12-22", pct_return_1d: 0.05}
+          - {symbol: ORPHAN, sector: DeFi, bar_date: "2026-12-23", pct_return_1d: -0.03}
+      - input: ref('feature_technical_daily')
+        rows:
+          - {symbol: ORPHAN, bar_date: "2026-12-23", ret_30d: 0.15}
+    expect:
+      rows:
+        - {symbol: ORPHAN, sector: DeFi, as_of_dt: "2026-12-23", pair_days_30d: 0, corr_vs_btc_30d: null, beta_vs_btc_30d: null, ret_30d: 0.15, btc_ret_30d: null, residual_return_30d: null}
