@@ -72,6 +72,8 @@ def fixture_client(requests, price="100", assets=None):
             body = {"protocols": [{"id": "btc", "slug": "bitcoin", "total24h": 0, "total7d": 1, "total30d": 2}]}
         elif path.endswith("chains"):
             body = [{"name": "Bitcoin", "tvl": 3}]
+        elif path.endswith("protocols"):
+            body = [{"slug": "fixture", "tvl": 1}]
         else:
             body = []
         return httpx.Response(200, json=body)
@@ -82,6 +84,78 @@ def config(root):
     cfg = PipelineConfig.load("BTC", str(root))
     cfg.values["windows"] |= {"hourly_init_hours": 6, "daily_init_days": 2, "daily_lookback_days": 1}
     return cfg
+
+
+def test_defillama_capture_once_and_retry_import(tmp_path, monkeypatch):
+    from src.ingestion.defillama_snapshot import capture_today, import_pending
+
+    cfg, state, calls = config(tmp_path), MemoryState(), []
+    with fixture_client(calls) as client:
+        first = capture_today(cfg, client)
+        assert capture_today(cfg, client) == first
+    assert len(calls) == 4 and all(url.startswith("https://api.llama.fi/") for url in calls)
+    assert not (tmp_path / "bronze").exists()
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs: pytest.fail("HTTP during replay"))
+    with pytest.raises(InjectedFault):
+        import_pending(cfg, state, fault="before_commit")
+    assert not state.marks
+    reports = import_pending(cfg, state)
+    assert len(reports) == 1 and reports[0]["source_api_requests"] == 0
+    assert reports[0]["audit"]["defillama_daily"]["rows"] == 1
+    assert reports[0]["tasks"][0]["rows_written"] == 0
+    assert set(state.marks) == {("BTC", "defillama_daily")}
+    assert import_pending(cfg, state) == []
+    assert capture_today(cfg) == first
+
+
+def test_defillama_utc_boundary_and_pending_days(tmp_path, monkeypatch):
+    from src.ingestion import defillama_snapshot as snapshots
+    from src.providers import market
+
+    class Clock(datetime):
+        day_number = 1
+
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 1, cls.day_number, 0, 15, tzinfo=UTC)
+
+    cfg, state = PipelineConfig.load(lake_uri=tmp_path), MemoryState()
+    monkeypatch.setattr(snapshots, "datetime", Clock)
+    class NextDay(Clock):
+        day_number = 2
+
+    monkeypatch.setattr(market, "datetime", NextDay)
+    with fixture_client([]) as client:
+        # Request starts on an earlier day than the receipts.
+        with pytest.raises(ValueError, match="UTC day changed"):
+            snapshots.capture_today(cfg, client)
+        assert snapshots.import_pending(cfg, state) == []
+        monkeypatch.setattr(market, "datetime", Clock)
+        snapshots.capture_today(cfg, client)
+        Clock.day_number = 3
+        snapshots.capture_today(cfg, client)
+    reports = snapshots.import_pending(cfg, state)
+    assert [r["audit"]["defillama_daily"]["rows"] for r in reports] == [50, 100]
+    assert len(state.marks) == 50
+    assert set(state.marks.values()) == {datetime(2026, 1, 3, tzinfo=UTC)}
+    assert not (tmp_path / "bronze/defillama_daily/dt=2026-01-02").exists()
+
+
+def test_defillama_incomplete_capture_and_corrupt_raw(tmp_path):
+    from src.ingestion.defillama_snapshot import capture_today, import_pending
+
+    cfg, state = config(tmp_path), MemoryState()
+    with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(403))) as client:
+        with pytest.raises(ValueError, match="Incomplete"):
+            capture_today(cfg, client)
+    assert import_pending(cfg, state) == []
+    with fixture_client([]) as client:
+        folder = capture_today(cfg, client)
+    entry = json.loads((folder / "manifest.jsonl").read_text().splitlines()[0])
+    (tmp_path / entry["business_raw_file"]).write_bytes(b"broken")
+    with pytest.raises(OSError):
+        import_pending(cfg, state)
+    assert not state.marks and not (tmp_path / "bronze").exists()
 
 
 def test_full_pipeline_cross_midnight_overlap_and_offline_raw_replay(tmp_path, monkeypatch):
