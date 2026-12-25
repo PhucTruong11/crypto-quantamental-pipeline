@@ -1,0 +1,97 @@
+/* The page is still scrollable with wheel, keyboard, touch and table panning. */
+@media (forced-colors:none) {
+  html[data-scrollbars=hidden],html[data-scrollbars=hidden] * {scrollbar-width:none}
+  html[data-scrollbars=hidden]::-webkit-scrollbar,html[data-scrollbars=hidden] *::-webkit-scrollbar {display:none}
+}
+.table-wrap {cursor:grab}
+.table-wrap:active {cursor:grabbing}
+.board {min-width:0}
+.board:not(.market-grid,.grid-2,.quant-split) {display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.tile {min-width:0;position:relative}
+.tile>.panel {height:100%}
+.tile:has(.grip[aria-expanded=true]) {z-index:4}
+.tile>.kpis {min-height:110px}
+.tile.wide,.board>.wide {grid-column:1/-1}
+.board:has(.wide:nth-child(2)) {grid-template-columns:minmax(0,1fr)}
+.tile:is(.moving,.drop)>.panel {box-shadow:0 0 0 2px var(--gold),0 18px 60px #0006}
+.tile.moving {opacity:.76;pointer-events:none;z-index:8}
+.tile.moving * {pointer-events:none}
+.grip,.tile-actions {position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;z-index:2}
+.grip {top:-9px;color:var(--muted);cursor:grab;touch-action:none;user-select:none;width:48px;height:28px}
+.grip svg {box-sizing:content-box;padding:0 9px;border-radius:12px;border:1px solid var(--line);background:var(--panel)}
+.grip:hover,.grip[aria-expanded=true],.tile-actions button:hover {color:var(--gold)}
+.tile-actions {top:21px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px #0005}
+.tile-actions button {padding:12px}
+@media(min-width:1061px){
+  .market-grid[data-reverse=true]:not(:has(.wide:nth-child(2))) {grid-template-columns:minmax(406px,1fr) minmax(0,1.92fr)}
+}
+@media(min-width:971px) {
+  .quant-split[data-reverse=true]:not(:has(.wide:nth-child(2))) {grid-template-columns:minmax(305px,1fr) minmax(0,1.9fr)}
+  .q-portfolio.board[data-reverse=true] {grid-template-columns:minmax(0,2.2fr) minmax(316px,1fr)}
+  .q-corr.board[data-reverse=true] {grid-template-columns:minmax(340px,1fr) minmax(0,1.52fr)}
+}
+
+/* Materials share a tint and an accent with the selected theme. */
+html .dialog:has(.appearance) {width:min(94vw,997px)}
+.appearance {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px}
+.effects {border-left:1px solid var(--line);padding-left:24px}
+.effects .theme-heading {margin:12px 0}
+.effects .setting-line {flex-wrap:wrap}
+.effects .tabs {flex-wrap:wrap}
+.effect-preview {border-radius:16px;display:grid;place-items:center;height:130px;position:relative;isolation:isolate;overflow:hidden;
+ background:radial-gradient(ellipse at 80% 50%,var(--gold),transparent 65%),linear-gradient(125deg,#16152f,#7055aa,#28638a)}
+.sample {width:64%;color:var(--text);padding:12px 18px;border-radius:14px;background:var(--panel);font-weight:600}
+.sample svg {width:100%;margin-top:10px;fill:none;stroke:var(--gold);stroke-width:2}
+[data-theme=glass] .sample {background:#10173097;backdrop-filter:blur(12px)}
+html[data-material=clear] {--tint:48%;--blur:3px}
+html[data-material=glass] {--tint:68%;--blur:15px}
+html[data-material=frost] {--tint:79%;--blur:38px}
+html[data-material=solid] {--tint:100%;--blur:0px}
+html[data-material]:not([data-material=auto]) :is(.page .panel,.page .kpi,.sample,header) {
+  background:color-mix(in srgb,var(--panel) var(--tint),transparent);
+  backdrop-filter:blur(var(--blur)) saturate(130%);border:1px solid color-mix(in srgb,var(--text) 15%,transparent)
+}
+html[data-material=solid] :is(.page .panel,.page .kpi,.sample,header,.popover,.dialog){background:var(--panel);backdrop-filter:none}
+[data-mirror=on] :is(.page .panel,.page .kpi,.sample) {position:relative}
+[data-mirror=on] :is(.page .panel,.page .kpi,.sample)::after {
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(133deg,#fff1,transparent 24%,transparent 70%,#fff0 71%,#ffffff06 88%,transparent);
+  box-shadow:inset 0 1px #ffffff29,inset 1px 0 #ffffff0d,inset 0 -1px #ffffff0a
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  [data-mirror=on] :is(.page .panel,.page .kpi):hover::after {
+    background:radial-gradient(ellipse 300px 155px at var(--gleam-x,50%) var(--gleam-y,0),#ffffff13,transparent),
+      linear-gradient(130deg,#fff1,transparent 40%)
+  }
+}
+html:not([data-shader=off]) #root {isolation:isolate}
+.shader,html:not([data-shader=off]) #root::after,.effect-preview::before {
+  content:"";position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none
+}
+.shader {opacity:.58}
+html:not([data-shader=off]) #root::after,.effect-preview::before {
+  z-index:-2;background:radial-gradient(ellipse at 30% 12%,color-mix(in srgb,var(--gold) 24%,transparent),transparent 70%)
+}
+html[data-shader=fluted] #root::after,html[data-shader=fluted] .effect-preview::before {
+  background:repeating-linear-gradient(90deg,#ffffff10 0,transparent 12px,#0002 29px,#fff2 32px)
+}
+.effect-preview::before {position:absolute}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-shader=off]) .effect-preview {background-size:175% 140%;animation:drift 6s ease-in-out infinite alternate}
+}
+@keyframes drift {to{background-position:100% 50%}}
+@media(prefers-reduced-transparency:reduce){
+  html[data-material][data-theme] :is(.page .panel,.page .kpi,header,.popover,.dialog) {background:var(--panel);backdrop-filter:none}
+}
+@media(max-width:960px){
+  html .dialog:has(.appearance){width:min(94vw,560px)}
+  .appearance {grid-template-columns:minmax(0,1fr);gap:8px}
+  .effects {border-left:0;border-top:1px solid var(--line);padding-left:0}
+  .effect-preview {height:110px}
+}
+@media(max-width:540px){
+  .appearance .tabs {flex-wrap:wrap}
+  .appearance .tabs button {font-size:12px}
+  .board .panel:not(.indicators,.watch) {padding-top:21px}
+  .grip {height:34px}
+}
