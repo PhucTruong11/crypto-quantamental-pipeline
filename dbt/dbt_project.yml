@@ -32,6 +32,11 @@ models:
       +materialized: table
       +schema: gold
       +tags: [gold]
+    ops:
+      +enabled: "{{ target.name != 'smoke' }}"
+      +materialized: table
+      +schema: ops
+      +tags: [ops]
 
 # [Block 4] Cấu hình mặc định cho seeds, snapshots và bảng lưu audit khi test lỗi
 seeds:
