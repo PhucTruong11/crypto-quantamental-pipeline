@@ -1,0 +1,51 @@
+version: 2
+
+models:
+  # [Block 1] Hợp đồng cho bảng freshness từng mã × từng nguồn (grain: symbol + dataset)
+  - name: ops_symbol_freshness
+    description: Symbol-level freshness across all 4 Bronze/Silver datasets to catch Silent Stale Symbols.
+    config: {contract: {enforced: true}}
+    data_tests:
+      - unique_grain: {arguments: {columns: [symbol, dataset]}}
+    columns:
+      - {name: symbol, data_type: varchar, data_tests: [not_null]}
+      - {name: sector, data_type: varchar, data_tests: [not_null]}
+      - name: dataset
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [binance_ohlcv_1h, binance_ohlcv_1d, okx_ohlcv_1d, defillama_daily]
+      - {name: is_configured, data_type: boolean, data_tests: [not_null]}
+      - {name: latest_ts, data_type: timestamptz}
+      - {name: latest_ingested_at, data_type: timestamptz}
+      - {name: lag_hours, data_type: integer, data_tests: [non_negative]}
+      - name: freshness_status
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [FRESH, WARN, STALE, NOT_CONFIGURED]}}
+      - {name: evaluated_at_utc, data_type: timestamptz, data_tests: [not_null]}
+
+  # [Block 2] Hợp đồng cho bảng tổng hợp sức khỏe toàn pipeline (1 dòng cho Dashboard & Watchdog)
+  - name: ops_quality_summary
+    description: Single-row pipeline health rollup for Data Quality UI and Airflow watchdog.
+    config: {contract: {enforced: true}}
+    columns:
+      - {name: as_of_dt, data_type: date}
+      - {name: evaluated_at_utc, data_type: timestamptz, data_tests: [not_null]}
+      - {name: total_assets, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: ranked_assets, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: partial_assets, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: stale_fundamental_assets, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: fresh_series, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: warn_series, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: stale_series, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: not_configured_series, data_type: integer, data_tests: [not_null, non_negative]}
+      - {name: okx_outliers_total, data_type: integer, data_tests: [not_null, non_negative]}
+      - name: pipeline_status
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [HEALTHY, DEGRADED]}}

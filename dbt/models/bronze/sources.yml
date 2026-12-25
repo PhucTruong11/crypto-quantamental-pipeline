@@ -1,0 +1,35 @@
+version: 2
+
+sources:
+  - name: lake_bronze
+    config:
+      enabled: "{{ target.name != 'smoke' }}"
+    loaded_at_field: "_ingested_at"
+    tables:
+      - name: binance_ohlcv_1h
+        meta:
+          external_location: "read_parquet('{{ var(\"lake_root\", \"/data/lake\") }}/bronze/binance_ohlcv_1h/dt=*/part-0.parquet', hive_partitioning=true)"
+        freshness:
+          warn_after: {count: 2, period: hour}
+          error_after: {count: 4, period: hour}
+
+      - name: binance_ohlcv_1d
+        meta:
+          external_location: "read_parquet('{{ var(\"lake_root\", \"/data/lake\") }}/bronze/binance_ohlcv_1d/dt=*/part-0.parquet', hive_partitioning=true)"
+        freshness:
+          warn_after: {count: 26, period: hour}
+          error_after: {count: 36, period: hour}
+
+      - name: okx_ohlcv_1d
+        meta:
+          external_location: "read_parquet('{{ var(\"lake_root\", \"/data/lake\") }}/bronze/okx_ohlcv_1d/dt=*/part-0.parquet', hive_partitioning=true)"
+        freshness:
+          warn_after: {count: 26, period: hour}
+          error_after: {count: 36, period: hour}
+
+      - name: defillama_daily
+        meta:
+          external_location: "read_parquet('{{ var(\"lake_root\", \"/data/lake\") }}/bronze/defillama_daily/dt=*/part-0.parquet', hive_partitioning=true)"
+        freshness:
+          warn_after: {count: 26, period: hour}
+          error_after: {count: 48, period: hour}
