@@ -8,7 +8,7 @@ Airflow, Cosmos và PostgreSQL 16 dùng chung với `airflow-platform`. Project 
 | Warehouse | Host `127.0.0.1:55434` trên máy này. Trong Docker dùng `warehouse-laplaptech:5432`, database `crypto_quant_dev` |
 | DuckDB + dbt | Trong image, profile `crypto_quant`, target `dev` dùng `/data/duckdb/crypto_quant.duckdb`, một thread |
 | Lake | `file:///data/lake` từ `.local/lake`; UI chỉ mount `gold_export` với quyền đọc |
-| Streamlit | [Trang Serving](http://127.0.0.1:8502), hiển thị các bảng mà reader nhìn thấy |
+| Streamlit | [Dashboard Serving](http://127.0.0.1:8502) qua reader. Có thể [xem thử Gold local](../dashboard/README.md) trên cổng 8503. |
 | Redpanda | `crypto-quant-redpanda:9092` trên Docker network, profile `streaming` |
 | Topic | `raw.kline_5m` có 3 partition, 3 ngày / 256 MiB; `dlq.kline_5m` có 1 partition, 14 ngày. Replication 1 cho broker local |
 
@@ -68,7 +68,7 @@ flowchart LR
 | DAG có nhưng task không tạo container | Operator → Engine | Xem image tag, source mount, network và ngân sách task. Đến đây chưa có truy vấn nghiệp vụ. |
 | Task chạy code trước lần sửa | Image → `/app` | So nơi file được copy trong Dockerfile với đường dẫn mount. Source ở host và source đóng gói có thể khác. |
 | Runtime không kết nối được warehouse | DNS → port → login → quyền schema | Tách lỗi phân giải host, từ chối kết nối, identity guard và thiếu quyền. Giữ nguyên role trong lúc chẩn đoán. |
-| UI mở được nhưng không có số liệu | [ui.py](../infra/runtime/ui.py) → `information_schema.tables` | Hiện UI chỉ liệt kê tên bảng reader thấy trong `serving`. Nó chưa truy vấn số đo Gold hay đọc Parquet từ mount export. |
+| UI mở được nhưng không có số liệu | [ui.py](../infra/runtime/ui.py) → [hợp đồng đọc](../dashboard/data.py) | Kiểm reader nhìn thấy các bảng Gold trong `serving` và chúng có cùng ngày chốt. Mặc định không chuyển sang dữ liệu xem thử khi lỗi. |
 
 ### Vì sao 1 GiB cho runtime vẫn có thể thiếu?
 
