@@ -8,7 +8,11 @@ Hướng phân tích **quantamental** kết hợp đặc điểm định lượn
 
 ## Tiến độ
 
-Ingestion đã ghi Raw và Bronze Parquet cho danh mục 50 mã, có watermark, replay 0-HTTP và lịch sử thay đổi danh mục. Trên DuckDB, **cả tầng Bronze lẫn tầng Silver** (4 Bronze views, Seed 50 mã, SCD2 Snapshot `snap_dim_asset`, 4 bảng Silver incremental Receipt Guard, `dim_asset`, `dim_time_spine_1h`, 3 generic test offline và 8 singular test) đã triển khai và kiểm chứng `PASS=174 WARN=0 ERROR=0` qua 2 lượt build trên lake `12/12/2026`. **Bước tiếp theo là Gold, Freshness 2 lớp và PostgreSQL Serving.**
+Ingestion đã ghi Raw và Bronze Parquet cho danh mục 50 mã, có watermark, replay 0-HTTP và lịch sử thay đổi danh mục. Trên DuckDB, **cả tầng Bronze lẫn tầng Silver** (4 Bronze views, Seed 50 mã, SCD2 Snapshot `snap_dim_asset`, 4 bảng Silver incremental Receipt Guard, `dim_asset`, `dim_time_spine_1h`, 3 generic test offline và 8 singular test) đã triển khai và kiểm chứng `PASS=174 WARN=0 ERROR=0` qua 2 lượt build trên lake `12/12/2026`.
+
+Gold đã có dữ liệu trên máy phát triển. [Dashboard Streamlit](dashboard/README.md) hỗ trợ xem thử trên bản sao Parquet do người dùng tạo từ catalog Gold. Bản xem thử không đi kèm dữ liệu trong Git. Cần nghiệm thu freshness và công bố PostgreSQL Serving trước khi đưa vào vận hành.
+
+[QuantVision](web/README.md) là web dashboard React và FastAPI với 20 màn hình thị trường, phân tích Quant và hệ thống. Web có giao diện kính, tùy chọn tiếng Việt và English, bố cục kéo thả và sơ đồ luồng dữ liệu tương tác. Cả hai dashboard chỉ đọc dữ liệu. Sơ đồ minh họa thiết kế, trạng thái vận hành chỉ hiển thị khi nguồn cung cấp bằng chứng tương ứng.
 
 | Dữ liệu đã kiểm | Số mã | Số dòng (05/12) | Số dòng (12/12) |
 |---|---:|---:|---:|
@@ -70,7 +74,7 @@ Bộ test offline tự tạo dữ liệu và DuckDB trong thư mục tạm. Từ
 .local/ci-venv/Scripts/python.exe -m pytest -q
 ```
 
-Các mốc tiếp theo sau Silver gồm Gold/Freshness, Serving, DAG nghiệp vụ và dashboard. Radar nến 5 phút và triển khai cloud có thiết kế riêng trong [mục lục tài liệu](docs/README.md). [Lịch sử triển khai](HISTORY.md) · [MIT License](LICENSE)
+Xem [dashboard Streamlit trên bản sao Gold](dashboard/README.md). Các bước tiếp theo gồm công bố Serving và DAG nghiệp vụ. Radar nến 5 phút và triển khai cloud có thiết kế riêng trong [mục lục tài liệu](docs/README.md). [Lịch sử triển khai](HISTORY.md) · [MIT License](LICENSE)
 
 ### Hướng dẫn cho agent
 
