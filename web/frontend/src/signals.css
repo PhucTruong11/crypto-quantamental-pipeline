@@ -1,0 +1,72 @@
+.signals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+.signals .panel-head, .signal-controls, .signal-inline {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.signal-controls, .signal-inline, .signal-message {
+  display: flex;
+  align-items: center;
+}
+
+.signal-controls { justify-content: space-between; }
+.signal-controls select {
+  min-height: 38px;
+  padding: 0 12px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.signal-controls select:hover { border-color: var(--muted); }
+.signal-inline { display: inline-flex; gap: 8px; vertical-align: middle; }
+.signals td .signal-inline { flex-wrap: nowrap; font-weight: 550; }
+.signal-info, .signal-message p, .signal-controls { font-size: 13px; line-height: 1.65; }
+.signal-info, .signal-message p { color: var(--muted); }
+.signals p { margin: 12px 0; }
+.signals p:last-child, .signal-message p { margin-bottom: 0; }
+.signal-warning, .signal-message > svg, .signals h2 > svg, .signal-atm b { color: var(--gold); }
+.signal-message {
+  gap: 14px;
+  padding: 18px;
+  background: color-mix(in srgb, var(--gold) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 20%, transparent);
+  border-radius: 10px;
+}
+.signal-message > svg { flex-shrink: 0; }
+.signal-message p { margin: 4px 0 0; }
+
+.signals .table-wrap { overflow: auto; max-height: 520px; }
+.signals th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.signals summary { cursor: pointer; color: var(--gold); padding: 16px 0 0; font-size: 13px; }
+.signals details[open] summary { padding-bottom: 16px; }
+.signal-atm { background: color-mix(in srgb, var(--gold) 7%, transparent); }
+.signal-atm b { margin-left: 6px; font-size: 11px; }
+
+.signals progress {
+  --track: var(--line);
+  --fill: var(--gold);
+  width: 90px;
+  height: 6px;
+  border: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  appearance: none;
+  background: var(--track);
+}
+.signals .signal-share { --track: var(--down); --fill: var(--up); }
+.signals progress::-webkit-progress-bar { background: var(--track); }
+.signals progress::-webkit-progress-value { background: var(--fill); }
+.signals progress::-moz-progress-bar { background: var(--fill); }
+
+@media (max-width: 650px) {
+  .signals { gap: 12px; }
+  .signal-message { padding: 12px; align-items: flex-start; }
+  .signals progress { width: 56px; }
+}

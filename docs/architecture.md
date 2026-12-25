@@ -78,7 +78,7 @@ flowchart TB
   AF <-->|trạng thái task| META
   AF -->|DAG kiểm tra| PROBE
   PROBE -->|thử rồi rollback| PG
-  UI -->|liệt kê bảng serving| PG
+  UI -->|đọc chỉ số qua reader| PG
   FILE -.->|xuất Gold dự kiến| PG
 ```
 
@@ -118,7 +118,7 @@ Giả sử sàn sửa lượng mua BTC của nến 08h từ 600 lên 620 USDT tr
 | Audit và commit task thành công | Có cả hai | 620 | 60% | Watermark có thể giữ nguyên vì giờ mở nến không đổi |
 | dbt nhận receipt mới | Có cả hai | 620 | 62% | Silver đổi dù số hàng và max giờ giữ nguyên |
 
-**Kết luận khi debug** — So cả khóa, giá trị và receipt. Nếu dashboard vẫn hiện 60% sau khi Silver thành 62%, câu hỏi tiếp theo là phiên bản Gold nào được công bố. Hiện [UI](../infra/runtime/ui.py) mới liệt kê tên bảng trong Serving. Chưa có màn hình hiển thị tỷ lệ này.
+**Khi debug**, so cả khóa, giá trị và receipt. Nếu dashboard vẫn hiện 60% sau khi Silver thành 62%, kiểm phiên bản Gold nào đã được công bố, cửa sổ tính và cache. [UI](../infra/runtime/ui.py) dùng reader của Serving theo mặc định. [Chế độ xem thử](../dashboard/README.md) đọc bản sao Parquet riêng.
 
 [Đọc trình tự thực thi trong Python](ingestion_design.md#trình-tự-một-lượt-ghi) · [Xem SQL cập nhật Silver](dbt/README.md#4-viết-silver-và-chạy-lần-hai) · [Ranh giới công bố Gold](dbt_medallion_design.md#thiết-kế-công-bố-một-phiên-bản)
 

@@ -1,0 +1,52 @@
+type Metric = number | null
+export interface Bar {
+  symbol: string
+  day: string
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: Metric
+  change_1d: Metric
+  buy: Metric
+  okx: Metric
+}
+export interface Asset {
+  symbol: string
+  sector: string
+  day: string
+  ret_7d: Metric
+  ret_30d: Metric
+  vol_30d_ann: Metric
+  beta: Metric
+  snapshot: string | null
+  freshness: string
+  status: string
+  score: Metric
+  factors: number
+  position: Metric
+}
+export interface Snapshot {
+  preview: boolean
+  release: string
+  bars: Bar[]
+  assets: Asset[]
+  sectors: {sector:string; day:string; asset_count:number; avg_ret_7d:Metric; avg_ret_30d:Metric; avg_taker_buy_7d:Metric}[]
+  matrix: {sector_a:string; sector_b:string; day:string; corr:Metric; pairs:number}[]
+  defi: {symbol:string; sector:string; day:string; tvl:Metric; fees:Metric; revenue:Metric; tvl_status:string; fees_30d_status:string; revenue_30d_status:string}[]
+  snapshot_days: {day:string}[]
+  baseline: {symbol:string; last_hour:string; bars:number; status:string; buy:Metric}[]
+  quality: {first_day:string; last_day:string; candles:number; compared:number; anomalies:number}[]
+  exceptions: {symbol:string; day:string; close:number; okx_close:number; spread:number}[]
+  flow?: {symbol:string; bar_ts:string; session_name:string; is_missing:boolean; volume:Metric; sell:Metric; net:Metric; trades:Metric; z:Metric}[]
+  options?: {currency:string; expiry:string; strike:number; side:string; as_of:string; oi:Metric; iv:Metric; underlying:Metric}[]
+  alerts?: {symbol:string; bar_ts:string; alert_type:string; severity:string; close_price:Metric; rvol_vs_7d:Metric; detected_at:string}[]
+  ops?: {dataset:string; symbol:string; watermark_utc:string|null; run_status:string; published_at:string|null}[]
+}
+export interface PageProps {
+  data: Snapshot
+  symbol: string
+  onSymbol: (symbol:string)=>void
+  watchlist: string[]
+  toggleWatch: (symbol:string)=>void
+}

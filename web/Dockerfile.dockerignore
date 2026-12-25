@@ -1,0 +1,15 @@
+**
+!dashboard/data.py
+!infra/runtime/db.py
+!web/backend/main.py
+!web/backend/requirements.txt
+!web/frontend/package.json
+!web/frontend/package-lock.json
+!web/frontend/index.html
+!web/frontend/tsconfig.json
+!web/frontend/vite.config.ts
+!web/frontend/public/mark.svg
+!web/frontend/src/*.ts
+!web/frontend/src/*.tsx
+!web/frontend/src/*.css
+web/frontend/src/*.test.ts

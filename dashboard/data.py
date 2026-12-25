@@ -1,0 +1,119 @@
+"""Bounded read contract shared by the Serving reader and the offline preview."""
+from datetime import date, datetime
+from decimal import Decimal
+from math import isfinite
+
+import pyarrow.parquet as pq
+
+# Only these fixed statements can be issued by the dashboard reader.
+QUERIES = {
+    "bars": """select symbol, bar_date as day, open, high, low, close,
+               quote_asset_volume as volume, pct_return_1d as change_1d,
+               taker_buy_ratio as buy, okx_close as okx
+               from serving.fact_price_daily
+               where bar_date >= (select max(bar_date) from serving.fact_price_daily) - 90
+               order by symbol, bar_date limit 10001""",
+    "assets": """select symbol, sector, as_of_dt as day, ret_7d, ret_30d, vol_30d_ann,
+                 beta_vs_btc_30d as beta, fundamental_snapshot_dt as snapshot,
+                 fundamental_freshness as freshness, ranking_status as status,
+                 composite_score_weighted as score, factors_available as factors, sector_rank as position
+                 from serving.screener_score where is_active order by symbol limit 101""",
+    "sectors": """select sector, as_of_dt as day, asset_count, avg_ret_7d, avg_ret_30d, avg_taker_buy_7d
+                  from serving.insight_sector order by avg_ret_30d desc nulls last limit 100""",
+    "matrix": """select sector_a, sector_b, as_of_dt as day, sector_corr_30d as corr, pair_days_30d as pairs
+                 from serving.fact_sector_corr_matrix limit 1000""",
+    "defi": """select symbol, sector, snapshot_dt as day, tvl_usd as tvl, fees_30d_usd as fees,
+               revenue_30d_usd as revenue, tvl_status, fees_30d_status, revenue_30d_status
+               from serving.fact_protocol_fundamental where snapshot_dt in
+               (select distinct snapshot_dt from serving.fact_protocol_fundamental
+                order by snapshot_dt desc limit 31) order by snapshot_dt desc, symbol limit 3101""",
+    "snapshot_days": """select distinct snapshot_dt as day from serving.fact_protocol_fundamental
+                        order by snapshot_dt desc limit 366""",
+    "baseline": """select symbol, as_of_bar_ts as last_hour, bars_available_7d as bars,
+                   baseline_status as status, avg_taker_buy_7d as buy
+                   from serving.asset_baseline_7d order by symbol limit 101""",
+    "quality": """select min(bar_date) as first_day, max(bar_date) as last_day,
+                  count(*) as candles, count(okx_close_diff_pct) as compared,
+                  count(*) filter (where okx_close_diff_pct > 0.01) as anomalies
+                  from serving.fact_price_daily""",
+    "exceptions": """select symbol, bar_date as day, close, okx_close, okx_close_diff_pct as spread
+                     from serving.fact_price_daily where okx_close_diff_pct > 0.01
+                     order by bar_date desc, symbol limit 100""",
+}
+
+OPTIONAL = {
+    "flow": """select symbol, bar_ts, session_bucket as session_name, is_missing,
+               quote_asset_volume as volume, taker_sell_quote_vol as sell,
+               net_taker_flow_usd as net, number_of_trades as trades, vol_zscore_24h as z
+               from serving.feature_orderflow_1h
+               where bar_ts > (select max(bar_ts) from serving.feature_orderflow_1h) - interval '168 hours'
+               order by bar_ts, symbol limit 16801""",
+    "options": """select currency, expiry, strike, side, as_of, oi, iv, underlying
+                  from serving.option_chain where currency in ('BTC', 'ETH') limit 10001""",
+    "alerts": """select symbol, bar_ts, alert_type, severity, close_price, rvol_vs_7d, detected_at
+                 from serving.realtime_alerts order by detected_at desc limit 100""",
+    "ops": """select dataset, symbol, watermark_utc, run_status, published_at
+              from serving.pipeline_health order by dataset, symbol limit 500""",
+}
+
+
+def display_value(value):
+    if isinstance(value, date | datetime):
+        return value.isoformat()
+    if isinstance(value, Decimal | float):
+        return float(value) if isfinite(value) else None
+    return value
+
+
+def records(rows):
+    return [{k: display_value(v) for k, v in row.items()} for row in rows]
+
+
+def read_serving(db):
+    from psycopg.rows import dict_row
+
+    with db.transaction(), db.cursor(row_factory=dict_row) as cur:
+        cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        cur.execute("SET LOCAL TIME ZONE 'UTC'")
+        cur.execute("SET LOCAL statement_timeout = '5s'")
+        cur.execute("select table_name from information_schema.tables where table_schema='serving'")
+        tables = {row["table_name"] for row in cur}
+        if "screener_score" not in tables:
+            return {}
+        queries = dict(QUERIES)
+        for key, table in [("alerts", "realtime_alerts"), ("ops", "pipeline_health"),
+                           ("flow", "feature_orderflow_1h"), ("options", "option_chain")]:
+            if table in tables:
+                queries[key] = OPTIONAL[key]
+        return {name: records(cur.execute(sql).fetchall()) for name, sql in queries.items()}
+
+
+def read_preview(folder):
+    extra = [k for k in ("flow", "options") if (folder / f"{k}.parquet").is_file()]
+    return {key: records(pq.ParquetFile(folder / f"{key}.parquet").read().to_pylist())
+            for key in [*QUERIES, *extra]}
+
+
+def validate(data):
+    if not data or not data["bars"] or not data["assets"]:
+        return False
+    if len(data["assets"]) > 100 or len(data["bars"]) > 10000:
+        raise ValueError("Snapshot exceeds dashboard limit")
+    if len(data.get("flow", [])) > 16800 or len(data.get("options", [])) > 10000:
+        raise ValueError("Truncated hourly or options data")
+    for key, columns in {"bars": ("symbol", "day"), "assets": ("symbol",),
+                         "flow": ("symbol", "bar_ts"),
+                         "options": ("currency", "expiry", "strike", "side"),
+                         "defi": ("symbol", "day"), "baseline": ("symbol",),
+                         "sectors": ("sector",), "matrix": ("sector_a", "sector_b")}.items():
+        keys = [tuple(row[c] for c in columns) for row in data.get(key, [])]
+        if any(None in k for k in keys) or len(set(keys)) != len(keys):
+            raise ValueError("Missing or duplicate key")
+    end = max(row["day"] for row in data["bars"])
+    if any(row["day"] != end for key in ("assets", "sectors", "matrix") for row in data[key]):
+        raise ValueError("Mixed daily releases")
+    if any(row["snapshot"] and row["snapshot"] > end for row in data["assets"]):
+        raise ValueError("Future fundamental in screener")
+    if data["quality"][0]["last_day"] != end:
+        raise ValueError("Mismatched reconciliation window")
+    return True
