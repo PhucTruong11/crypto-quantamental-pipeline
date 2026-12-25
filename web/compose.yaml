@@ -1,0 +1,32 @@
+name: crypto-quant-web
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    ports: ["127.0.0.1:3000:8000"]
+    environment:
+      DASHBOARD_SOURCE: preview
+      DASHBOARD_PREVIEW_DIR: /data/preview
+    volumes:
+      - type: bind
+        source: ../.local/dashboard-preview
+        target: /data/preview
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.5
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
