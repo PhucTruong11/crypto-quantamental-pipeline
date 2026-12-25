@@ -1,0 +1,72 @@
+.quant-toolbar,.quant-tools,.quant-legend,.quant-legend span,.quant-highlight,.quant-rank-head,.quant-ranking button,.q-scale,.q-allocation {
+  display:flex;align-items:center;gap:10px
+}
+.quant-toolbar,.quant-tools,.quant-legend,.quant-highlight {flex-wrap:wrap}
+.quant-toolbar,.quant-rank-head {justify-content:space-between}
+.quant-tools {gap:12px}
+.quant-tools select,.quant-tools .tabs {background:var(--panel)}
+.quant-tools .btn {gap:6px;padding:7px 10px}
+.quant-split {display:grid;grid-template-columns:minmax(0,1.9fr) minmax(305px,1fr);gap:18px}
+.quant-legend {color:var(--muted);font-size:12px;gap:8px 18px}
+.quant-legend span {gap:6px}
+.quant-legend i,.q-allocation i {width:9px;height:9px;border-radius:50%}
+.quant-highlight {border-top:1px solid var(--line);margin-top:14px;padding-top:14px;font-size:13px}
+.quant-highlight a,.quant-ranking button span:last-child,.q-allocation input {margin-left:auto}
+.quant-rank-head {color:var(--muted);font-size:12px;margin-bottom:8px;padding-inline:10px}
+.quant-ranking {max-height:382px;overflow:auto;scrollbar-width:thin}
+.quant-ranking button {width:100%;padding:11px 10px;border-top:1px solid var(--line);font-size:13px}
+.quant-ranking button small {width:20px;text-align:left}
+.quant-ranking button[aria-pressed=true],.quant-ranking button:hover {background:color-mix(in srgb,var(--gold) 10%,transparent)}
+.quant-ranking button[aria-pressed=true] {box-shadow:inset 2px 0 var(--gold)}
+.q-note {font-size:12px;line-height:1.7;color:var(--muted)}
+.panel>.q-note {margin-top:12px}
+.q-big {font-size:32px;letter-spacing:-.04em}
+.q-ratio {display:flex;gap:3px;height:9px;margin:14px 0 22px;border-radius:5px;overflow:hidden}
+.q-corr {grid-template-columns:minmax(0,1.52fr) minmax(340px,1fr)}
+.q-scale i {display:block;width:88px;height:7px;border-radius:5px;background:linear-gradient(90deg,#ff728b,#293650,#578feb)}
+.q-matrix {border-collapse:separate;border-spacing:4px}
+.q-matrix td,.q-matrix th {text-align:center;padding:0;border:none}
+.q-matrix th:first-child {text-align:left}
+.q-matrix th {padding:6px 3px;font-weight:580}
+.q-matrix button {display:block;border-radius:7px;width:100%;min-width:53px;height:47px;font-weight:560}
+.q-matrix button:disabled {opacity:.8}
+.q-matrix button[aria-pressed=true],.q-matrix button:enabled:hover {box-shadow:inset 0 0 0 1.5px var(--gold)}
+.q-portfolio {grid-template-columns:minmax(316px,1fr) minmax(0,2.2fr)}
+.q-allocation {border-bottom:1px solid var(--line);padding:9px 0;font-size:13px}
+.q-allocation input {width:83px;padding:8px;text-align:right}
+.q-allocation span {color:var(--muted)}
+.q-total {margin-top:18px}
+.active-row,.sector-pick[aria-pressed=true] {background:color-mix(in srgb,var(--gold) 9%,transparent);color:var(--gold)}
+.sector-pick {border-radius:7px;padding:5px 8px}
+.sector-pick:hover,.hour-map button:hover {color:var(--gold)}
+.lab-list {margin-top:14px;max-height:255px}
+.session-clock {width:min(100%,350px);display:block;margin:0 auto 12px}
+.session-clock text {font-size:10px;text-anchor:middle;dominant-baseline:middle}
+.session-clock .clock-amount {font-size:20px;font-weight:630;letter-spacing:-.04em}
+.hours-list {max-height:322px}
+.hours-list button,.hours-head {display:grid;grid-template-columns:50px 50px 1fr 74px;gap:8px;text-align:left}
+.hours-head span:last-child {grid-column:4;text-align:right}
+.hours-list button span:last-child {width:74px;text-align:right}
+.hours-list button>i {flex:1;background:#ffffff0a;height:5px;border-radius:3px}
+.hours-list button i i {display:block;height:100%;border-radius:inherit}
+.hour-map {border-collapse:separate;border-spacing:3px;font-size:12px}
+.hour-map th,.hour-map td {padding:6px 10px;border:0;border-radius:5px;text-align:center}
+.hour-map th:first-child {position:sticky;left:0;background:var(--panel);z-index:1}
+.hour-map button {min-height:24px}
+.hour-map td:hover {box-shadow:inset 0 0 0 1px var(--gold)}
+@media(max-width:970px) {
+  .quant-split {grid-template-columns:minmax(0,1fr);gap:12px}
+}
+@media(max-width:520px) {
+  .quant-tools {gap:8px}
+  .quant-toolbar .quant-tools {width:100%}
+  .quant-tools .tabs {margin-left:auto}
+  .quant-toolbar small {font-size:11px}
+  .quant-highlight a {margin-left:0}
+  .quant-highlight {font-size:12px}
+  .q-matrix {border-spacing:2px;font-size:11px}
+  .q-matrix th {font-size:10px}
+  .q-matrix button {min-width:39px;height:43px}
+  .q-matrix th:first-child {position:sticky;left:0;z-index:1;background:var(--panel)}
+  .q-allocation {gap:7px}
+}
