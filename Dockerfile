@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir -r requirements.txt && useradd --create-home --ui
 COPY config/ /app/config/
 COPY sql/ /app/sql/
 COPY src/ /app/src/
+COPY dashboard/ /app/dashboard/
 COPY infra/runtime/ /app/
 COPY dbt/ /app/dbt/
 USER quant
