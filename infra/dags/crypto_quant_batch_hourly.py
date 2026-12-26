@@ -1,0 +1,83 @@
+"""Hourly Crypto & DeFi batch pipeline: Binance 1h ingest -> audit -> freshness -> dbt hourly."""
+import pendulum
+from airflow.sdk import DAG, Param
+from airflow.timetables.interval import CronDataIntervalTimetable
+
+from crypto_quant._crypto_quant_common import HOURLY_CUTOFF, LAKE_URI, STATE_PREFIX, cosmos_dbt, docker_task
+
+DBT_VARS = '{"lake_root": "/data/lake", "as_of_utc": "' + HOURLY_CUTOFF + '"}'
+
+with DAG(
+    dag_id="crypto_quant_batch_hourly",
+    schedule=CronDataIntervalTimetable("5 * * * *", timezone="UTC"),
+    start_date=pendulum.datetime(2026, 1, 1, tz="UTC"),
+    is_paused_upon_creation=True,
+    catchup=False,
+    max_active_runs=1,
+    max_active_tasks=1,
+    params={
+        "cutoff_utc": Param(
+            "",
+            type="string",
+            pattern=r"^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00Z$",
+            description="Optional explicit UTC hour cutoff (YYYY-MM-DDTHH:00:00Z) for manual runs.",
+        ),
+    },
+    tags=["crypto_quant", "hourly", "cosmos"],
+) as dag:
+    ingest = docker_task(
+        "ingest_hourly",
+        "ingest",
+        [
+            "python", "-m", "src.ingestion.cli", "hourly",
+            "--to", HOURLY_CUTOFF,
+            "--lake-uri", LAKE_URI,
+            "--state-table-prefix", STATE_PREFIX,
+        ],
+        mode="rw",
+        network="laplaptech-lab",
+        retries=2,
+    )
+    audit = docker_task(
+        "audit_bronze",
+        "dbt",
+        ["python", "-m", "src.ingestion.cli", "audit", "--lake-uri", LAKE_URI],
+        mode="ro",
+        network="none",
+        retries=0,
+    )
+    freshness = docker_task(
+        "freshness_hourly",
+        "dbt",
+        [
+            "dbt", "source", "freshness",
+            "--project-dir", "/app/dbt",
+            "--profiles-dir", "/app/dbt",
+            "--target", "dev",
+            "--select", "source:lake_bronze.binance_ohlcv_1h",
+            "--vars", DBT_VARS,
+        ],
+        mode="ro",
+        network="none",
+        retries=0,
+    )
+    dbt_hourly, dbt_tests = cosmos_dbt("dbt_hourly", ["+tag:hourly"], DBT_VARS)
+    refresh_ops = docker_task(
+        "refresh_ops_hourly",
+        "dbt",
+        [
+            "dbt", "build",
+            "--project-dir", "/app/dbt",
+            "--profiles-dir", "/app/dbt",
+            "--target", "dev",
+            "--select", "ops_symbol_freshness", "ops_quality_summary",
+            "--vars", DBT_VARS,
+        ],
+        mode="dbt",
+        network="none",
+        retries=0,
+    )
+    # [Chặng 2] Nối thêm publish_hourly (stage="publish", python -m src.load.cli publish --scope hourly)
+    # sau khi hoàn thiện sql/serving/ và WAP loader.
+
+    ingest >> audit >> freshness >> dbt_hourly >> dbt_tests >> refresh_ops
