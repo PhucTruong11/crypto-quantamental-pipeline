@@ -65,6 +65,19 @@
 .signals progress::-webkit-progress-value { background: var(--fill); }
 .signals progress::-moz-progress-bar { background: var(--fill); }
 
+.history-coverage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  gap: 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.history-coverage > div { display: flex; flex-direction: column; gap: 8px; }
+.history-coverage strong { margin-top: auto; font-size: 21px; font-weight: 550; color: var(--text); }
+.history-coverage small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.signals .history-coverage progress { width: 100%; height: 4px; }
+.history-caption { margin-top: 16px; color: var(--muted); }
+
 @media (max-width: 650px) {
   .signals { gap: 12px; }
   .signal-message { padding: 12px; align-items: flex-start; }
