@@ -13,7 +13,17 @@ from platform_resource_policy import validate_policy  # noqa: E402 -- platform p
 policy_path = platform / "resources.json"
 before = policy_path.read_bytes()
 policy = json.loads(before)
-task = {"dbt_threads": 1, "services": {}, "tasks": {"check": {"memory_mib": 1024, "cpus": 1}}}
+task = {
+    "dbt_threads": 1,
+    "services": {},
+    "tasks": {
+        "check": {"memory_mib": 1024, "cpus": 1},
+        "ingest": {"memory_mib": 1024, "cpus": 1},
+        "dbt": {"memory_mib": 1024, "cpus": 1},
+        "publish": {"memory_mib": 1024, "cpus": 1},
+        "ops": {"memory_mib": 512, "cpus": 0.5},
+    },
+}
 entries = [(policy["projects"], "crypto_quant", task)]
 for name, mib, cpus in (("ui", 384, 0.5), ("redpanda", 768, 1)):
     entries.append((policy["external_services"], "crypto-quant-" + name,
