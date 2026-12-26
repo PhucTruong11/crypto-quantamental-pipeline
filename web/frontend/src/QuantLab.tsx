@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { ArrowUpRight, ChartNoAxesCombined, Clock3, Layers } from 'lucide-react'
 import { t } from './i18n'
 import { Board } from './Board'
-import { SlidingTabs } from './SectionTabs'
-import { noirPalette } from './Chart'
+import { SlidingTabs, usePriceWindow } from './SectionTabs'
+import { Chart, noirPalette } from './Chart'
 import { Metric, Trend, WindowBar } from './QuantViews'
 import { Coin } from './Coin'
 import { compact, num, pct, shortDate, tone } from './format'
@@ -35,7 +35,7 @@ function returns(data:Snapshot,dates:string[]) {
 
 export function Breadth({data,onSymbol}:PageProps) {
   const colors = noirPalette()?.series ?? ['#82d7ff','#fbcb87','#c998ff']
-  const [period,setPeriod]=useState(7)
+  const [period,setPeriod,periods]=usePriceWindow(data,7,[7,30,60,90])
   const [benchmark,setBenchmark]=useState('BTC')
   const [sector,setSector]=useState('')
   const dates=calendar(data.release,period)
@@ -54,7 +54,7 @@ export function Breadth({data,onSymbol}:PageProps) {
     group.reduce((sum,r)=>sum+r.closes[i]!/r.first!-1,0)/group.length:null)
   const display=(n:number|null)=><span className={tone(n)}>{pct(n)}</span>
   return <>
-    <WindowBar dates={dates} periods={[7,30,60,90]} setPeriod={setPeriod}>
+    <WindowBar periods={periods} dates={dates} setPeriod={setPeriod}>
       <Benchmark data={data} value={selected.symbol} set={setBenchmark}/>
       <small>{ranked.length}/{universe.length} {t('mã đủ')} {dates.length} {t('giá đóng cửa')}</small>
     </WindowBar>
@@ -106,7 +106,7 @@ export function Breadth({data,onSymbol}:PageProps) {
 export function Exposure(props:PageProps) {
   const colors = noirPalette()?.series ?? ['#71c8fa','#fbc278']
   const {symbol,data,onSymbol}=props
-  const [period,setPeriod]=useState(60)
+  const [period,setPeriod,periods]=usePriceWindow(data,60)
   const [benchmark,setBenchmark]=useState(symbol==='BTC'?'ETH':'BTC')
   const dates=calendar(data.release,period)
   const all=returns(data,dates)
@@ -116,7 +116,7 @@ export function Exposure(props:PageProps) {
   const {beta,intercept,r2,count}=focus
   const expected=base.returns.map(v=>v==null||beta==null||intercept==null?null:intercept+beta*v)
   return <>
-    <WindowBar dates={dates} setPeriod={setPeriod}>
+    <WindowBar periods={periods} dates={dates} setPeriod={setPeriod}>
       <AssetPicker {...props}/><Benchmark data={data} value={base.symbol} set={setBenchmark}/>
     </WindowBar>
     <div className="kpis">
@@ -153,12 +153,25 @@ export function Sessions(props:PageProps) {
   const {data,symbol}=props
   const [offset,setOffset]=useState<0|7>(0)
   const [hour,select]=useState<number|null>(null)
+  const [period,setPeriod]=useState(7)
+  const longHistory=data.hourly_days?.some(row=>row.net_by_hour)
+  const days=longHistory?period:7
   if(!data.flow?.length)return <section className="panel">{t('Chưa có dữ liệu dòng lệnh')}</section>
-  const {cells,dates,hours,start,end}=sessionProfile(data.flow,symbol,offset)
+  const {cells,dates,hours,week,start,end}=sessionProfile(data,symbol,offset,days)
+  const labels=days===7?dates.map(shortDate):Array.from({length:7},(_,i)=>
+    new Date(Date.UTC(2024,0,1+i)).toLocaleDateString(document.documentElement.lang,{weekday:'short',timeZone:'UTC'}))
   const ordered=hours.filter(h=>h.avg!=null).sort((a,b)=>Math.abs(b.avg!)-Math.abs(a.avg!))
   const selected=hours[hour??ordered[0]?.hour??0]
   const peak=Math.abs(ordered[0]?.avg??0)||1
-  const cellPeak=Math.max(1,...[...cells.values()].map(Math.abs))
+  const matrix=hours.map(({hour})=>labels.map((_,i)=>{
+    // A rolling 168-hour window may touch eight distinct dates.
+    if(days===7)return cells.get(dates[i]+'T'+hourText(hour))
+    const {sum,count}=week[hour][i]
+    return count?sum/count:null
+  }))
+  const cellPeak=Math.max(1,...matrix.flat().map(v=>Math.abs(v??0)))
+  const palette=noirPalette()
+  const daily=dates.map(d=>cells.get(d+'T'+hourText(selected.hour))??null)
   const unit=offset?'UTC+7':'UTC'
   const color=(n:number|null)=>n==null||n===0?'var(--muted)':n>0?'var(--up)':'var(--down)'
   return <>
@@ -167,18 +180,23 @@ export function Sessions(props:PageProps) {
         <SlidingTabs>{([0,7] as const).map(z=>
           <button key={z} aria-pressed={offset===z} onClick={()=>{setOffset(z);select(null)}}>{z?t('Việt Nam · UTC+7'):'UTC'}</button>)}</SlidingTabs>
       </div>
-      <small>{start?.slice(0,16).replace('T',' ')} – {end?.slice(0,16).replace('T',' ')} UTC</small>
+      <div className="quant-tools">
+        <small>{start?.slice(0,16).replace('T',' ')} – {end?.slice(0,16).replace('T',' ')} UTC</small>
+        {longHistory&&<SlidingTabs periods label={t('Kỳ phân tích')}>
+          {[7,30,90].map(n=><button key={n} aria-pressed={days===n} onClick={()=>{setPeriod(n);select(null)}}>{n}{t('N')}</button>)}
+        </SlidingTabs>}
+      </div>
     </div>
     <Board id="sessions" className="grid-2" wideFrom={2}>
       <section className="panel">
-        <div className="panel-head"><h2><Clock3 size={18}/>{t('Đồng hồ dòng tiền')}</h2><small>{cells.size}/168 {t('giờ')}</small></div>
+        <div className="panel-head"><h2><Clock3 size={18}/>{t('Đồng hồ dòng tiền')}</h2><small>{cells.size}/{days*24} {t('giờ')}</small></div>
         <svg className="session-clock" viewBox="-166 -166 332 332" role="img" aria-label={t('Dòng tiền trung bình theo giờ')}>
           {[62,105,143].map(r=><circle key={r} r={r} stroke="var(--line)" fill="none" strokeDasharray={r===105?'none':'2 5'}/>)}
           {hours.map(h=>{
             const angle=h.hour*15
             const y=-105-(h.avg??0)/peak*34
             return <g key={angle} transform={'rotate('+angle+')'} onClick={()=>select(h.hour)} style={{cursor:'pointer'}}>
-              <title>{hourText(h.hour)}:00 · {compact(h.avg)} USDT · {h.count}/7</title>
+              <title>{hourText(h.hour)}:00 · {compact(h.avg)} USDT · {h.count}/{days}</title>
               <path d="M-7 -63 L-18 -144 H18 L7 -63 Z" fill={h===selected?'#ffffff17':'transparent'}/>
               <line y1="-105" y2={y} stroke={color(h.avg)} strokeWidth={h===selected?11:7} strokeLinecap="round" opacity={h.avg==null?.25:1}/>
               <text transform={'translate(0 -154) rotate('+(-angle)+')'} fill={h===selected?'var(--gold)':'var(--muted)'}>{hourText(h.hour)}</text>
@@ -186,7 +204,7 @@ export function Sessions(props:PageProps) {
           })}
           <text y="-20" fill="var(--muted)">{hourText(selected.hour)}:00 · {unit}</text>
           <text y="4" className="clock-amount" fill={color(selected.avg)}>{compact(selected.avg)}</text>
-          <text y="24" fill="var(--muted)">USDT · {selected.count}/7</text>
+          <text y="24" fill="var(--muted)">USDT · {selected.count}/{days}</text>
         </svg>
         <p className="q-note">{t('Mỗi thanh là dòng tiền ròng trung bình của một giờ. Hướng ra là mua ròng, hướng vào là bán ròng.')}</p>
       </section>
@@ -195,29 +213,43 @@ export function Sessions(props:PageProps) {
         <div className="quant-rank-head hours-head"><span>{unit}</span><span>{t('Số ngày')}</span><span>{t('Trung bình')}</span></div>
         <div className="quant-ranking hours-list">
           {ordered.map(h=><button key={h.hour} aria-pressed={h===selected} onClick={()=>select(h.hour)}>
-            <b>{hourText(h.hour)}:00</b><span>{h.count}/7</span>
+            <b>{hourText(h.hour)}:00</b><span>{h.count}/{days}</span>
             <i><i style={{width:Math.abs(h.avg!)/peak*100+'%',background:color(h.avg)}}/></i>
             <span className={tone(h.avg)}>{compact(h.avg)}</span>
           </button>)}
           {!ordered.length&&<p className="q-note">{t('Chưa có dữ liệu')}</p>}
         </div>
-        <p className="q-note">{t('Xếp theo độ lớn tuyệt đối. Mẫu tối đa 7 lần mỗi giờ, bỏ giá trị thiếu.')}</p>
+        <p className="q-note">{t('Xếp theo độ lớn tuyệt đối của trung bình mỗi giờ. Bỏ các giờ thiếu dữ liệu.')}</p>
       </section>
       <section className="panel">
-        <div className="panel-head"><h2>{t('Dòng tiền theo ngày và giờ')}</h2>
+        <div className="panel-head"><h2>{days===7?t('Dòng tiền theo ngày và giờ'):t('Dòng tiền trung bình theo thứ và giờ')}</h2>
           <a className="text-link" href="#flow">{t('Dòng tiền')} {symbol}<ArrowUpRight size={15}/></a></div>
+        {days>7&&<>
+          <div className="quant-highlight"><b>{symbol} · {hourText(selected.hour)}:00 {unit}</b>
+            <span>{t('Trung bình')} <b className={tone(selected.avg)}>{compact(selected.avg)} USDT</b></span>
+            <small>{t('Chọn một giờ trong bảng để xem từng ngày.')}</small></div>
+          <Chart height={200} label={t('Dòng tiền ròng')+' · '+hourText(selected.hour)+':00 '+unit}
+            points={dates.map((d,i)=>d+' · '+num(daily[i])+' USDT')}
+            option={{grid:{top:15,left:6,right:12,bottom:8,containLabel:true},
+              tooltip:{trigger:'axis',confine:true,valueFormatter:v=>num(typeof v==='number'?v:null)+' USDT'},
+              xAxis:{type:'category',data:dates,axisLabel:{formatter:shortDate,hideOverlap:true}},
+              yAxis:{type:'value',axisLabel:{formatter:(v:number)=>compact(v)}},
+              series:[{type:'bar',name:symbol,barMaxWidth:18,data:daily.map(v=>({value:v??'-',
+                itemStyle:{color:v!=null&&v<0?palette?.down??'#fa8699':palette?.up??'#57d6b2'}}))}]}}/>
+        </>}
         <div className="table-wrap"><table className="hour-map">
-          <thead><tr><th>{unit}</th>{dates.map(d=><th key={d}>{shortDate(d)}</th>)}</tr></thead>
+          <thead><tr><th>{unit}</th>{labels.map((label,i)=><th key={i}>{label}</th>)}</tr></thead>
           <tbody>{hours.map(h=><tr key={h.hour} className={h===selected?'active-row':''}>
             <th><button onClick={()=>select(h.hour)}>{hourText(h.hour)}:00</button></th>
-            {dates.map(d=>{
-              const key=d+'T'+hourText(h.hour)
-              const value=cells.get(key)
-              return <td key={d} title={key+' · '+unit+' · '+num(value)+' USDT'} style={{background:value==null?undefined:
-                'color-mix(in srgb,'+color(value)+' '+(8+Math.sqrt(Math.abs(value)/cellPeak)*40)+'%,transparent)'}}>{compact(value)}</td>
+            {matrix[h.hour].map((value,i)=>{
+              const label=labels[i]+' · '+hourText(h.hour)+':00 '+unit+' · '+num(value)+' USDT'
+                +(days===7?'':' · n = '+week[h.hour][i].count)
+              return <td key={i} style={{background:value==null?undefined:
+                'color-mix(in srgb,'+color(value)+' '+(8+Math.sqrt(Math.abs(value)/cellPeak)*40)+'%,transparent)'}}>
+                <button title={label} aria-label={label} onClick={()=>select(h.hour)}>{compact(value)}</button></td>
             })}</tr>)}</tbody>
         </table></div>
-        <p className="q-note">{t('Giờ mở nến Binance Spot. Dấu — là ô thiếu hoặc ngoài cửa sổ 168 giờ. Đổi múi giờ chỉ đổi cách nhóm.')}</p>
+        <p className="q-note">{days>7?t('Tính theo giờ mở nến trong các ngày UTC đã chốt. Dấu — biểu thị thiếu dữ liệu.'):t('Giờ mở nến Binance Spot. Dấu — là ô thiếu hoặc ngoài cửa sổ 168 giờ. Đổi múi giờ chỉ đổi cách nhóm.')}</p>
       </section>
     </Board>
   </>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Download, FileSpreadsheet } from 'lucide-react'
 import { Coin, names } from './Coin'
-import { SlidingTabs } from './SectionTabs'
+import { SlidingTabs, usePriceWindow } from './SectionTabs'
 import { t } from './i18n'
 import { calendar, csvColumns, defaultFields, watchlistCSV, type CSVField } from './market'
 import type { Snapshot } from './types'
@@ -21,7 +21,7 @@ export function CsvExport({data,watchlist,close}:{data:Snapshot;watchlist:string
     .filter(s=>(s+' '+(names[s]??'')).toUpperCase().includes(term))
   const [picked,setPicked]=useState(tracked)
   const [fields,setFields]=useState(defaultFields)
-  const [days,setDays]=useState(1)
+  const [days,setDays,periods]=usePriceWindow(data,1,[1,7,30,90],true)
   const selected=symbols.filter(s=>picked.includes(s))
   const rowCount=selected.length*days
   const dates=calendar(data.release,days-1)
@@ -49,7 +49,7 @@ export function CsvExport({data,watchlist,close}:{data:Snapshot;watchlist:string
   return <div className="csv-export">
     <div className="csv-range">
       <SlidingTabs label={t('Khoảng thời gian')}>
-        {[1,7,30,90].map(n=><button key={n} aria-pressed={days===n} onClick={()=>setDays(n)}>{t(n+' ngày')}</button>)}
+        {periods.map(n=><button key={n} aria-pressed={days===n} onClick={()=>setDays(n)}>{n>365?'MAX':n===1?t('1 ngày'):n+' '+t('ngày')}</button>)}
       </SlidingTabs>
       <small>{days>1?dates[0]+' – ':''}{data.release} UTC</small>
     </div>

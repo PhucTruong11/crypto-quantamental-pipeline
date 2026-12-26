@@ -30,3 +30,34 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+  web-serving:
+    profiles: [serving]
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    ports: ["127.0.0.1:${CRYPTO_WEB_SERVING_PORT:-3001}:8000"]
+    environment:
+      DASHBOARD_SOURCE: serving
+    env_file:
+      - path: ../.local/reader.env
+        required: false
+    networks: [platform]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.5
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+networks:
+  platform:
+    external: true
+    name: laplaptech-lab

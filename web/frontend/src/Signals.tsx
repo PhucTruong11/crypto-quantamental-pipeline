@@ -1,5 +1,5 @@
 import { Board } from './Board'
-import { SectionTabs, SlidingTabs } from './SectionTabs'
+import { SectionTabs, SlidingTabs, usePriceWindow } from './SectionTabs'
 import { sourceStats } from './Pipeline'
 import { useQuery } from '@tanstack/react-query'
 import { t } from './i18n'
@@ -352,7 +352,7 @@ export function dailyCheck(rows: (Bar | null)[]) {
 }
 
 function Coverage({ data, lastHour }: { data: Snapshot; lastHour: number | null }) {
-  const [period, setPeriod] = useState(30)
+  const [period, setPeriod, periods] = usePriceWindow(data,30,[7,30,90],true)
   const [issue, setIssue] = useState('')
   const [symbol, setSymbol] = useState('')
   const days = calendar(data.release, period - 1)
@@ -379,8 +379,8 @@ function Coverage({ data, lastHour }: { data: Snapshot; lastHour: number | null 
   const count = (n: number | null) => <span className={n ? 'signal-warning' : ''}>{num(n, 0)}</span>
   return <section className="panel">
     <div className="panel-head"><h2>{t('Độ phủ theo mã')}</h2>
-      <SlidingTabs>{[7, 30, 90].map(n => <button key={n} className={n === period ? 'active' : ''}
-        aria-pressed={n === period} onClick={() => { setPeriod(n); setIssue('') }}>{n} {t('ngày')}</button>)}</SlidingTabs>
+      <SlidingTabs periods>{periods.map(n => <button key={n} className={n === period ? 'active' : ''}
+        aria-pressed={n === period} onClick={() => { setPeriod(n); setIssue('') }}>{n>365?'MAX':n+' '+t('ngày')}</button>)}</SlidingTabs>
     </div>
     <div className="signal-controls">
       <div className="signal-inline">

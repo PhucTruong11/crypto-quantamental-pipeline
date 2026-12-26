@@ -1,5 +1,5 @@
 import { Board } from './Board'
-import { SlidingTabs } from './SectionTabs'
+import { SlidingTabs, usePriceWindow } from './SectionTabs'
 import { t } from './i18n'
 import { useMemo, useRef, useState } from 'react'
 import { createColumnHelper, flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type SortingState } from '@tanstack/react-table'
@@ -271,13 +271,9 @@ export function Sectors({ data }: PageProps) {
   </Board>
 }
 
-const metrics = [
-  { key: 'tvl', label: 'TVL', status: 'tvl_status' },
-  { key: 'fees', label: 'Phí 30 ngày', status: 'fees_30d_status' },
-  { key: 'revenue', label: 'Doanh thu 30 ngày', status: 'revenue_30d_status' },
-] as const
 const metricLabels: Record<string, string> = {
   ok: 'Đủ dữ liệu', partial: 'Thiếu thành phần', unavailable: 'Thiếu dữ liệu',
+  unmapped: 'Chưa ánh xạ', empty: 'Nguồn trả về rỗng', missing: 'Thiếu dữ liệu',
   source_unavailable: 'Thiếu nguồn', not_configured: 'Chưa cấu hình', source_error: 'Lỗi nguồn',
 }
 
@@ -289,18 +285,36 @@ export function metricTotal(values: Amount[]) {
 export function Defi({ data, onSymbol }: PageProps) {
   const [sector, setSector] = useState('')
   const [date, setDate] = useState('')
+  const [history,setHistory]=useState(false)
+  const daily=!!data.defi_history?.length && (history || !data.defi.length)
+  const metrics = [
+    { key: 'tvl', label: 'TVL' },
+    { key: 'fees', label: daily?'Phí ngày':'Phí 30 ngày' },
+    { key: 'revenue', label: daily?'Doanh thu ngày':'Doanh thu 30 ngày' },
+  ] as const
   const [metric, setMetric] = useState<typeof metrics[number]['key']>('tvl')
-  const dates = [...new Set(data.defi.map(r => r.day))].sort().reverse()
+  const columns=metrics.toSorted((a,b)=>Number(b.key===metric)-Number(a.key===metric))
+  const source=daily?data.defi_history!:data.defi
+  const dates = [...new Set(source.map(r => r.day))].sort().reverse()
   if (!dates.length) return <section className="panel muted">{t('Chưa có dữ liệu DefiLlama.')}</section>
   const day = dates.includes(date) ? date : dates[0]
-  const rows = data.defi.filter(r => r.day === day && (!sector || r.sector === sector))
-    .sort((a, b) => (b[metric] ?? -1) - (a[metric] ?? -1))
-  const peak = rows[0]?.[metric]
+  const sectors = new Map(data.assets.map(a=>[a.symbol,a.sector]))
+  const rows = source.filter(r=>r.day===day).map(r=>'sector' in r
+    ? {...r,fees_status:r.fees_30d_status,revenue_status:r.revenue_30d_status}
+    : {...r,sector:sectors.get(r.symbol)??'—'})
+    .filter(r=>!sector || r.sector===sector)
+    .sort((a, b) => (b[metric] ?? -Infinity) - (a[metric] ?? -Infinity))
+  const peak = Math.max(0,...rows.map(r=>Math.abs(r[metric]??0)))
   return <div className="research rs-stack">
     <div className="rs-controls">
       <h2>DefiLlama · USD</h2>
-      <SectorFilter items={data.defi} value={sector} onChange={setSector} />
-      <select aria-label={t('Ngày snapshot DeFi')} value={day} onChange={e => setDate(e.target.value)}>
+      {!!data.defi_history?.length&&!!data.defi.length&&<SlidingTabs label={t('Nguồn DeFi')}>
+        {[false,true].map(mode=><button key={String(mode)} aria-pressed={daily===mode}
+          onClick={()=>{if(mode!==daily){setHistory(mode);setDate('');setSector('')}}}>
+          {mode?t('Lịch sử DeFi'):t('Bản chụp')}</button>)}
+      </SlidingTabs>}
+      <SectorFilter items={daily?data.assets:data.defi} value={sector} onChange={setSector} />
+      <select aria-label={daily?t('Ngày lịch sử DeFi'):t('Ngày snapshot DeFi')} value={day} onChange={e => setDate(e.target.value)}>
         {dates.map(day => <option key={day} value={day}>{dateLabel(day)} UTC</option>)}
       </select>
     </div>
@@ -320,20 +334,21 @@ export function Defi({ data, onSymbol }: PageProps) {
             aria-pressed={metric === key} onClick={() => setMetric(key)}>{t(label)}</button>)}
         </SlidingTabs>
       </div>
-      <p className="rs-note">{t('Ngày quan sát có thể khác ngày chốt điểm. Tổng theo mã có thể tính trùng giao thức. Dấu — biểu thị thiếu số liệu.')}</p>
+      <p className="rs-note">{daily?t('Dữ liệu hồi cứu theo ngày UTC và ngành hiện tại. Nguồn có thể điều chỉnh lại số liệu. Tổng theo mã có thể tính trùng giao thức.'):
+        t('Ngày quan sát có thể khác ngày chốt điểm. Tổng theo mã có thể tính trùng giao thức. Dấu — biểu thị thiếu số liệu.')}</p>
       {!rows.length ? <p className="muted">{t('Không có mã phù hợp trong ngày này.')}</p> :
         <div className="table-wrap"><table aria-label={t('Chỉ số DeFi bằng USD')}>
-          <thead><tr><th>{t('Tài sản')}</th><th>{t('Ngành')}</th>{metrics.map(m =>
-            <th key={m.key} aria-sort={metric === m.key ? 'descending' : undefined}>{t(m.label)}{metric === m.key && ' ↓'}</th>)}</tr></thead>
+          <thead><tr><th>{t('Tài sản')}</th>{columns.map(m =>
+            <th key={m.key} aria-sort={metric === m.key ? 'descending' : undefined}>{t(m.label)}{metric === m.key && ' ↓'}</th>)}<th>{t('Ngành')}</th></tr></thead>
           <tbody>{rows.map(r => <tr key={r.symbol}>
-            <td>{data.assets.some(a => a.symbol === r.symbol) ? <AssetLink symbol={r.symbol} onSymbol={onSymbol} /> : r.symbol}</td>
-            <td>{r.sector}</td>
-            {metrics.map(({ key, status }) => {
+            <td>{sectors.has(r.symbol) ? <AssetLink symbol={r.symbol} onSymbol={onSymbol} /> : r.symbol}</td>
+            {columns.map(({ key }) => {
+              const status = `${key}_status` as const
               const value = r[key]
               return <td key={key}>
                 <div className="rs-amount" title={num(value)}>
-                  {metric === key && value != null && peak != null && peak > 0 &&
-                    <span className="rs-track"><i style={{ width: value / peak * 100 + '%' }} /></span>}
+                  {metric === key && value != null && peak > 0 &&
+                    <span className="rs-track"><i style={{ width: Math.abs(value) / peak * 100 + '%',background:value<0?'var(--down)':undefined }} /></span>}
                   {compact(value)}
                 </div>
                 <small className={r[status] === 'ok' ? 'muted' : 'rs-alert'} title={r[status]}>
@@ -341,6 +356,7 @@ export function Defi({ data, onSymbol }: PageProps) {
                 </small>
               </td>
             })}
+            <td>{r.sector}</td>
           </tr>)}</tbody>
         </table></div>}
     </section>
@@ -365,7 +381,7 @@ export function comparePrices(bars: Bar[], symbols: string[], end: string, perio
 
 export function Compare({ data, symbol, onSymbol }: PageProps) {
   const colors = noirPalette()?.series ?? ['#efbd67', '#69b6fb', '#5ed7b2', '#e88299', '#c8a1fc']
-  const [period, setPeriod] = useState(30)
+  const [period, setPeriod, periods] = usePriceWindow(data,30,[7,30,90])
   const symbols = data.assets.map(a => a.symbol)
   const [picks, setSelected] = useState<string[]>([])
   if (symbols.length < 2) return <section className="panel muted">{t('Cần ít nhất hai tài sản để so sánh.')}</section>
@@ -389,8 +405,8 @@ export function Compare({ data, symbol, onSymbol }: PageProps) {
             <option value="" disabled>{t('+ Thêm mã')}</option>
             {available.map(name => <option key={name}>{name}</option>)}
           </select>}
-        <SlidingTabs>{[7, 30, 90].map(n =>
-          <button key={n} className={period === n ? 'active' : ''} aria-pressed={period === n} onClick={() => setPeriod(n)}>{n}{t('N')}</button>
+        <SlidingTabs>{periods.map(n =>
+          <button key={n} className={period === n ? 'active' : ''} aria-pressed={period === n} onClick={() => setPeriod(n)}>{n>365?'MAX':n+t('N')}</button>
         )}</SlidingTabs>
       </div>
       <div className="panel-head rs-period"><h2>{t('Lợi suất từ đầu kỳ')}</h2>
@@ -404,7 +420,7 @@ export function Compare({ data, symbol, onSymbol }: PageProps) {
         yAxis: { type: 'value', axisLabel: { formatter: '{value}%' } },
         series: series.map((s, i) => ({
           name: s.symbol, type: 'line', connectNulls: false,
-          symbol: 'circle', symbolSize: period === 7 ? 6 : 3, showAllSymbol: true,
+          symbol: 'circle', symbolSize: period === 7 ? 6 : 3, showSymbol: period <= 90, showAllSymbol: true,
           lineStyle: { width: 2, type: i % 2 ? 'dashed' : 'solid' },
           data: s.values.map(v => v == null ? '-' : v * 100),
         })),

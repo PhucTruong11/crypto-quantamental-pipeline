@@ -34,6 +34,13 @@ export function flowWindow(flow: NonNullable<Snapshot['flow']>, symbol: string, 
   })
 }
 
+// Return periods need one extra closing price. CSV and coverage count candles.
+export function pricePeriods({bars,release}:Pick<Snapshot,'bars'|'release'>, base=[7,30,90], countCandles=false) {
+  const start=bars.reduce((first,b)=>b.day<first?b.day:first,release)
+  const span=(Date.parse(release)-Date.parse(start))/86400000 + Number(countCandles)
+  return [...base,...[180,365].filter(n=>n<=span),...(span>365?[span]:[])]
+}
+
 export function calendar(end: string, days: number) {
   return Array.from({length: days + 1}, (_, i) =>
     new Date(Date.parse(end) - (days - i) * 86400000).toISOString().slice(0,10))

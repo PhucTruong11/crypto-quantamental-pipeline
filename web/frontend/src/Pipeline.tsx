@@ -55,7 +55,7 @@ function stageList(source: typeof sources[number], preview:boolean, replay:boole
     {icon:FileCheck2,name:preview?'Preview':'Serving',sub:preview?'Parquet':'PostgreSQL',info:preview?'Gold preview':'serving.'+gold,
       description:preview?t('Bản sao Gold cục bộ, chưa công bố qua Serving.'):t('Đọc qua tài khoản chỉ đọc của Serving.'),rule:preview?'read_preview()':'read_serving()'},
     {icon:Monitor,name:'Dashboard',sub:'FastAPI · React',info:'/api/dashboard',
-      description:t('Kiểm tra khóa và ngày chốt trước khi trả dữ liệu cho giao diện.'),rule:defi?'≤ 31 snapshots':hourly?'≤ 168h':'≤ 91d'},
+      description:t('Kiểm tra khóa và ngày chốt trước khi trả dữ liệu cho giao diện.'),rule:defi?'≤ 31 snapshots':hourly?'≤ 168h':'≤ 730d'},
   ]
 }
 

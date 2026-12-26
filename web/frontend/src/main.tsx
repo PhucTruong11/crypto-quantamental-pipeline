@@ -288,7 +288,7 @@ function App() {
     setPrefs(next)
   }
   const [chosen,setChosen] = useState(()=>stored('symbol','BTC',v=>typeof v==='string'))
-  const [chartDays,setChartDays] = useState(()=>stored<number>('chartDays',90,v=>[7,30,90].includes(v)))
+  const [chartDays,setChartDays] = useState(()=>stored<number>('chartDays',90,v=>[0,7,30,90,180,365].includes(v)))
   const [studies,setStudies] = useState(()=>stored('studies',[7],v=>Array.isArray(v)&&v.every(n=>n===7||n===30)))
   const [candleMode,setCandleMode] = useState(()=>stored<boolean|null>('candleMode',null,v=>typeof v==='boolean'))
   const quickMarker=useSlidingMarker()
