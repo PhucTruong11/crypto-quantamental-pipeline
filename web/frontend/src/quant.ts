@@ -1,4 +1,4 @@
-import { seriesFor, flowWindow } from './market'
+import { calendar, seriesFor, flowWindow } from './market'
 import type { Bar, Snapshot } from './types'
 
 type Price = number | null
@@ -40,6 +40,31 @@ export function analyzeCloses(closes: Price[]) {
 export function pearson(left: Price[], right: Price[]) {
   const {count,r}=relativeRisk(left,right)
   return {count,r}
+}
+
+export function driverWindow(data:Pick<Snapshot,'bars'|'release'|'hourly_days'|'defi_history'>, symbol:string, days:number) {
+  const dates=calendar(data.release,days)
+  const closes=prices(data.bars,symbol,dates)
+  const {returns,change}=analyzeCloses(closes)
+  const hourly=new Map(data.hourly_days?.filter(r=>r.symbol===symbol).map(r=>[r.day,r]))
+  const history=new Map(data.defi_history?.filter(r=>r.symbol===symbol).map(r=>[r.day,r]))
+  const rows=dates.slice(1).map((day,i)=>{
+    const flow=hourly.get(day), defi=history.get(day)
+    const net=flow?.hours===24 ? flow.net : null
+    const imbalance=net!=null && flow?.volume!=null && flow.volume>0 ? net/flow.volume : null
+    return {day,close:closes[i+1],ret:returns[i],hours:flow?.hours??0,net,imbalance,
+      tvl:defi?.tvl??null,fees:defi?.fees??null,revenue:defi?.revenue??null,defi}
+  })
+  const factors=(['net','tvl','fees','revenue'] as const).map(key=>{
+    // Signed USD changes allow a zero or negative observation. Never bridge a gap.
+    const x=key==='net' ? rows.map(r=>r.imbalance) : rows.slice(1).map((r,i)=>{
+      const a=rows[i][key], b=r[key]
+      return a==null || b==null ? null : b-a
+    })
+    const y=returns.slice(days-x.length)
+    return {key,same:pearson(x,y),next:pearson(x.slice(0,-1),y.slice(1))}
+  })
+  return {rows,change,factors}
 }
 
 // x = benchmark, y = asset. Both must refer to the same UTC return interval.

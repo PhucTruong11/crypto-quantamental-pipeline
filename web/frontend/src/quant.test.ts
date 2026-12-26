@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest'
-import { analyzeCloses, pearson, simulate } from './quant'
+import { analyzeCloses, driverWindow, pearson, simulate } from './quant'
+import { calendar } from './market'
+import type { Bar } from './types'
 import { comparePrices } from './Research'
 
 test('sample risk, peak to trough, recovery and constant prices', () => {
@@ -22,6 +24,30 @@ test('Pearson uses only aligned pairs and no coefficient for a flat series', () 
   expect(pearson([0,1,2,null,4],[8,6,4,100,0])).toEqual({count:4,r:-1})
   expect(pearson([1,1,1],[1,2,3]).r).toBeNull()
   expect(pearson([1,2,3],[1,null,3]).r).toBeNull()
+})
+
+test('daily drivers align UTC day t with t or t+1, never across a gap',()=>{
+  const release='2026-12-25',symbol='ETH'
+  const dates=calendar(release,7)
+  const bars=[1,2,2,4,4,8,8,16].map((close,i)=>({symbol,day:dates[i],close} as Bar))
+  const hourly_days=dates.slice(1).map((day,i)=>({symbol,day,hours:24,net:i%2?0:5,volume:10,trades:1}))
+  const defi_history=dates.slice(1).map((day,i)=>({symbol,day,tvl:Math.floor(i/2),fees:0,revenue:null,
+    fees_30d:0,revenue_30d:null,tvl_status:'ok',fees_status:'ok',revenue_status:'missing'}))
+  const read=()=>driverWindow({release,bars,hourly_days,defi_history},symbol,7)
+  const {rows,factors}=read()
+  expect(rows[0]).toMatchObject({day:dates[1],imbalance:.5,fees:0,revenue:null})
+  expect(factors[0]).toMatchObject({same:{count:7,r:1},next:{count:6,r:-1}})
+  expect(factors[1].same).toEqual({count:6,r:1})
+  expect(factors[2].same).toEqual({count:6,r:null})
+  expect(factors[3].same).toEqual({count:0,r:null})
+  hourly_days[0].hours=23
+  hourly_days[1].volume=0
+  defi_history.splice(2,1)
+  const partial=read()
+  expect(partial.rows[0].net).toBeNull()
+  expect(partial.rows[1].imbalance).toBeNull()
+  expect(partial.factors[0].same).toEqual({count:5,r:null})
+  expect(partial.factors[1].same).toEqual({count:4,r:null})
 })
 test('portfolio holds original units, does not rebalance or redistribute gaps', () => {
   expect(simulate([[10,20,10],[5,5,10]],[75,25])).toEqual([1,1.75,1.25])
