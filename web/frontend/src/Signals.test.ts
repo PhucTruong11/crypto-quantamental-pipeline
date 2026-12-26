@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
 import { dailyCheck, flowTotals, Health, optionTerm, Radar } from './Signals'
 import { flowWindow } from './market'
-import { dbtParents, sourceStats } from './Pipeline'
+import { dbtParents, lineage, sourceStats } from './Pipeline'
+import { atlas } from './FlowMap'
 import { readFileSync } from 'node:fs'
 import type { PageProps } from './types'
 
@@ -15,10 +16,36 @@ const second = { ...first, bar_ts: '2026-01-01T02:00:00Z', volume: 100, sell: 0,
 
 test('lineage matches direct dbt references in each mapped model',()=>{
   for(const [model,parents] of Object.entries(dbtParents)){
-    const folder=model.startsWith('snap_')?'snapshots':model.startsWith('dim_')?'models/silver':'models/gold'
+    const folder=model.startsWith('snap_')?'snapshots':model.startsWith('dim_')?'models/silver':model.startsWith('ops_')?'models/ops':'models/gold'
     const sql=readFileSync(new URL('../../../dbt/'+folder+'/'+model+'.sql',import.meta.url),'utf8')
     const refs=[...sql.matchAll(/\bref\(\s*['"]([^'"]+)['"]\s*\)/g)].map(match=>match[1])
     expect([...new Set(refs)].sort(),model).toEqual([...parents].sort())
+  }
+})
+
+test('system map resolves every branch, with distinct preview and Serving inputs',()=>{
+  for(const preview of [true,false]){
+    const data={preview,bars:[],assets:[],defi:[],sectors:[],matrix:[],snapshot_days:[],baseline:[],
+      quality:[],exceptions:[],release:'2026-12-23',options:[],alerts:[],ops:[]}
+    const {columns,extra}=atlas(data)
+    for(const [path,source] of sourceStats(data).entries()){
+      const [origin,raw,bronze,silver]=columns.slice(0,4).map(column=>column.find(tile=>tile.path===path&&tile.row!==2)!)
+      expect([origin.steps[0],raw.steps[0],bronze.steps[0],silver.steps[0]]).toEqual(['origin','raw',source.bronze,source.silver])
+      expect([raw.from,bronze.from,silver.from]).toEqual([[origin.id],[raw.id],[bronze.id]])
+    }
+    const tiles=[...columns.flat(),...extra]
+    const ids=new Set(tiles.map(tile=>tile.id))
+    expect(ids.size).toBe(tiles.length)
+    for(const tile of tiles){
+      for(const input of tile.from) expect(ids.has(input),input).toBe(true)
+      const {nodes,parents}=lineage(tile.path,data,false)
+      for(const step of tile.steps) expect(nodes[step],tile.id).toBeDefined()
+      for(const parent of Object.values(parents).flat()) expect(nodes[parent],parent).toBeDefined()
+      expect(parents.options).toEqual(preview?['deribit']:[])
+      expect(parents.read.includes('alerts')).toBe(!preview)
+      expect(parents.read).not.toContain('ops_quality_summary')
+      expect(parents.read).not.toContain('feature_orderflow_1h')
+    }
   }
 })
 
