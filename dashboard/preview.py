@@ -24,13 +24,16 @@ def quant_queries(db):
                    end as hours,
                    sum(net_taker_flow_usd) as net, sum(quote_asset_volume) as volume, sum(number_of_trades) as trades,
                    count(net_taker_flow_usd) as n_net, count(quote_asset_volume) as n_volume,
-                   count(number_of_trades) as n_trades
+                   count(number_of_trades) as n_trades,
+                   list(hour(bar_ts) order by bar_ts) as slots,
+                   list(case when not is_missing then net_taker_flow_usd::double end order by bar_ts) as flows
             from main_gold.feature_orderflow_1h
             cross join (select max(bar_date) as last_day from main_gold.fact_price_daily)
             where bar_ts::date between last_day - 89 and last_day
             group by symbol, bar_ts::date
         )
         select symbol, day, hours,
+               list_transform(range(24), lambda h: flows[list_position(slots, h)]) as net_by_hour,
                case when hours=24 and n_net=24 then net end as net,
                case when hours=24 and n_volume=24 then volume end as volume,
                case when hours=24 and n_trades=24 then trades end as trades
