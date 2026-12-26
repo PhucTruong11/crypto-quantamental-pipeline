@@ -27,7 +27,7 @@ a:hover,.icon-btn:hover,.star[aria-pressed=true],.text-link {color:var(--gold)}
 .loading {height:95dvh;display:grid;justify-items:center;align-content:center;gap:16px}
 .container-wide {width:min(1410px,91%);margin-inline:auto}
 header {border-bottom:1px solid #ffffff17;background:#0d0e10}
-.topbar,.brand,.tools,nav,nav>*,.search-btn,.hero,.source,.source-tools,.btn,.panel-head,.kicker,.nav-menu a,.icon-btn,.result,.result>button,.search-input,.pref-row,.tabs,.tabs button,.text-link,.metric,.indicators label,.quote,.change,.pair,.chart-tools,.chart-meta,.related,.watch h2,.watch-grid>span:first-child,.watch-link,.sector-name,.ohlc,footer,footer a {
+.topbar,.brand,.tools,nav,nav>*,.search-btn,.hero,.source,.source-tools,.btn,.panel-head,.kicker,.nav-menu a,.icon-btn,.result,.result>button,.search-input,.pref-row,.tabs,.tabs button,.text-link,.metric,.quote,.change,.pair,.chart-tools,.chart-meta,.related,.watch h2,.watch-grid>span:first-child,.watch-link,.sector-name,.ohlc,footer,footer a {
   display:flex;align-items:center
 }
 .topbar {height:73px;gap:clamp(24px,4vw,70px)}
@@ -78,12 +78,9 @@ option {background:var(--panel);color:var(--text)}
 .tabs button.active,.tabs button[aria-pressed=true] {color:var(--gold);background:#e6bf791c;box-shadow:inset 0 0 0 1px #ffcf831b}
 .kpis {grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .kpi {display:flex;flex-direction:column;gap:6px;padding:18px}
-.kpi label,.indicators label {color:#bcbec6;font-size:13px;font-weight:490;gap:8px}
+.kpi label {color:#bcbec6;font-size:13px;font-weight:490;gap:8px}
 .kpi strong {font-size:24px;line-height:1.4;letter-spacing:-.04em}
-.indicators {grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:22px 0;background:linear-gradient(112deg,#19191b 0%,#141518 45%,#141416)}
-.indicators>div {padding:0 clamp(18px,2vw,32px);min-width:0;border-left:1px solid #ffffff18}
-.indicators>div:first-child {border:0}
-.indicators label svg {width:16px;height:16px;color:var(--gold)}
+.indicators {grid-template-columns:repeat(4,minmax(0,1fr))}
 .indicators small {font-size:12px;line-height:1.3}
 .indicators small b {font-weight:540;margin-right:3px}
 .metric {height:47px;gap:10px;margin:3px 0;justify-content:space-between}
@@ -184,8 +181,7 @@ footer a {gap:7px}
   .hamburger {display:flex}
   .topbar {gap:10px;height:64px}
   nav {display:none}
-  .indicators {grid-template-columns:1fr 1fr;row-gap:22px}
-  .indicators>div:nth-child(3) {border:0}
+  .indicators {grid-template-columns:repeat(2,minmax(0,1fr))}
   .metric {height:39px}
   .market-grid {grid-template-columns:1fr}
   .watch .spark {max-width:160px;justify-self:center}
@@ -213,9 +209,7 @@ footer a {gap:7px}
   .source {height:29px;font-size:10.5px;gap:7px;padding:0 9px}
   .reload {height:29px;width:29px}
   h1 {font-size:clamp(23px,6.8vw,31px)}
-  .indicators {padding:16px 0;row-gap:18px}
-  .indicators>div {padding:0 14px}
-  .indicators label {font-size:12px}
+  .indicators {gap:10px}
   .indicators small {font-size:10.5px;display:block}
   .metric strong small {display:inline}
   .metric .spark,.breadth-bar {display:none}
@@ -247,7 +241,6 @@ footer a {gap:7px}
   .container-wide {width:calc(100% - 24px)}
   .tools .star {display:none}
   .metric strong {font-size:20px}
-  .indicators label {gap:5px;font-size:11px}
   .indicators small {font-size:10px}
   .quote .text-link {font-size:10px}
   .map-sectors {grid-template-columns:1fr}
