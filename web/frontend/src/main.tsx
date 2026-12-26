@@ -18,10 +18,18 @@ import { Breadth, Exposure, Sessions } from './QuantLab'
 import './glass.css'
 import './workspace.css'
 import './system.css'
+import './overview.css'
 import { Shader } from './Shader'
 import { panTable } from './Board'
-import { Coin, names } from './Coin'
+import { SearchList } from './SearchList'
+import { SectionTabs } from './SectionTabs'
+import { ChartColorProvider, ChartColors } from './ChartColors'
+import { ToolDock, Notes, Converter, type DialogName } from './ToolDock'
+import { CsvExport } from './CsvExport'
 import { Wave } from './Wave'
+import { motionAllowed, useSlidingMarker } from './motion'
+import './motion.css'
+import './noir.css'
 import type { PageProps, Snapshot } from './types'
 
 const pages = {
@@ -47,18 +55,30 @@ const pages = {
   pipeline: ['Luồng dữ liệu', 'Data flow', Workflow, Pipeline],
 } as const
 type Page = keyof typeof pages
+const destinations = Object.entries(pages).map(([id,[label,alias,icon]])=>({id,label,icon,aliases:[alias]}))
 const systemPages: Page[] = ['health','operations','pipeline']
+const shortcuts = [
+  ['overview','Tổng quan'],['terminal','Biểu đồ'],['screener','Bộ lọc'],['momentum','Quant'],['health','Hệ thống'],
+] as const
 const groups: [string, Page[]][] = [
   ['Thị trường',['terminal','asset','screener']],
   ['Phân tích',['sectors','defi','compare','flow']],
   ['Quant',['breadth','sessions','momentum','exposure','risk','correlation','portfolio']],
 ]
+const sections:[string,Page[]][]=[
+  ['Thị trường',['overview',...groups[0][1]]],...groups.slice(1),['Hệ thống',systemPages],
+]
+const tabLabels:Partial<Record<Page,string>>={
+  overview:'Tổng quan',breadth:'Độ rộng',sessions:'Nhịp dòng tiền',exposure:'Độ nhạy',
+  momentum:'Động lượng',risk:'Rủi ro',correlation:'Tương quan',portfolio:'Danh mục',
+}
 const pageFromURL = () => {
   const page = location.hash.slice(1)
   return Object.hasOwn(pages,page) ? page as Page : 'overview'
 }
 
 function Navigation({page}: {page:Page}) {
+  const marker=useSlidingMarker<HTMLElement>()
   const [opened,show]=useState<string|null>(null)
   const closeTimer=useRef<number|undefined>(undefined)
   const hovered=useRef<string|null>(null)
@@ -103,7 +123,7 @@ function Navigation({page}: {page:Page}) {
   return <>
     {dropdown(t('Mở điều hướng'), [...systemPages,...(Object.keys(pages) as Page[]).filter(id=>!systemPages.includes(id))], true)}
     <a className="brand" href="#overview" aria-label="QuantVision"><img src="/mark.svg" alt=""/>QuantVision</a>
-    <nav aria-label={t('Điều hướng chính')}>
+    <nav ref={marker} aria-label={t('Điều hướng chính')}>
       <a className={page==='overview'?'active':''} href="#overview">{t('Tổng quan')}</a>
       {groups.map(([label,items])=>dropdown(t(label), items))}
       <a href="#options" className={page==='options'?'active':''}>{t('Quyền chọn')}</a>
@@ -113,14 +133,15 @@ function Navigation({page}: {page:Page}) {
   </>
 }
 
-function Modal({title, close, children}: {title:string; close:()=>void; children:ReactNode}) {
-  const opener = useRef(document.activeElement)
-  return <Dialog.Root open onOpenChange={open=>{if(!open)close()}}>
+function Modal({visible, title, close, children}: {visible:boolean; title:string; close:()=>void; children:ReactNode}) {
+  const opener = useRef<Element|null>(null)
+  return <Dialog.Root open={visible} onOpenChange={open=>{if(!open)close()}}>
     <Dialog.Portal>
       <Dialog.Overlay className="overlay"/>
       <Dialog.Content className="dialog panel" aria-describedby={undefined}
         onOpenAutoFocus={e=>{
-          const input = document.querySelector<HTMLInputElement>('.dialog input')
+          opener.current = document.activeElement
+          const input = document.querySelector<HTMLElement>('.dialog input[type=search],.dialog .search-input input,.dialog textarea')
           if (input) { e.preventDefault(); input.focus() }
         }}
         onCloseAutoFocus={e=>{
@@ -137,38 +158,36 @@ function Modal({title, close, children}: {title:string; close:()=>void; children
   </Dialog.Root>
 }
 
-function SearchList({data,watchlist,toggleWatch,onSymbol,edit}:PageProps & {edit:boolean}) {
-  const [term,setTerm] = useState('')
-  const matches = data.assets.filter(a =>
-    (a.symbol+' '+(names[a.symbol]??'')).toLowerCase().includes(term.trim().toLowerCase()))
-  function select(s:string) { if(edit)toggleWatch(s); else onSymbol(s) }
-  return <>
-    <label className="search-input"><Search size={17}/>
-      <input placeholder={t('Tìm BTC, Ethereum...')} aria-label={t('Tìm mã hoặc tên')} value={term}
-        onChange={e=>setTerm(e.target.value)} onKeyDown={e=>{if(e.key==='Enter' && matches.length) select(matches[0].symbol)}}/>
-    </label>
-    <div className="results">
-      {matches.length===0 && <p className="muted">{t('Không tìm thấy tài sản.')}</p>}
-      {matches.map(({symbol:s,sector})=><div className="result" key={s}>
-        <button onClick={()=>select(s)}><Coin symbol={s}/><b>{s}</b><span className="muted">{names[s]??sector}</span></button>
-        <button className="icon-btn star" aria-label={t('Theo dõi')+' '+s} aria-pressed={watchlist.includes(s)} onClick={()=>toggleWatch(s)}>
-          <Star size={17} fill={watchlist.includes(s)?'currentColor':'none'}/>
-        </button>
-      </div>)}
-    </div>
-  </>
+const defaults = ['BTC','ETH','SOL','BNB','XRP','DOGE']
+const watchKey = 'quantvision.watch'
+function readWatchlist() {
+  try {
+    const list = JSON.parse(localStorage.getItem(watchKey)??'null')
+    if (Array.isArray(list) && list.every(s=>typeof s==='string')) return list as string[]
+  } catch { /* Browser storage can be disabled. */ }
+  return defaults
 }
 
-const defaults = ['BTC','ETH','SOL','BNB','XRP','DOGE']
+// A new window with an opener inherits a copy of its session storage.
+const tabPrefix = 'quantvision.tab.'
+if (window.opener && history.length===1 &&
+    (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type==='navigate') {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith(tabPrefix)) sessionStorage.removeItem(key)
+    }
+  } catch { /* Fall back to in-memory settings. */ }
+}
 function stored<T,>(key:string, initial:T, check:(v:T)=>boolean) {
   try {
-    const value = JSON.parse(localStorage.getItem('quantvision.'+key)??'null')
+    const value = JSON.parse(sessionStorage.getItem(tabPrefix+key)??'null')
     if (check(value)) return value as T
   } catch { /* Browser storage can be disabled. */ }
   return initial
 }
 
-const themes = { glass:'Glass', gold:'Obsidian Gold', amethyst:'Amethyst', jade:'Jade' }
+const themes = { glass:'Glass', noir:'Noir', gold:'Obsidian Gold', amethyst:'Amethyst', jade:'Jade' }
+const defaultTheme = 'noir'
 const accents = { auto:'Theo giao diện', blue:'Xanh lam', mint:'Xanh ngọc', purple:'Tím', amber:'Vàng' }
 const backgrounds = {wave:'Sóng động',still:'Sóng tĩnh',plain:'Tối giản'}
 const densities = {standard:'Tiêu chuẩn',compact:'Thu gọn'}
@@ -176,17 +195,21 @@ const languages = {vi:'Tiếng Việt',en:'English'}
 const materials = {auto:'Theo giao diện',clear:'Trong',glass:'Kính',frost:'Kính mờ',solid:'Đặc'}
 const shaders = {off:'Tắt',mesh:'Mesh Drift',fluted:'Kính sọc'}
 const switches = {on:'Bật',off:'Tắt'}
+const motions = {auto:'Theo hệ thống',off:'Tắt'}
 const scrollbars = {hidden:'Ẩn',visible:'Hiện'}
 
-function preference(key:string, options:Record<string,string>) {
-  return stored(key,Object.keys(options)[0],v=>typeof v==='string' && Object.hasOwn(options,v))
+function preference(key:string, options:Record<string,string>, fallback=Object.keys(options)[0]) {
+  return stored(key,fallback,v=>typeof v==='string' && Object.hasOwn(options,v))
 }
 const initial = {
-  theme:preference('theme',themes), accent:preference('accent',accents),
+  theme:preference('theme',themes,defaultTheme), accent:preference('accent',accents),
   density:preference('density',densities), background:preference('background',backgrounds),
   language:preference('language',languages),
   material:preference('material',materials),shader:preference('shader',shaders),
   mirror:preference('mirror',switches),scrollbars:preference('scrollbars',scrollbars),
+  motion:preference('motion',motions),
+  focus:preference('focus',switches,'off'),
+  dock:preference('dock',{right:'Xếp dọc',bottom:'Xếp ngang'}),
 }
 type Preferences = typeof initial
 function applyPreferences({language,background,...style}:Preferences) {
@@ -196,7 +219,7 @@ function applyPreferences({language,background,...style}:Preferences) {
 }
 applyPreferences(initial)
 
-function Appearance({prefs,update}:{prefs:Preferences;update:(change:Partial<Preferences>)=>void}) {
+function Appearance({prefs,update,editColors}:{prefs:Preferences;update:(change:Partial<Preferences>)=>void;editColors:()=>void}) {
   function choices(key:keyof Preferences, label:string, items:Record<string,string>) {
     return <div className="setting-line">
       <span>{t(label)}</span>
@@ -213,8 +236,8 @@ function Appearance({prefs,update}:{prefs:Preferences;update:(change:Partial<Pre
     <div className="look">
     {choices('language','Ngôn ngữ',languages)}
     <div className="theme-heading"><span>{t('Giao diện')}</span>
-      <button className="text-link" onClick={()=>update({theme:'glass',accent:'auto',density:'standard',background:'wave',
-        material:'auto',shader:'off',mirror:'on',scrollbars:'hidden'})}>
+      <button className="text-link" onClick={()=>update({theme:defaultTheme,accent:'auto',density:'standard',background:'wave',
+        material:'auto',shader:'off',mirror:'on',scrollbars:'hidden',motion:'auto',focus:'off',dock:'right'})}>
         {t('Đặt lại giao diện')}
       </button>
     </div>
@@ -240,6 +263,8 @@ function Appearance({prefs,update}:{prefs:Preferences;update:(change:Partial<Pre
       {choices('shader','Shader',shaders)}
       {choices('material','Chất liệu',materials)}
       {choices('mirror','Phản chiếu',switches)}
+      {choices('motion','Chuyển động',motions)}
+      <button className="btn edit-colors" onClick={editColors}><CandlestickChart size={16}/>{t('Màu biểu đồ')}</button>
       <small>{t('Kéo tay nắm trên thẻ để đổi vị trí. Nhấn tay nắm để xem cách sắp xếp.')}</small>
     </div>
   </div>
@@ -260,13 +285,36 @@ function App() {
     applyPreferences(next)
     setPrefs(next)
   }
-  const [chosen,setChosen] = useState('BTC')
-  const [modal,open] = useState<'search'|'settings'|'watch'|null>(null)
-  const [watchlist,watch] = useState(()=>stored('watch',defaults,v=>Array.isArray(v)&&v.every(s=>typeof s==='string')))
+  const [chosen,setChosen] = useState(()=>stored('symbol','BTC',v=>typeof v==='string'))
+  const [chartDays,setChartDays] = useState(()=>stored<number>('chartDays',90,v=>[7,30,90].includes(v)))
+  const [studies,setStudies] = useState(()=>stored('studies',[7],v=>Array.isArray(v)&&v.every(n=>n===7||n===30)))
+  const [candleMode,setCandleMode] = useState(()=>stored<boolean|null>('candleMode',null,v=>typeof v==='boolean'))
+  const quickMarker=useSlidingMarker()
+  const [modal,setModal] = useState<DialogName>('search')
+  const [visible,setVisible] = useState(false)
+  function open(next:typeof modal|null) {
+    if(next) setModal(next)
+    setVisible(next!==null)
+  }
+  const [watchlist,setWatchlist] = useState(readWatchlist)
   const [storageError,setStorageError] = useState(false)
+  function saveWatchlist(next:string[]) {
+    setWatchlist(next)
+    try { localStorage.setItem(watchKey,JSON.stringify(next)) } catch { setStorageError(true) }
+  }
+  useEffect(()=>{
+    function syncWatchlist(event:StorageEvent) {
+      if (event.key===watchKey) setWatchlist(readWatchlist())
+    }
+    window.addEventListener('storage',syncWatchlist)
+    return ()=>window.removeEventListener('storage',syncWatchlist)
+  },[])
   const {data,dataUpdatedAt,isFetching,isError,refetch,error} = useQuery({queryKey:['snapshot'],queryFn:fetchSnapshot,
     retry:1,staleTime:60_000,refetchInterval:query=> query.state.data?.preview === false ? 60_000 : false})
   const [heading,kicker,,View] = pages[page]
+  const section = sections.find(([,ids])=>ids.includes(page))
+  const titles={settings:'Cài đặt',watch:'Danh sách theo dõi',search:'Tìm tài sản hoặc trang',colors:'Màu biểu đồ',
+    notes:'Ghi chú nhanh',csv:'Xuất dữ liệu CSV',convert:'Quy đổi nhanh'}
   const title = t(heading)
   useEffect(()=>{
     document.title = title+' · QuantVision'
@@ -280,23 +328,23 @@ function App() {
   },[title])
   useEffect(()=>{
     try {
-      localStorage.setItem('quantvision.watch',JSON.stringify(watchlist))
-      for (const [key,value] of Object.entries(prefs)) {
-        localStorage.setItem('quantvision.'+key,JSON.stringify(value))
+      for (const [key,value] of Object.entries({...prefs,symbol:chosen,chartDays,studies,candleMode})) {
+        sessionStorage.setItem(tabPrefix+key,JSON.stringify(value))
       }
     } catch {setStorageError(true)}
-  },[watchlist,prefs])
+  },[prefs,chosen,chartDays,studies,candleMode])
   if (!data) return <div className="loading" role="status"><img src="/mark.svg" width="50" alt="QuantVision"/>
     {isError ? <><h2>{t('Không thể tải dữ liệu')}</h2><span className="muted">{t(error.message)}</span>
       <button className="btn" onClick={()=>refetch()}>{t('Thử lại')}</button></> : t('Đang tải dữ liệu thị trường…')}</div>
   const symbol = data.assets.some(a=>a.symbol===chosen) ? chosen : data.assets[0].symbol
   const props:PageProps & {readAt:number} = {data,symbol,watchlist,readAt:dataUpdatedAt,
     onSymbol:s=>{setChosen(s); if(!['flow','terminal','asset','overview','risk','momentum','sessions','exposure'].includes(page)) location.hash='asset'},
-    toggleWatch:s=>watch(list=>list.includes(s)?list.filter(v=>v!==s):[...list,s]),
+    toggleWatch:s=>saveWatchlist(watchlist.includes(s)?watchlist.filter(v=>v!==s):[...watchlist,s]),
   }
 
+  const focused=prefs.focus==='on'
   return <>
-    {prefs.shader!=='off' && <Shader mode={prefs.shader} accent={theme+accent}/>}
+    {!focused && prefs.shader!=='off' && <Shader mode={prefs.shader} accent={theme+accent} animated={prefs.motion!=='off'}/>}
     <header><div className="container-wide topbar">
       <Navigation page={page}/>
       <div className="tools">
@@ -309,7 +357,7 @@ function App() {
     </div></header>
     <main className="container-wide">
       <div className="hero">
-        {background!=='plain' && <Wave animated={background==='wave'} palette={theme+accent}/>}
+        {!focused && background!=='plain' && <Wave animated={background==='wave' && prefs.motion!=='off'} palette={theme+accent}/>}
         <div key={page} className="page-title"><div className="eyebrow kicker">{systemPages.includes(page) ? 'QuantVision · '+t('Hệ thống') : prefs.language==='en' ? 'QuantVision · '+(kicker.startsWith('Quant')?'Quant':'Crypto & DeFi') : kicker}</div><h1>{title}</h1></div>
         <div className="source-tools">
           <a className="source" href="#health" title={t('Nguồn và chất lượng dữ liệu')}>
@@ -320,39 +368,52 @@ function App() {
           </button>
         </div>
       </div>
-      {systemPages.includes(page) && <div className="system-tabs" role="navigation" aria-label={t('Hệ thống')}>
-        {systemPages.map(id=>{
-          const [label,,Icon]=pages[id]
-          return <a key={id} href={'#'+id} aria-current={page===id?'page':undefined}><Icon size={16}/>{t(label)}</a>
-        })}
-      </div>}
+      {section && <SectionTabs key={section[0]} label={section[0]} selected={section[1].indexOf(page)}
+        items={section[1].map(id=>[tabLabels[id]??pages[id][0],pages[id][2],id])}/>}
       {isError && <p role="alert" className="warning">{t('Không thể làm mới. Đang hiển thị lần tải thành công gần nhất.')}</p>}
-      {storageError && <p className="warning">{t('Trình duyệt chặn lưu tùy chọn. Các thay đổi chỉ có hiệu lực trong tab này.')}</p>}
+      {storageError && <p className="warning" role="alert">{t('Không thể lưu thay đổi. Bạn có thể mất thay đổi khi tải lại trang.')}</p>}
       <div className="page" key={page} onPointerDown={panTable} onPointerMove={e=>{
-        if(prefs.mirror!=='on'||e.pointerType!=='mouse'||e.buttons)return
+        if(prefs.mirror!=='on'||e.pointerType!=='mouse'||e.buttons||!motionAllowed())return
         const panel=(e.target as Element).closest<HTMLElement>('.kpi,.panel')
         if(!panel)return
         const rect=panel.getBoundingClientRect()
         panel.style.setProperty('--gleam-x',e.clientX-rect.left+'px')
         panel.style.setProperty('--gleam-y',e.clientY-rect.top+'px')
       }}>
-        {page==='overview' || page==='terminal' ?
-          <View {...props} editWatch={()=>open('watch')}/> : <View {...props}/>}
+        <View {...props} editWatch={()=>open('watch')} days={chartDays} setDays={setChartDays}
+          candles={candleMode??page==='terminal'} setCandles={setCandleMode}
+          studies={studies} setStudies={setStudies} editColors={()=>open('colors')}/>
       </div>
       <footer><span>QuantVision · Crypto & DeFi</span>
         <a href="#health"><Activity size={15}/> {t('Chất lượng dữ liệu')}</a>
       </footer>
     </main>
-    {modal && <Modal title={modal==='settings'?t('Cài đặt'):modal==='watch'?t('Danh sách theo dõi'):t('Tìm tài sản')} close={()=>open(null)}>
-      {modal==='settings' ? <>
-        <Appearance prefs={prefs} update={update}/>
+    <div className="bottom-tools">
+    <div ref={quickMarker} className="quick-nav" role="navigation" aria-label={t('Điều hướng nhanh')}>
+      {shortcuts.map(([id,label])=>{
+        const Icon=pages[id][2]
+        return <a key={id} href={'#'+id} aria-current={page===id?'page':undefined}>
+          <Icon size={19}/>{t(label)}
+        </a>
+      })}
+    </div>
+    <ToolDock open={open} horizontal={prefs.dock==='bottom'} focused={focused} toggleFocus={()=>update({focus:focused?'off':'on'})}
+      rotate={()=>update({dock:prefs.dock==='right'?'bottom':'right'})}/>
+    </div>
+    <Modal visible={visible} title={t(titles[modal])} close={()=>open(null)}>
+      {modal==='csv' ? <CsvExport data={data} watchlist={watchlist} close={()=>open(null)}/> :
+        modal==='convert' ? <Converter data={data} symbol={symbol}/> :
+        modal==='colors' ? <ChartColors/> : modal==='notes' ? <Notes/> : modal==='settings' ? <>
+        <Appearance prefs={prefs} update={update} editColors={()=>open('colors')}/>
         <div className="pref-row"><div><b>{t('Theo dõi')} {watchlist.length} {t('mã')}</b><small>{t('Được lưu trong trình duyệt này')}</small></div>
-          <button className="btn" onClick={()=>watch(defaults)}>{t('Về mặc định')}</button></div>
+          <button className="btn" onClick={()=>saveWatchlist(defaults)}>{t('Về mặc định')}</button></div>
         <a className="pref-row" href="#health" onClick={()=>open(null)}><Activity size={18}/>{t('Nguồn và chất lượng dữ liệu')}</a>
-      </> : <SearchList {...props} edit={modal==='watch'} onSymbol={s=>{setChosen(s);open(null);location.hash='asset'}}/>}
-    </Modal>}
+      </> : <SearchList {...props} edit={modal==='watch'} destinations={destinations}
+        onPage={id=>{open(null);location.hash=id}}
+        onSymbol={s=>{setChosen(s);open(null);location.hash='asset'}}/>}
+    </Modal>
   </>
 }
 
 const client = new QueryClient()
-createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><App/></QueryClientProvider>)
+createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><ChartColorProvider><App/></ChartColorProvider></QueryClientProvider>)
