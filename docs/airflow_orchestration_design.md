@@ -4,7 +4,7 @@
 
 ## DAG hiện có
 
-Trong [infra/dags](../infra/dags/) hiện có [crypto_quant_platform_check.py](../infra/dags/crypto_quant_platform_check.py). Đây là DAG kiểm tra hạ tầng, gồm đúng một task `verify_runtime`. Nghiệp vụ ingest đang đi qua CLI. Các DAG ở phần sau là thiết kế. Không cần bật scheduler để học phần này.
+Trong [infra/dags](../infra/dags/) có bốn DAG theo lịch và một DAG kiểm tra hạ tầng thủ công. Hai batch gọi CLI ingestion, kiểm tra Bronze rồi dùng Cosmos để dựng nhóm task dbt. Bảng dưới mô tả riêng [crypto_quant_platform_check.py](../infra/dags/crypto_quant_platform_check.py) với task `verify_runtime`.
 
 | Đọc dòng cấu hình | Ý nghĩa khi vận hành |
 |---|---|
@@ -82,16 +82,26 @@ flowchart TD
 
 Đây là cây quyết định cho việc thiết kế DAG. Chỉ retry khi lỗi có khả năng tự hết. Lỗi schema, sai danh tính hoặc dữ liệu mâu thuẫn cần được điều tra trước. Tránh retry cả lượt chỉ để sửa một lỗi SQL khi Raw và Bronze vẫn hợp lệ.
 
-## Bốn DAG dự kiến
+## Bốn DAG theo lịch
 
-Tên dưới đây là tên rút gọn, khi triển khai dùng tiền tố `crypto_quant_`. Lịch UTC là đề xuất, chưa kích hoạt.
+Tên thật có tiền tố `crypto_quant_`. Kiểm tra trạng thái pause và scheduler trên Airflow trước khi vận hành. Hai batch kết thúc ở DuckDB, chưa có bước publish sang Serving.
 
-| Luồng | Cron UTC dự kiến | Trình tự và giới hạn |
+| Luồng | Cron UTC | Trình tự và giới hạn |
 |---|---|---|
-| `batch_hourly` | `5 * * * *` | Kiểm khóa → Binance 1h → audit → dbt nhóm giờ → kiểm độ phủ → cập nhật baseline khi Gold sẵn sàng |
-| `batch_daily` | `15 0 * * *` | Nến ngày Binance và OKX → snapshot DeFi hiện tại → dbt ngày → đối soát → công bố nếu đạt |
-| `watchdog` | `30 * * * *` | Đọc run và độ trễ từng mã, phát hiện job mất hoặc snapshot trễ. Không tự điều chỉnh watermark |
+| [batch_hourly](../infra/dags/crypto_quant_batch_hourly.py) | `5 * * * *` | Binance 1h → audit → freshness 1h → Cosmos `+tag:hourly` → `dbt_hourly_tests` → `refresh_ops_hourly` |
+| [batch_daily](../infra/dags/crypto_quant_batch_daily.py) | `15 0 * * *` | Nhập snapshot chờ → Binance, OKX và DeFi → audit → freshness → Cosmos `+tag:daily +tag:ops` → `dbt_daily_tests` |
+| `watchdog` | `30 * * * *` | Đọc bảng Ops và audit trên DuckDB. Kiểm độ trễ từng mã và tuổi lần đánh giá. |
 | `maintenance` | `0 2 * * *` | Kiểm dung lượng, backup và khả năng khôi phục dữ liệu Crypto. Giữ nguyên metadata Airflow dùng chung |
+
+### Đọc graph Cosmos và xử lý tranh chấp DuckDB
+
+[Hàm dùng chung](../infra/dags/_crypto_quant_common.py) đọc `infra/dags/.cosmos/manifest.json`. Khi đổi model hoặc tag, tạo lại manifest từ cùng phiên bản dbt và code với image, rồi đối chiếu task và các cạnh phụ thuộc. Mã SHA-256 trong môi trường task giúp nhận diện manifest đã dùng khi parse.
+
+- Mở nhóm `dbt_hourly` để thấy 1 seed, 1 snapshot và 7 model. Nhóm `dbt_daily` có 1 seed, 1 snapshot và 21 model. Dấu `+` phía trước tag lấy cả các phụ thuộc đầu vào.
+- Mỗi node gọi một lệnh trong container theo ngân sách `platform_memory`. Test chạy một lượt sau nhóm, cùng selector và mốc UTC. Nếu test lỗi, kiểm tra cả các bảng đã ghi trước đó. Hourly chỉ làm mới hai bảng Ops sau khi test đạt.
+- Hai DAG cùng gắn thư mục `/data/duckdb`. Mỗi lệnh ghi giữ khóa độc quyền `flock`, kể cả test có lưu lỗi và bước làm mới Ops. Watchdog và Maintenance giữ khóa đọc dùng chung. Freshness đọc Parquet với DuckDB trong RAM.
+- Quá 120 giây chờ khóa, lệnh thất bại trước khi mở catalog. Kiểm tra task đang giữ khóa và file WAL nếu lần ghi trước bị ngắt. Không xóa WAL để ép chạy. Khi chạy lại, giữ nguyên cutoff và kiểm tra lại các task phụ thuộc.
+- Khóa được nhả khi lệnh kết thúc. Các DAG có thể xen kẽ giữa hai model, nên toàn bộ lượt chưa có tính nguyên tử. CLI ngoài DAG phải phối hợp cùng khóa hoặc dùng bản sao riêng. Tránh chạy dbt trực tiếp trên Windows vào cùng file khi lịch đang hoạt động.
 
 ### Ví dụ mất ba giờ
 
