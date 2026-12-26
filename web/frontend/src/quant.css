@@ -7,6 +7,16 @@
 .quant-tools select,.quant-tools .tabs {background:var(--panel)}
 .quant-tools .btn {gap:6px;padding:7px 10px}
 .quant-split {display:grid;grid-template-columns:minmax(0,1.9fr) minmax(305px,1fr);gap:18px}
+.driver-board .tabs {max-width:100%;overflow-x:auto}
+.driver-row {display:grid;grid-template-columns:1.45fr 1fr 1fr;gap:6px;width:100%;text-align:right;align-items:center;padding:9px;font-size:13px}
+.driver-row>:first-child {text-align:left}
+.driver-row small {display:block;font-size:11px;color:var(--muted)}
+.driver-row span small {margin-top:3px}
+button.driver-row {border-top:1px solid var(--line)}
+button.driver-row:is(:hover,[aria-pressed=true]) {background:color-mix(in srgb,var(--gold) 9%,transparent)}
+button.driver-row[aria-pressed=true] {box-shadow:inset 2px 0 var(--gold)}
+.driver-table {max-height:408px;margin-top:14px}
+.driver-table th {position:sticky;top:0;background:var(--surface)}
 .quant-legend {color:var(--muted);font-size:12px;gap:8px 18px}
 .quant-legend span {gap:6px}
 .quant-legend i,.q-allocation i {width:9px;height:9px;border-radius:50%}
