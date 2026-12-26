@@ -6,10 +6,11 @@ from pydantic import TypeAdapter, ValidationError
 
 from src.providers.market import DAY, HOUR, candle_profile, fundamental_profile, listing_coverage, mapped_rows
 from src.common.lake_writer import business_values, json_bytes
-from src.ingestion.schemas import METRICS, Amount, CandleBar
+from src.ingestion.schemas import METRICS, SIGNED_METRICS, Amount, CandleBar, SignedAmount
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 AMOUNT = TypeAdapter(Amount)
+SIGNED_AMOUNT = TypeAdapter(SignedAmount)
 
 
 def stamp(ms):
@@ -88,7 +89,8 @@ def fundamental_row(asset, bulk, provenance, policy):
         metadata[name] = [{k: r[k] for k in ["id", "slug", "name", "category", "parentProtocol", "mcap", "wrongLiquidity", "misrepresentedTokens"] if k in r}
                           for r in mapped_rows(rows, selector, chain=name == "chains")]
     row = {"symbol": asset["symbol"], "snapshot_dt": received.date(), "sector": asset["sector"],
-           **{k: AMOUNT.validate_python(metrics[k]["value"]) if metrics[k]["value"] is not None else None for k in METRICS},
+           **{k: (SIGNED_AMOUNT if k in SIGNED_METRICS else AMOUNT).validate_python(metrics[k]["value"])
+              if metrics[k]["value"] is not None else None for k in METRICS},
            "tvl_source_kind": "chain" if asset["chain_name"] else ("protocol" if asset["tvl_slug"] else "none"),
            "metrics_json": json.dumps(metrics, sort_keys=True), "source_metadata_json": json_bytes(metadata).decode(),
            "_ingested_at": received, "_run_id": next(iter(provenance.values()))["run_id"],
