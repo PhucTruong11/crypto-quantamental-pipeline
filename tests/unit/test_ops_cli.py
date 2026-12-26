@@ -1,0 +1,153 @@
+"""Unit tests for read-only watchdog and SHA-256 backup maintenance CLIs."""
+import json
+from datetime import UTC, datetime
+
+import duckdb
+import pytest
+
+from src.ops import maintenance, watchdog
+
+
+def _seed_ops_db(path, *, evaluated_at="2026-12-24T04:00:00+00:00", stale_series=0, pipeline_status="HEALTHY"):
+    with duckdb.connect(str(path)) as conn:
+        conn.execute("CREATE SCHEMA main_ops")
+        conn.execute("CREATE SCHEMA main_audit")
+        conn.execute(
+            """
+            CREATE TABLE main_ops.ops_quality_summary (
+                as_of_dt DATE,
+                evaluated_at_utc TIMESTAMPTZ,
+                total_assets INTEGER,
+                ranked_assets INTEGER,
+                partial_assets INTEGER,
+                stale_fundamental_assets INTEGER,
+                fresh_series INTEGER,
+                warn_series INTEGER,
+                stale_series INTEGER,
+                not_configured_series INTEGER,
+                okx_outliers_total INTEGER,
+                pipeline_status VARCHAR
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO main_ops.ops_quality_summary VALUES (
+                DATE '2026-12-23', CAST(? AS TIMESTAMPTZ),
+                50, 30, 20, 0, ?, 0, ?, 14, 1, ?
+            )
+            """,
+            [evaluated_at, 186 - stale_series, stale_series, pipeline_status],
+        )
+        conn.execute(
+            """
+            CREATE TABLE main_ops.ops_symbol_freshness (
+                symbol VARCHAR,
+                sector VARCHAR,
+                dataset VARCHAR,
+                is_configured BOOLEAN,
+                latest_ts TIMESTAMPTZ,
+                latest_ingested_at TIMESTAMPTZ,
+                lag_hours INTEGER,
+                freshness_status VARCHAR,
+                evaluated_at_utc TIMESTAMPTZ
+            )
+            """
+        )
+        if stale_series > 0:
+            conn.execute(
+                """
+                INSERT INTO main_ops.ops_symbol_freshness VALUES (
+                    'SOL', 'Layer1', 'binance_ohlcv_1h', TRUE,
+                    CAST('2026-12-23T10:00:00+00:00' AS TIMESTAMPTZ),
+                    CAST('2026-12-23T11:05:00+00:00' AS TIMESTAMPTZ),
+                    18, 'STALE', CAST(? AS TIMESTAMPTZ)
+                )
+                """,
+                [evaluated_at],
+            )
+            conn.execute("CREATE TABLE main_audit.assert_no_stale_active_symbols (symbol VARCHAR)")
+            conn.execute("INSERT INTO main_audit.assert_no_stale_active_symbols VALUES ('SOL')")
+
+
+def test_watchdog_healthy_returns_zero(tmp_path, capsys):
+    db_path = tmp_path / "gold.duckdb"
+    _seed_ops_db(db_path)
+    code = watchdog.main(
+        ["--duckdb-path", str(db_path), "--max-lag-hours", "3", "--as-of", "2026-12-24T05:30:00Z"]
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert payload["status"] == "healthy"
+    assert payload["issues"] == []
+    assert payload["summary"]["evaluation_age_hours"] == 1.5
+
+
+def test_watchdog_catches_stale_symbol_and_audit_rows(tmp_path, capsys):
+    db_path = tmp_path / "gold.duckdb"
+    _seed_ops_db(db_path, stale_series=1, pipeline_status="DEGRADED")
+    code = watchdog.main(
+        ["--duckdb-path", str(db_path), "--max-lag-hours", "3", "--as-of", "2026-12-24T05:00:00Z"]
+    )
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 2
+    assert payload["status"] == "degraded"
+    assert any("stale_series=1" in item for item in payload["issues"])
+    assert payload["non_fresh_series"][0]["symbol"] == "SOL"
+    assert payload["audit_tables"]["assert_no_stale_active_symbols"] == 1
+
+
+def test_watchdog_catches_stale_evaluation_lag(tmp_path):
+    db_path = tmp_path / "gold.duckdb"
+    _seed_ops_db(db_path, evaluated_at="2026-12-24T04:00:00+00:00")
+    report = watchdog.inspect_health(
+        db_path, max_lag_hours=3, as_of_utc=datetime(2026, 12, 24, 10, 0, tzinfo=UTC)
+    )
+    assert report["status"] == "degraded"
+    assert any("evaluation_age_hours=6.0>3.0" in item for item in report["issues"])
+
+
+def test_watchdog_missing_db_returns_degraded(tmp_path):
+    report = watchdog.inspect_health(tmp_path / "missing.duckdb")
+    assert report["status"] == "degraded"
+    assert "missing_duckdb_file" in report["issues"]
+
+
+def test_maintenance_backup_verify_restore_and_tamper_detection(tmp_path, capsys):
+    lake = tmp_path / "lake"
+    (lake / "bronze" / "binance_ohlcv_1h" / "dt=2026-12-24").mkdir(parents=True)
+    parquet_stub = lake / "bronze" / "binance_ohlcv_1h" / "dt=2026-12-24" / "part-0.parquet"
+    parquet_stub.write_bytes(b"PAR1stub")
+    (lake / ".lake-id").write_text("0123456789abcdef0123456789abcdef", encoding="utf-8")
+    (lake / "defillama_snapshots").mkdir(parents=True)
+    (lake / "defillama_snapshots" / "2026-12-24.json").write_text('{"run_id":"r1"}', encoding="utf-8")
+
+    db_path = tmp_path / "gold.duckdb"
+    _seed_ops_db(db_path)
+    backup_root = tmp_path / "backups"
+
+    code = maintenance.main(
+        [
+            "--lake-root",
+            str(lake),
+            "--duckdb-path",
+            str(db_path),
+            "--backup-dir",
+            str(backup_root),
+            "--verify-restore",
+            "--keep-last",
+            "2",
+        ]
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert report["status"] == "ok"
+    assert report["bronze_parquet_files"] == 1
+    assert report["verification"]["verified_files"] == 4
+    assert report["verification"]["restored_duckdb_schemas"]["main_ops"] == 2
+
+    # Tamper with a backed-up file and confirm verify_backup_dir rejects it
+    tampered = next((backup_root / report["backup_dir"]).glob("lake/.lake-id"))
+    tampered.write_text("corrupted", encoding="utf-8")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        maintenance.verify_backup_dir(report["backup_dir"])
