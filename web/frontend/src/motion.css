@@ -1,0 +1,117 @@
+:root {--ease-out:cubic-bezier(.22,1,.36,1);--glide:cubic-bezier(.2,.75,.25,1)}
+
+@keyframes enter {from {opacity:0;transform:translateY(8px)}}
+@keyframes headline-in {
+  from {opacity:0;clip-path:inset(-.3em -.5em 72%);translate:0 .27em}
+  to {clip-path:inset(-.3em -.5em)}
+}
+@keyframes plot-sweep {
+  from {background-position:-50% 0}
+  to {background-position:150% 0}
+}
+@keyframes expand-bar {from {transform:scaleX(0)}}
+@keyframes reveal {from {clip-path:inset(-5px 100% -5px -5px)} to {clip-path:inset(-5px)}}
+@keyframes fade-in {from {opacity:0}}
+@keyframes fade-out {to {opacity:0}}
+@keyframes open-dialog {from {opacity:0;transform:translate(-50%,calc(-50% + 12px)) scale(.98)}}
+@keyframes close-dialog {to {opacity:0;transform:translate(-50%,calc(-50% + 5px)) scale(.99)}}
+@keyframes open-menu {from {opacity:0;scale:.975;translate:0 -4px}}
+@keyframes glide {
+  from {transform:translate(var(--from-x,0),var(--from-y,0)) scaleX(var(--from-width,1))}
+}
+@keyframes confirm {from {scale:.72} 60% {scale:1.12}}
+
+nav button[data-state=open] svg {rotate:180deg}
+.quick-nav a,.pipe-track button {position:relative}
+.quick-nav a[aria-current]::after,.pipe-track button[aria-pressed=true]::after {
+  content:"";position:absolute;inset:auto 0 0;height:2px;border-radius:3px;background:var(--gold)
+}
+.quick-nav a[aria-current]::after {inset:-4px 25% auto}
+.pipe-track button[aria-pressed=true] {box-shadow:none}
+
+@media(prefers-reduced-motion:no-preference) {
+  /* Keep the header, drag handles and keyboard targets stable during navigation. */
+  .page-title .kicker {animation:enter .24s var(--ease-out)}
+  .page-title h1 {animation:headline-in .39s var(--ease-out) 28ms backwards}
+  .page>:not(.indicators,.kpis),.indicators>.panel,.kpis>.kpi {
+    animation:enter .34s var(--ease-out) var(--delay,40ms) backwards
+  }
+  :is(.indicators,.kpis)>:nth-child(2) {--delay:70ms}
+  :is(.indicators,.kpis)>:nth-child(3) {--delay:100ms}
+  :is(.indicators,.kpis)>:nth-child(n+4) {--delay:130ms}
+  .indicators+.board,.kpis+.board {--delay:110ms}
+  .indicators :is(.spark,.breadth-bar) {animation:reveal .52s var(--glide) calc(var(--delay,40ms) + 75ms) backwards}
+  .map-rank,.map-sectors,.rs-save,.pipe-detail,.quote strong,.window-return {
+    animation:enter .24s var(--ease-out)
+  }
+  /* Only the highlight moves over the plot. Chart points and pointer targets stay put. */
+  .price-plot {position:relative;min-width:0}
+  .plot-sweep {
+    position:absolute;inset:0;pointer-events:none;
+    mask-image:linear-gradient(transparent,#000 15%,#000 80%,transparent);
+    background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--gold) 10%,transparent) 78%,transparent)
+      no-repeat 150% 0 / 32% 100%;
+    animation:plot-sweep .52s cubic-bezier(.32,.16,.28,1)
+  }
+  :is(.watch-rows,.rs-cards,#dock-actions)>:nth-child(2) {--lag:24ms}
+  :is(.watch-rows,.rs-cards,#dock-actions)>:nth-child(3) {--lag:48ms}
+  :is(.watch-rows,.rs-cards,#dock-actions)>:nth-child(4) {--lag:72ms}
+  :is(.watch-rows,.rs-cards,#dock-actions)>:nth-child(n+5) {--lag:96ms}
+  .watch-rows .watch-grid:nth-child(-n+7),.rs-cards article:nth-child(-n+8) {animation:fade-in .22s ease-out var(--lag,0s) backwards}
+  .watch-rows .watch-grid:nth-child(-n+7) .spark {animation:reveal .46s var(--glide) var(--lag,0s) backwards}
+  .rs-track i,.rs-axis i,.rank-bar i {transform-origin:left;animation:expand-bar .4s var(--glide) var(--lag,0s) backwards}
+  .rs-return.down .rs-axis i,.rank-bar i.down {transform-origin:right}
+  .q-ratio {animation:reveal .46s var(--glide)}
+  .q-ratio i {transition:flex-grow .26s var(--glide)}
+  .rs-filters [aria-pressed=true]>svg {animation:confirm .26s var(--glide)}
+  .tile-actions {animation:fade-in .15s ease-out}
+  .sample svg {animation:reveal .38s var(--glide)}
+  .lineage[data-paused=false] .relations {animation:enter .25s var(--ease-out) backwards}
+  .lineage .outputs .relations {animation-delay:70ms}
+
+  .nav-menu {transform-origin:var(--radix-dropdown-menu-content-transform-origin)}
+  .nav-menu[data-state=open] {animation:open-menu .16s var(--ease-out)}
+  .nav-menu[data-state=closed] {animation:fade-out .09s ease-in forwards;pointer-events:none}
+  .overlay[data-state=open] {animation:fade-in .18s ease-out}
+  .overlay[data-state=closed] {animation:fade-out .13s ease-in forwards}
+  .dialog[data-state=open] {animation:open-dialog .24s var(--ease-out)}
+  .dialog[data-state=closed] {animation:close-dialog .13s ease-in forwards;pointer-events:none}
+
+  /* Slide the marker between controls, including labels of different widths. */
+  html[data-theme] .sliding button[aria-pressed=true] {
+    background:none;box-shadow:none;position:relative;isolation:isolate
+  }
+  .sliding button[aria-pressed=true]::after {
+    content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;
+    background:color-mix(in srgb,var(--gold) 14%,transparent);
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold) 18%,transparent)
+  }
+  :is(nav .active,.sliding [aria-pressed=true],.watch-tabs [aria-pressed=true],.pipe-track [aria-pressed=true],
+    .system-tabs [aria-current],.system-tabs [aria-pressed=true],.quick-nav [aria-current])::after {
+    transform-origin:left;animation:glide .28s var(--glide)
+  }
+  .star[aria-pressed=true] svg,.rs-star[aria-pressed=true] svg,.studies i svg,.quick-nav a[aria-current] svg {
+    animation:confirm .26s var(--glide)
+  }
+  .icon-btn,.btn,.tabs button,.system-tabs a,.nav-menu a,.quick-nav a,.tiles button,.palette .result,.theme-picker button {
+    transition:background-color .16s,color .16s,border-color .16s,scale .16s var(--glide)
+  }
+  nav button svg,.nav-menu a svg,.indicator-title svg,.watch-link svg,.text-link svg,.grip svg {
+    transition:rotate .22s var(--glide),translate .2s var(--glide),color .16s,opacity .16s
+  }
+  html:not([data-motion=off]) :is(.icon-btn,.btn,.tabs button,.quick-nav a,.tiles button,.theme-picker button):active {scale:.96}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .indicators .panel {transition:translate .22s var(--glide),border-color .18s}
+  html:not([data-motion=off]) {
+    & .indicators a:hover {translate:0 -3px}
+    & .indicators a:hover .indicator-title svg:last-child {translate:2px -2px}
+    & :is(.nav-menu a[data-highlighted],.watch-link:hover,.text-link:hover) svg {translate:3px}
+    & .tiles button:hover {scale:1.025}
+    & .grip:hover svg {translate:0 -2px}
+  }
+}
+html[data-motion=off] .pipe-pause {display:none}
+html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *::after {
+  animation:none!important;transition:none!important
+}

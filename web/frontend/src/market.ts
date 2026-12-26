@@ -1,5 +1,29 @@
 import type { Bar, Snapshot } from './types'
 
+export const csvColumns = {
+  open:['open_usdt','Mở cửa'], high:['high_usdt','Cao nhất'],
+  low:['low_usdt','Thấp nhất'], close:['close_usdt','Đóng cửa'],
+  volume:['volume_usdt','Giá trị giao dịch'], change_1d:['return_1d','Lợi suất 1 ngày'],
+  buy:['taker_buy_ratio','Tỷ lệ mua chủ động'], okx:['okx_close_usdt','Đóng cửa OKX'],
+}
+export type CSVField = keyof typeof csvColumns
+export const defaultFields:CSVField[] = ['open','high','low','close','volume','change_1d']
+
+export function watchlistCSV({bars,release}:Pick<Snapshot,'bars'|'release'>,symbols:string[],
+  fields:CSVField[]=defaultFields,days=1){
+  const rows=[['day_utc','symbol',...fields.map(k=>csvColumns[k][0])].join(',')]
+  // Restrict text cells to dates and asset codes so spreadsheets never evaluate formulas.
+  const dates=/^\d{4}-\d{2}-\d{2}$/.test(release)?calendar(release,days-1):['']
+  for(const symbol of symbols){
+    if(!/^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u.test(symbol)) continue
+    seriesFor(bars,symbol,dates).forEach((bar,i)=>{
+      const values=fields.map(k=>Number.isFinite(bar?.[k])?bar?.[k]:'')
+      rows.push([dates[i],symbol,...values].join(','))
+    })
+  }
+  return rows.join('\r\n')
+}
+
 export function flowWindow(flow: NonNullable<Snapshot['flow']>, symbol: string, hours: number) {
   if (!flow.length) return []
   const latest = Math.max(...flow.map(r => Date.parse(r.bar_ts)))
@@ -23,6 +47,15 @@ export function seriesFor(rows: Bar[], symbol: string, dates: string[]) {
 function valid(n: number | null): n is number { return n != null && Number.isFinite(n) }
 function mean(values: number[]) {
   return values.length ? values.reduce((a,b) => a+b,0) / values.length : null
+}
+
+// The calendar contains one entry per UTC day, including missing candles.
+export function movingAverage(closes:(number|null)[], period:number) {
+  return closes.map((_,i)=>{
+    if(i+1<period) return null
+    const window=closes.slice(i+1-period,i+1)
+    return window.every((n):n is number=>valid(n)&&n>0) ? mean(window) : null
+  })
 }
 export function summarize(bars: Bar[]) {
   const changes = bars.map(b => b.change_1d).filter(valid)

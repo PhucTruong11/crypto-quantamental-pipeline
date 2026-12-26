@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Compare, Defi, Screener, Sectors, comparePrices, metricTotal } from './Research'
+import { Compare, Defi, Screener, Sectors, comparePrices, metricTotal, parsePresets } from './Research'
 import type { Bar, PageProps } from './types'
 
 const bars = [
@@ -11,6 +11,16 @@ const bars = [
   { symbol: 'A', day: '2024-02-29', close: 8 },
   { symbol: 'B', day: '2024-02-28', close: 20 },
 ] as Bar[]
+
+test('saved filters retain valid sorts without accepting stale column IDs or malformed preferences', () => {
+  const preset = { name: 'My list', search: '', sector: 'DeFi', status: 'PARTIAL', watched: true,
+    sorting: [{ id: 'score', desc: true }, { id: 'symbol', desc: false }] }
+  expect(parsePresets('[')).toEqual([])
+  expect(parsePresets('{}')).toEqual([])
+  expect(parsePresets(JSON.stringify([null, { ...preset, watched: 'true' }, { ...preset, status: 'obsolete' },
+    { ...preset, sorting: [{ id: 'removed', desc: true }] }, { ...preset, sorting: [null] },
+    preset, preset]))).toEqual([preset])
+})
 
 test('missing UTC closes break every line and only the affected daily returns', () => {
   const { dates, series } = comparePrices(bars, ['A', 'B'], '2024-03-01', 2)

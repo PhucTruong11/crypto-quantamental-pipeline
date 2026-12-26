@@ -10,6 +10,21 @@
 .rs-controls { display: flex; flex-wrap: wrap; gap: 10px; }
 .rs-controls > .tabs { margin-left: auto; }
 .rs-controls > h2 { margin-right: auto; }
+.rs-filters .btn[aria-pressed=true], .rs-presets [aria-pressed=true] {
+  background: color-mix(in srgb,var(--gold) 12%,transparent); color: var(--gold);
+}
+.rs-filters .btn[aria-pressed=true] { border-color: color-mix(in srgb,var(--gold) 52%,var(--line)); }
+.rs-save, .rs-presets, .rs-card-sort, .rs-card-sort label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rs-save, .rs-presets, .rs-card-sort { margin-top: 12px; }
+.rs-save input { width: 16rem; min-width: 0; }
+.rs-presets span { display: inline-flex; max-width: 100%; border: 1px solid var(--line); border-radius: 9px; }
+.rs-presets button { min-height: 34px; padding: 0 10px; font-weight: 550; font-size: 12px; }
+.rs-presets button:first-child { overflow-wrap: anywhere; border-radius: 8px 0 0 8px; }
+.rs-presets button:last-child { color: var(--muted); border-left: 1px solid var(--line); }
+.rs-presets button:hover { color: var(--gold); }
+.rs-presets button:last-child:hover { color: var(--down); }
+.rs-card-sort label { font-size: 12px; color: var(--muted); }
+.rs-card-sort select { color: var(--text); }
 .rs-controls select, .rs-search, .rs-choice {
   max-width: 100%; min-height: 38px; padding: 0 11px; background: var(--bg);
   border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-size: 13px;
@@ -61,6 +76,16 @@
 @media (max-width: 720px) {
   .rs-search { width: 100%; }
   .rs-controls > select { flex: 1; }
+  .rs-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .rs-filters .rs-search { grid-column: span 2; }
+  .rs-filters .btn, .rs-filters select { font-size: 12px; padding: 8px; gap: 5px; }
+  .rs-filters .btn, .rs-filters select, .rs-filters .rs-search { min-height: 42px; }
+  .rs-filters > .tabs { width: 100%; }
+  .rs-filters > .tabs button { flex: 1; min-height: 34px; }
+  .rs-save input { flex: 1 1 130px; width: 0; }
+  .rs-save .btn, .rs-card-sort .btn { padding: 8px 10px; }
+  .rs-card-sort label { flex: 1; }
+  .rs-card-sort select { flex: 1; padding-inline: 6px; }
   .rs-controls > h2 { width: 100%; }
   .research .rs-totals { grid-template-columns: minmax(0,1fr); }
   .research .tabs { max-width: 100%; flex-wrap: wrap; }

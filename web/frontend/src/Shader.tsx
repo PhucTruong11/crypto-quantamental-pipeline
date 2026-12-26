@@ -23,7 +23,7 @@ void main(){
   gl_FragColor=vec4((a+b)*.85,1.);
 }`
 
-export function Shader({mode,accent}:{mode:string;accent:string}) {
+export function Shader({mode,accent,animated}:{mode:string;accent:string;animated:boolean}) {
   const host=useRef<HTMLCanvasElement>(null)
   useEffect(()=>{
     const canvas=host.current!
@@ -58,8 +58,8 @@ export function Shader({mode,accent}:{mode:string;accent:string}) {
     const reduce=matchMedia('(prefers-reduced-motion:reduce)')
     let frame=0, last=-1000
     const draw=(now:number)=>{
-      if(!reduce.matches) frame=requestAnimationFrame(draw)
-      if(now-last<42)return
+      if(animated&&!reduce.matches) frame=requestAnimationFrame(draw)
+      if(now-last<32)return
       last=now
       gl.uniform1f(time,now/1000)
       gl.drawArrays(gl.TRIANGLES,0,3)
@@ -71,7 +71,7 @@ export function Shader({mode,accent}:{mode:string;accent:string}) {
       gl.viewport(0,0,canvas.width,canvas.height)
       gl.uniform1f(ratio,innerWidth/innerHeight)
       last=-1000
-      draw(0)
+      draw(animated&&!reduce.matches?performance.now():0)
     }
     resize()
     window.addEventListener('resize',resize)
@@ -83,6 +83,6 @@ export function Shader({mode,accent}:{mode:string;accent:string}) {
       gl.deleteBuffer(buffer)
       gl.deleteProgram(program)
     }
-  },[mode,accent])
+  },[mode,accent,animated])
   return <canvas className="shader" aria-hidden="true" ref={host}/>
 }

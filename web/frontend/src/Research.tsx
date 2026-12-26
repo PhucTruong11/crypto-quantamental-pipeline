@@ -1,10 +1,11 @@
 import { Board } from './Board'
+import { SlidingTabs } from './SectionTabs'
 import { t } from './i18n'
-import { useMemo, useState } from 'react'
-import { createColumnHelper, flexRender, getCoreRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table'
-import { ArrowDown, ArrowUp, ArrowUpDown, LayoutGrid, List, RotateCcw, Search, Star, X } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { createColumnHelper, flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type SortingState } from '@tanstack/react-table'
+import { ArrowDown, ArrowUp, ArrowUpDown, Bookmark, LayoutGrid, List, RotateCcw, Search, Star, X } from 'lucide-react'
 import type { Asset, Bar, PageProps } from './types'
-import { Chart } from './Chart'
+import { Chart, noirPalette } from './Chart'
 import { Coin, names } from './Coin'
 import { compact, num, pct, price, shortDate, tone } from './format'
 import { calendar } from './market'
@@ -54,28 +55,67 @@ const columns = [
     <span title={row.original.freshness}>{dateLabel(row.original.snapshot)}</span> }),
 ]
 
+const presetKey = 'quantvision.screener.presets'
+const initialFilters = { search: '', sector: '', status: '', watched: false }
+const defaultOrder = [{ id: 'sector', desc: false }, { id: 'position', desc: false }]
+type Preset = typeof initialFilters & { name: string, sorting: SortingState }
+
+export function parsePresets(raw: string): Preset[] {
+  let saved
+  try { saved = JSON.parse(raw) } catch { return [] }
+  if (!Array.isArray(saved)) return []
+  const valid = new Map<string, Preset>()
+  const ids = new Set(columns.map(c => c.id ?? ('accessorKey' in c ? c.accessorKey : '')))
+  for (const preset of saved) {
+    if (typeof preset?.name !== 'string' || !preset.name.trim() || preset.name.length > 32 ||
+        typeof preset.search !== 'string' || typeof preset.sector !== 'string' || typeof preset.watched !== 'boolean' ||
+        typeof preset.status !== 'string' || (preset.status && !Object.hasOwn(rankLabels, preset.status)) ||
+        !Array.isArray(preset.sorting) || !preset.sorting.every((s: SortingState[number]) => ids.has(s?.id) && typeof s.desc === 'boolean')) continue
+    valid.set(preset.name, preset)
+  }
+  return [...valid.values()]
+}
+
 export function Screener({ data, onSymbol, watchlist, toggleWatch }: PageProps) {
-  const [search, setSearch] = useState('')
-  const [sector, setSector] = useState('')
-  const [status, setStatus] = useState('')
+  const [filters, setFilters] = useState(initialFilters)
+  const { search, sector, status, watched } = filters
+  const [presets, setPresets] = useState<Preset[]>(() => {
+    try { return parsePresets(localStorage.getItem(presetKey) ?? '[]') } catch { return [] }
+  })
+  const [draft, setDraft] = useState<string | null>(null)
+  const [storageError, setStorageError] = useState(false)
+  const saveButton = useRef<HTMLButtonElement>(null)
   const [cards, setCards] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches)
   const filtered = useMemo(() => data.assets.filter(a =>
-    (!sector || a.sector === sector) && (!status || a.status === status) &&
+    (!watched || watchlist.includes(a.symbol)) && (!sector || a.sector === sector) && (!status || a.status === status) &&
     (a.symbol + ' ' + (names[a.symbol] ?? '')).toUpperCase().includes(search.trim().toUpperCase())
-  ), [data.assets, sector, status, search])
+  ), [data.assets, sector, status, search, watched, watchlist])
   const table = useReactTable({
     columns, data: filtered, getRowId: a => a.symbol,
     getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(),
-    initialState: { sorting: [{ id: 'sector', desc: false }, { id: 'position', desc: false }] },
+    initialState: { sorting: defaultOrder },
     defaultColumn: { sortUndefined: 'last', sortingFn: 'basic' }, renderFallbackValue: '—',
   })
   const rows = table.getRowModel().rows
+  const sorting = table.getState().sorting
+  const primary = sorting[0]
+  const sameOrder = (order: SortingState) => order.length === sorting.length &&
+    order.every(({ id, desc }, i) => id === sorting[i].id && desc === sorting[i].desc)
+  const sortedBy = sorting.length === 1 ? primary.id : sameOrder(defaultOrder) ? '' : 'custom'
+  const active = presets.find(p => p.search === search && p.sector === sector && p.status === status &&
+    p.watched === watched && sameOrder(p.sorting))
 
-  function reset() {
-    setSearch('')
-    setSector('')
-    setStatus('')
-    table.resetSorting()
+  function closeForm() {
+    setDraft(null)
+    saveButton.current?.focus()
+  }
+  function persist(next: Preset[]) {
+    try {
+      localStorage.setItem(presetKey, JSON.stringify(next))
+      setPresets(next)
+      setStorageError(false)
+      closeForm()
+    } catch { setStorageError(true) }
   }
 
   function asset(symbol: string) {
@@ -88,21 +128,69 @@ export function Screener({ data, onSymbol, watchlist, toggleWatch }: PageProps) 
   }
 
   return <section className="panel research">
-    <div className="rs-controls">
+    <div className="rs-controls rs-filters">
       <label className="rs-search"><Search size={16} />
-        <input type="search" aria-label={t('Tìm mã')} placeholder={t('Tìm mã hoặc tên…')} value={search} onChange={e => setSearch(e.target.value)} />
+        <input type="search" aria-label={t('Tìm mã')} placeholder={t('Tìm mã hoặc tên…')} value={search} onChange={e => setFilters({ ...filters, search: e.target.value })} />
       </label>
-      <SectorFilter items={data.assets} value={sector} onChange={setSector} />
-      <select aria-label={t('Trạng thái xếp hạng')} value={status} onChange={e => setStatus(e.target.value)}>
+      <SectorFilter items={data.assets} value={sector} onChange={sector => setFilters({ ...filters, sector })} />
+      <select aria-label={t('Trạng thái xếp hạng')} value={status} onChange={e => setFilters({ ...filters, status: e.target.value })}>
         <option value="">{t('Mọi trạng thái')}</option>
         {Object.entries(rankLabels).map(([key, name]) => <option key={key} value={key}>{t(name)}</option>)}
       </select>
-      <button className="btn" onClick={reset}><RotateCcw size={14} />{t('Đặt lại')}</button>
-      <div className="tabs">
+      <button className="btn" aria-pressed={watched} onClick={() => setFilters({ ...filters, watched: !watched })}>
+        <Star size={15} fill={watched ? 'currentColor' : 'none'} />{t('Chỉ mã theo dõi')}
+      </button>
+      <button className="btn" onClick={() => { setFilters(initialFilters); table.resetSorting(); setDraft(null) }}>
+        <RotateCcw size={14} />{t('Đặt lại')}
+      </button>
+      <button className="btn" ref={saveButton} aria-expanded={draft !== null} onClick={() => setDraft(draft === null ? '' : null)}>
+        <Bookmark size={15} />{t('Lưu bộ lọc')}
+      </button>
+      <SlidingTabs>
         <button aria-label={t('Danh sách')} aria-pressed={!cards} className={!cards ? 'active' : ''} onClick={() => setCards(false)}><List size={17} /></button>
         <button aria-label={t('Dạng thẻ')} aria-pressed={cards} className={cards ? 'active' : ''} onClick={() => setCards(true)}><LayoutGrid size={17} /></button>
-      </div>
+      </SlidingTabs>
     </div>
+    {draft !== null && <form className="rs-save" onKeyDown={e => { if (e.key === 'Escape') closeForm() }}
+      onSubmit={e => {
+        e.preventDefault()
+        const name = draft.trim()
+        if (name) persist([{ ...filters, name, sorting }, ...presets.filter(p => p.name !== name)])
+      }}>
+      <input autoFocus aria-label={t('Tên bộ lọc')} placeholder={t('Tên bộ lọc')} maxLength={32}
+        value={draft} onChange={e => setDraft(e.target.value)} />
+      <button className="btn primary" disabled={!draft.trim()}>{presets.some(p => p.name === draft.trim()) ? t('Cập nhật') : t('Lưu')}</button>
+      <button className="btn" type="button" onClick={closeForm}>{t('Hủy')}</button>
+    </form>}
+    {storageError && <p className="rs-note" role="alert">{t('Không lưu được bộ lọc trên trình duyệt này.')}</p>}
+    {!!presets.length && <div className="rs-presets" role="group" aria-label={t('Bộ lọc đã lưu')}>
+      {presets.map(p => <span key={p.name}>
+        <button aria-pressed={p === active} onClick={() => {
+          setFilters({ search: p.search, sector: p.sector, status: p.status, watched: p.watched })
+          table.setSorting(p.sorting)
+          setDraft(null)
+        }}>{p.name}</button>
+        <button aria-label={t('Xóa bộ lọc')+' '+p.name} onClick={() => persist(presets.filter(item => item !== p))}><X size={14}/></button>
+      </span>)}
+    </div>}
+    {cards && <div className="rs-card-sort">
+      <label>{t('Sắp xếp theo')}
+        <select value={sortedBy} onChange={e => {
+          const id = e.target.value
+          if (id) table.setSorting([{ id, desc: ['score', 'factors', 'ret_7d', 'ret_30d', 'snapshot'].includes(id) }])
+          else table.resetSorting()
+        }}>
+          <option value="">{t('Mặc định')}</option>
+          {sortedBy === 'custom' && <option value="custom" disabled>{t(sorting.length ? 'Nhiều cột' : 'Chưa sắp xếp')}</option>}
+          {table.getFlatHeaders().map(h => <option key={h.id} value={h.id}>{t(h.column.columnDef.header as string)}</option>)}
+        </select>
+      </label>
+      <button className="btn" aria-label={t('Đảo thứ tự')} disabled={sorting.length !== 1}
+        title={sorting.length === 1 ? t(primary.desc ? 'Giảm dần' : 'Tăng dần') : undefined}
+        onClick={() => table.setSorting([{ ...primary, desc: !primary.desc }])}>
+        {primary?.desc ? <ArrowDown size={16}/> : <ArrowUp size={16}/>}
+      </button>
+    </div>}
     <p className="rs-note" role="status">{rows.length ? `${rows.length} / ${data.assets.length} ${t('mã · Hạng tính trong từng ngành. Điểm một phần chỉ dùng các yếu tố có dữ liệu.')}` : t('Không tìm thấy mã phù hợp. Thử đổi bộ lọc hoặc đặt lại.')}</p>
     {rows.length > 0 && (cards ? <div className="rs-cards">
       {rows.map(row => <article key={row.id}>
@@ -227,10 +315,10 @@ export function Defi({ data, onSymbol }: PageProps) {
     <section className="panel">
       <div className="panel-head">
         <h2>{t('Chỉ số theo mã')}</h2>
-        <div className="tabs" role="group" aria-label={t('Xếp giảm dần theo')}>
+        <SlidingTabs label={t('Xếp giảm dần theo')}>
           {metrics.map(({ key, label }) => <button key={key} className={metric === key ? 'active' : ''}
             aria-pressed={metric === key} onClick={() => setMetric(key)}>{t(label)}</button>)}
-        </div>
+        </SlidingTabs>
       </div>
       <p className="rs-note">{t('Ngày quan sát có thể khác ngày chốt điểm. Tổng theo mã có thể tính trùng giao thức. Dấu — biểu thị thiếu số liệu.')}</p>
       {!rows.length ? <p className="muted">{t('Không có mã phù hợp trong ngày này.')}</p> :
@@ -275,9 +363,8 @@ export function comparePrices(bars: Bar[], symbols: string[], end: string, perio
   return { dates, series, ready: shared[0] && shared[period], coverage: shared.filter(Boolean).length }
 }
 
-const colors = ['#efbd67', '#69b6fb', '#5ed7b2', '#e88299', '#c8a1fc']
-
 export function Compare({ data, symbol, onSymbol }: PageProps) {
+  const colors = noirPalette()?.series ?? ['#efbd67', '#69b6fb', '#5ed7b2', '#e88299', '#c8a1fc']
   const [period, setPeriod] = useState(30)
   const symbols = data.assets.map(a => a.symbol)
   const [picks, setSelected] = useState<string[]>([])
@@ -302,9 +389,9 @@ export function Compare({ data, symbol, onSymbol }: PageProps) {
             <option value="" disabled>{t('+ Thêm mã')}</option>
             {available.map(name => <option key={name}>{name}</option>)}
           </select>}
-        <div className="tabs">{[7, 30, 90].map(n =>
+        <SlidingTabs>{[7, 30, 90].map(n =>
           <button key={n} className={period === n ? 'active' : ''} aria-pressed={period === n} onClick={() => setPeriod(n)}>{n}{t('N')}</button>
-        )}</div>
+        )}</SlidingTabs>
       </div>
       <div className="panel-head rs-period"><h2>{t('Lợi suất từ đầu kỳ')}</h2>
         <span className="muted">Binance Spot · {dateLabel(dates[0])} – {dateLabel(data.release)} UTC</span>

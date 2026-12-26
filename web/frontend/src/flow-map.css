@@ -1,0 +1,110 @@
+html .page .panel.flow-atlas {padding:0;overflow:hidden}
+.flow-atlas,.lineage {scroll-margin-top:12px;--pad:clamp(14px,2vw,30px)}
+.atlas-head,.atlas-controls,.branch-head,.branch-steps,.atlas-node {display:flex;align-items:center}
+.atlas-head,.branch-head {gap:10px 20px;flex-wrap:wrap;padding:16px var(--pad)}
+.atlas-head {border-bottom:1px solid var(--line)}
+.atlas-controls,.map-back {margin-left:auto;gap:8px}
+.atlas-controls .text-link {font-size:12px}
+.atlas-zoom {display:flex;align-items:center;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
+.atlas-zoom .icon-btn {height:34px}
+.atlas-zoom .icon-btn:last-child {border-left:1px solid var(--line);border-radius:0 8px 8px 0}
+.atlas-zoom output {width:45px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+.atlas-slide {display:none}
+.atlas-scroll {
+  overflow:auto;overscroll-behavior-x:contain;scrollbar-width:none;cursor:grab;user-select:none;
+  background:radial-gradient(circle,#9ab6ff1f 1px,transparent 1px) center / 17px 17px,
+    linear-gradient(110deg,#5cbdec09,transparent 55%,#886bfd0a),color-mix(in srgb,var(--bg) 34%,transparent)
+}
+.atlas-scroll:active {cursor:grabbing}
+.atlas-space {margin:auto;overflow:clip}
+.atlas-board {
+  position:relative;transform-origin:top left;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
+  padding:54px 24px 16px;--ink:var(--gold)
+}
+.atlas-lane {position:relative;z-index:1}
+.atlas-lane:nth-child(2) {--ink:#b9b4ff}
+.atlas-lane:nth-child(3) {--ink:#e3ac88}
+.atlas-lane:nth-child(4) {--ink:#c1d1e4}
+.atlas-lane:nth-child(5) {--ink:#f5c580}
+.atlas-lane:nth-child(6) {--ink:var(--up)}
+.atlas-lane>strong {
+  position:absolute;top:-30px;display:flex;align-items:center;gap:9px;color:var(--muted);
+  font-weight:620;font-size:11px;text-transform:uppercase;letter-spacing:.1em
+}
+.atlas-lane>strong span {font:12px ui-monospace,monospace;color:var(--ink)}
+.atlas-seed {
+  position:absolute;grid-area:1/2/2/4;top:50%;left:50%;transform:translate(-50%,-50%);
+  color:var(--muted);background:var(--panel);border:1px dashed var(--line);
+  padding:7px 13px;border-radius:20px;font-size:12px;white-space:nowrap
+}
+.atlas-seed[data-lit=true] {border-color:var(--ink);color:var(--ink)}
+.atlas-node {
+  --tint:color-mix(in srgb,var(--ink) 10%,transparent);
+  width:100%;height:62px;position:absolute;transform:translateY(-50%);gap:7px;min-width:0;text-align:left;
+  border-radius:12px;border:1px solid color-mix(in srgb,var(--ink) 22%,var(--line));
+  background:linear-gradient(120deg,var(--tint),transparent 84%),var(--panel);
+  padding:0 9px;transition:border-color .18s,opacity .18s,box-shadow .18s
+}
+.atlas-node>svg:first-child {
+  width:26px;height:26px;padding:5px;border-radius:8px;color:var(--ink);background:var(--tint)
+}
+.atlas-node span {display:grid;gap:2px;min-width:0}
+.atlas-node b {font-size:14px;line-height:1.2;letter-spacing:-.018em}
+.atlas-node small {font-size:12px;line-height:1.25;overflow-wrap:anywhere}
+.atlas-node:is(:hover,:focus-visible,[data-lit=true]) {border-color:var(--ink);box-shadow:0 0 16px var(--tint),inset 0 0 20px var(--tint)}
+.atlas-links {position:absolute;grid-area:1/1/2/-1;inset:0;height:100%;width:100%;pointer-events:none}
+.atlas-links path {vector-effect:non-scaling-stroke;fill:none;stroke:var(--ink);stroke-width:1.25;opacity:.28}
+.atlas-links .packet {opacity:.82;stroke-width:2;stroke-dasharray:4 41;stroke-linecap:round;animation:transmit 2.6s linear infinite}
+.flow-atlas[data-paused=true] .packet {animation-play-state:paused}
+.atlas-board[data-tracing=true] :is(.atlas-node,.atlas-seed)[data-lit=false] {opacity:.53}
+.atlas-board[data-tracing=true] g[data-lit=false] {opacity:.24}
+.atlas-links g[data-lit=true] path {opacity:1}
+.atlas-extra {--ink:var(--gold);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;padding:14px var(--pad);border-top:1px solid var(--line)}
+.atlas-extra .atlas-node {position:static;transform:none;height:52px;background:color-mix(in srgb,var(--bg) 33%,transparent);border-color:var(--line)}
+.atlas-extra .atlas-node b {font-size:12px}
+.atlas-extra .atlas-node>svg:first-child {background:none;padding:0;width:16px}
+.atlas-extra .atlas-node small {font-size:11px}
+.atlas-extra .atlas-node:is(:hover,:focus-visible,[aria-current]) {border-color:var(--ink)}
+.lineage:focus {outline:none}
+.branch-head {padding-bottom:0}
+.branch-head .text-link {font-size:12px}
+.branch-head+.pipe-map,.branch-steps+.pipe-map {margin-top:10px}
+.lineage .pipe-map:not(:has(.wing)) {grid-template-columns:minmax(0,540px);justify-content:center;min-height:0}
+.pipe-foot.branch-output {border-top:1px solid var(--line)}
+.branch-output b {overflow-wrap:anywhere}
+@media(min-width:761px) {
+  .lineage .relations:has(>:nth-child(7)) button {min-height:48px;margin:3px 0;padding-block:5px}
+}
+@media(max-width:760px) {
+  .lineage .pipe-map:not(:has(.wing)) {padding:14px}
+  .lineage .pipe-map:not(:has(.wing)) .pipe-detail::before {display:none}
+}
+.branch-steps {flex-wrap:wrap;gap:6px;padding:14px var(--space) 0}
+.branch-steps button {border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-size:12px;color:var(--muted)}
+.branch-steps button:is([aria-pressed=true],:hover) {background:color-mix(in srgb,var(--gold) 10%,transparent);color:var(--gold)}
+@media(max-width:1290px) {
+  .atlas-extra .atlas-node {padding-inline:7px}
+  .atlas-slide {display:flex;border:1px solid var(--line)}
+}
+@media(max-width:1120px) {
+  .atlas-extra {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:860px) {
+  .atlas-head small {order:3;flex-basis:100%}
+  .atlas-head,.branch-head {gap:8px}
+  .atlas-head h2,.branch-head h2 {font-size:16px}
+  .atlas-extra {gap:6px}
+}
+@media(max-width:540px) {
+  .atlas-head h2 {font-size:15px;gap:6px}
+  .atlas-controls {gap:3px}
+  .atlas-controls .icon-btn {width:30px;height:32px}
+  .atlas-extra {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .atlas-head {padding-block:12px}
+  .atlas-node {gap:6px}
+  .atlas-controls {width:100%;justify-content:space-between;flex-wrap:wrap}
+  .atlas-head small {display:none}
+  .atlas-controls .pipe-pause {margin-left:0}
+  .atlas-controls .text-link {margin-right:auto}
+  .branch-steps button {font-size:11px}
+}
