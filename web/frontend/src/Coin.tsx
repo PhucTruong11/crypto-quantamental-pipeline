@@ -42,8 +42,9 @@ import SUSHI from '@web3icons/core/svgs/tokens/background/SUSHI.svg.js'
 import TAO from '@web3icons/core/svgs/tokens/background/TAO.svg.js'
 import TRX from '@web3icons/core/svgs/tokens/background/TRX.svg.js'
 import UNI from '@web3icons/core/svgs/tokens/background/UNI.svg.js'
+import USDT from '@web3icons/core/svgs/tokens/background/USDT.svg.js'
 import XRP from '@web3icons/core/svgs/tokens/background/XRP.svg.js'
-const icons: Record<string,string> = { AAVE, ADA, APT, AR, ARB, ATOM, AVAX, BNB, BTC, CAKE, COMP, CRV, DOGE, DOT, DYDX, ETH, FET, FIL, GMX, GRT, HBAR, IMX, JUP, LDO, LINK, LTC, METIS, NEAR, OP, PENDLE, PEPE, POL, RAY, RNDR, RUNE, SEI, SOL, STRK, STX, SUI, SUSHI, TAO, TRX, UNI, XRP, RENDER: RNDR }
+const icons: Record<string,string> = { AAVE, ADA, APT, AR, ARB, ATOM, AVAX, BNB, BTC, CAKE, COMP, CRV, DOGE, DOT, DYDX, ETH, FET, FIL, GMX, GRT, HBAR, IMX, JUP, LDO, LINK, LTC, METIS, NEAR, OP, PENDLE, PEPE, POL, RAY, RNDR, RUNE, SEI, SOL, STRK, STX, SUI, SUSHI, TAO, TRX, UNI, USDT, XRP, RENDER: RNDR }
 
 export const names: Record<string,string> = {
   BTC:'Bitcoin', ETH:'Ethereum', BNB:'BNB', SOL:'Solana', XRP:'XRP', DOGE:'Dogecoin',

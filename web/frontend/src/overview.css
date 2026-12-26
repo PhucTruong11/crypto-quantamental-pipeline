@@ -1,0 +1,123 @@
+/* Navigation and market overview */
+.quick-nav {display:none}
+@media(min-width:1061px) {
+  header {position:sticky;top:0;z-index:6}
+  html {scroll-padding-top:80px}
+  .topbar {height:66px}
+  .hero {height:136px}
+}
+.source {font-variant-numeric:tabular-nums}
+.indicator-title,.map-tools,.studies,.studies button,.map-leader,.map-foot,.map-foot span {
+  display:flex;align-items:center;gap:8px
+}
+.indicators .panel {
+  --indicator:var(--gold);
+  padding:16px clamp(15px,1.45vw,23px);color:var(--text);
+  transition:border-color .18s,box-shadow .18s
+}
+.indicators .panel:nth-child(2) {--indicator:var(--up)}
+.indicators .panel:nth-child(3) {--indicator:#bfabff}
+.indicators .panel:nth-child(4) {--indicator:#ffc47b}
+.indicators .panel:is(:hover,:focus-visible) {border-color:color-mix(in srgb,var(--indicator) 56%,transparent)}
+.indicator-title {font-size:13px;color:color-mix(in srgb,var(--text) 68%,var(--muted));font-weight:530}
+.indicator-title svg:first-child {
+  color:var(--indicator);background:color-mix(in srgb,currentColor 11%,transparent);
+  border-radius:7px;width:26px;height:26px;padding:5px
+}
+.indicator-title svg:last-child {width:15px;height:15px;margin-left:auto;color:var(--muted);opacity:.65}
+.indicators a:hover svg:last-child {opacity:1;color:var(--indicator)}
+.indicators .metric {margin:1px 0;height:45px}
+.indicators .breadth-bar {height:14px;mask-image:repeating-linear-gradient(90deg,black 0 3px,transparent 3px 5px);border-radius:0}
+.watch-rows button[aria-pressed=true] {box-shadow:inset 3px 0 var(--gold)}
+.watch .watch-grid {font-variant-numeric:tabular-nums}
+.watch .watch-grid b {font-weight:580}
+.watch .watch-grid .spark {width:90%}
+.watch .watch-tabs button {position:relative}
+.watch-tabs button[aria-pressed=true]::after {
+  content:"";position:absolute;inset:auto 0 -3px;height:2px;background:currentColor;border-radius:2px
+}
+.watch .panel-head {margin-bottom:21px}
+.watch-rows button.watch-grid {height:56px}
+.price-panel .quote {margin-bottom:0}
+.studies {gap:18px;flex-wrap:wrap;margin:9px 0 1px;font-size:12px;color:var(--muted)}
+.studies button {gap:6px;min-height:30px}
+.studies button:hover,.studies button[aria-pressed=true] b {color:var(--text)}
+.studies button b {font-weight:520}
+.studies i {display:grid;place-items:center;border-radius:4px;border:1px solid;width:13px;height:13px}
+.studies [aria-pressed=true] i {background:currentColor}
+.studies i svg {color:#11192b;stroke-width:3}
+.window-return {margin-left:auto;white-space:nowrap}
+.window-return b {margin-left:3px}
+.map-tools {gap:14px}
+.sector-name {gap:8px;color:var(--text)}
+.sector-name b {margin-left:auto}
+.sector-name small {font-size:11px}
+.tiles button {border:1px solid #ffffff0c;border-radius:8px;min-height:68px}
+.map-foot {justify-content:space-between;color:var(--muted);font-size:11px;margin-top:16px}
+.map-foot i {width:96px;height:6px;border-radius:4px;background:linear-gradient(to right,var(--down),var(--surface),var(--up))}
+.rank-row {display:grid;grid-template-columns:1fr 2fr 1fr 1fr 1.3fr;gap:16px;align-items:center;padding:12px 0;font-size:13px;text-align:right}
+.rank-row:first-child {font-size:12px}
+.rank-row+.rank-row {border-top:1px solid var(--line)}
+.rank-row>:first-child {text-align:left}
+.rank-mean {display:grid;grid-template-columns:1fr 74px;align-items:center}
+.rank-bar {position:relative;height:10px;border-radius:3px;background:var(--line)}
+.rank-bar::before {content:"";position:absolute;left:50%;inset-block:-4px;border-left:1px solid var(--muted)}
+.rank-bar i {position:absolute;inset:0 auto 0 50%;background:currentColor;border-radius:3px}
+.rank-bar .down {right:50%;left:auto}
+.map-leader {margin-left:auto;min-height:32px}
+.map-leader b+span {min-width:66px;text-align:right}
+.map-leader:hover b {color:var(--gold)}
+
+@media(max-width:1060px) {
+  .quick-nav {
+    display:grid;grid-template-columns:repeat(5,1fr);position:fixed;z-index:6;bottom:0;inset-inline:0;
+    border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);
+    backdrop-filter:blur(28px);padding:4px max(4px,calc(50% - 310px)) calc(4px + env(safe-area-inset-bottom))
+  }
+  .quick-nav a {display:grid;place-items:center;align-content:center;gap:4px;height:51px;color:var(--muted);font-size:11px;font-weight:540}
+  .quick-nav a[aria-current] {color:var(--gold)}
+  .quick-nav a[aria-current] svg {filter:drop-shadow(0 0 7px color-mix(in srgb,var(--gold) 48%,transparent))}
+  main {padding-bottom:calc(62px + env(safe-area-inset-bottom))}
+  html {scroll-padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+  .rank-row {grid-template-columns:1fr 1.6fr 1fr 1fr 1.6fr;gap:10px}
+}
+@media(max-width:760px) {
+  .hero {height:auto;min-height:126px;padding-block:18px;gap:12px}
+  .hero .wave {mask-image:linear-gradient(90deg,transparent 20%,#0009 72%,transparent)}
+  .page .indicators .panel {padding:12px}
+  .indicator-title {font-size:11px;gap:6px}
+  .indicator-title svg:first-child {width:20px;height:20px;border-radius:5px;padding:3px}
+  .indicator-title svg:last-child {display:none}
+  .indicators .metric {height:32px;margin:2px 0}
+  .indicators .metric strong small {font-size:10px}
+  .studies {gap:10px;font-size:11px;row-gap:3px}
+  .studies button {min-height:34px}
+  .watch .watch-tabs button {min-height:37px}
+  .map-tools {justify-content:space-between;width:100%;gap:6px;flex-wrap:wrap}
+  .map-tools .tabs button {font-size:11px;padding:0 7px;gap:4px}
+  .map-foot {align-items:start;flex-direction:column}
+  .rank-row {grid-template-columns:1fr 1fr 1fr 1.15fr;font-size:12px;gap:6px}
+  .rank-row>:nth-child(4),.rank-bar,.map-leader b+span {display:none}
+  .rank-mean {display:block}
+  .rank-row:first-child {font-size:11px}
+  .map-leader {gap:5px}
+  .map-leader .coin {max-width:17px;max-height:17px;font-size:9px}
+  .sector-name {gap:4px;font-size:12px}
+}
+@media(max-width:510px) {
+  .studies button b {display:none}
+  .map-tools .tabs button svg {display:none}
+  .quote .change {padding:5px;font-size:12px}
+  .quote .change svg {display:none}
+}
+@media(max-width:360px) {
+  .page .indicators .panel {padding:9px}
+  .indicator-title {gap:4px;font-size:10px}
+  .chart-tools {flex-wrap:wrap}
+  .rank-row {font-size:11px}
+  .map-leader .coin {display:none}
+  .quick-nav a {font-size:10px}
+}
+@media(prefers-reduced-transparency:reduce) {
+  .quick-nav {background:var(--panel);backdrop-filter:none}
+}
