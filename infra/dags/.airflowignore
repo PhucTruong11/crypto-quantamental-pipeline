@@ -1,0 +1,3 @@
+# Bỏ qua module helper nội bộ và thư mục manifest Cosmos để Airflow DAG processor không quét nhầm
+^_.*\.py$
+^\.cosmos/
