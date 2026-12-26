@@ -26,20 +26,20 @@
 <text x="1461.0" y="389.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.0" font-weight="400" fill="#64748B" text-anchor="start">  crash self-healing, 0-HTTP replay &amp; Serving protection</text>
 <rect x="2075.8" y="375.0" width="111.5" height="18.0" rx="9.0" fill="#BE123C" stroke="#BE123C" stroke-width="0.9"/>
 <text x="2131.5" y="387.6" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.0" font-weight="700" fill="#FFFFFF" text-anchor="middle">KEY DESIGN PATTERNS</text>
-<text x="32.0" y="26.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="10.5" font-weight="800" fill="#0D9488" text-anchor="start" letter-spacing="0.9px">CRYPTO &amp; DEFI QUANTAMENTAL PLATFORM  ·  CI/CD, QUALITY &amp; RECOVERY</text>
+<text x="32.0" y="26.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="10.5" font-weight="800" fill="#0D9488" text-anchor="start" letter-spacing="0.9px">CRYPTO &amp; DEFI QUANTAMENTAL PLATFORM  ·  CI/CD, QUALITY &amp; RECOVERY  (2026-12-26)</text>
 <text x="32.0" y="56.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="28" font-weight="800" fill="#111827" text-anchor="start">Crypto &amp; DeFi Quantamental Platform: CI/CD, WAP &amp; fault recovery</text>
-<text x="32.0" y="78.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.2" font-weight="400" fill="#475569" text-anchor="start">A commit or PR triggers 3 offline-safe GitHub Actions jobs at the top (0 live API calls, so US-hosted runners never hit Binance HTTP 451 geo-block).</text>
-<text x="32.0" y="96.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.2" font-weight="400" fill="#475569" text-anchor="start">Under it: the 4 verification &amp; release gates on the left, and the 4 runtime reliability &amp; recovery pipelines (0-HTTP Replay, Crash Recovery, WAP, Streaming DLQ) on the right.</text>
+<text x="32.0" y="78.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.2" font-weight="400" fill="#475569" text-anchor="start">A commit or PR triggers offline-safe GitHub Actions workflows (ci.yml + web.yml, 0 live API calls — immune to US runner Binance HTTP 451 geo-block).</text>
+<text x="32.0" y="96.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.2" font-weight="400" fill="#475569" text-anchor="start">Under it: 4 CI &amp; acceptance gates on the left, and 4 runtime reliability &amp; recovery pipelines (0-HTTP Replay, Crash Recovery, 2-Layer Freshness/WAP, Streaming DLQ) on the right.</text>
 <rect x="1510.0" y="16.0" width="698.0" height="96.0" rx="9" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.1" filter="url(#sh)"/>
-<text x="1524.0" y="34.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.0" font-weight="700" fill="#111827" text-anchor="start">What every gate proves before data or code goes live</text>
+<text x="1524.0" y="34.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.0" font-weight="700" fill="#111827" text-anchor="start">What every gate proves before data or code goes live (26/12)</text>
 <circle cx="1528" cy="48.7" r="2.0" fill="#0D9488"/>
-<text x="1537.0" y="52.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Code &amp; SQL: Ruff, compileall, 50+ finite HTTPX/DuckDB tests &amp; 2-run hash idempotency</text>
+<text x="1537.0" y="52.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Code &amp; SQL: Ruff, 114 Pytest (DAG/ops/RBAC/replay), 26 Vitest, 387 dbt + 10 unit tests</text>
 <circle cx="1528" cy="66.2" r="2.0" fill="#0D9488"/>
-<text x="1537.0" y="69.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Container &amp; RBAC: 1 GiB / 0 swap runtime + reader SELECT-only &amp; denied state/writes</text>
+<text x="1537.0" y="69.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Container &amp; RBAC: 1 GiB / 512M cgroups + db.py strict owner vs reader.env + net=none</text>
 <circle cx="1528" cy="83.7" r="2.0" fill="#0D9488"/>
-<text x="1537.0" y="87.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Replay &amp; Faults: 203/203 Raw SHA-256 verified; crash before/after Bronze yields 0 dupes</text>
+<text x="1537.0" y="87.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Replay &amp; Backup: SHA-256 Raw 0-HTTP replay + maintenance --verify-restore tamper test</text>
 <circle cx="1528" cy="101.2" r="2.0" fill="#0D9488"/>
-<text x="1537.0" y="104.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">WAP Gate: failed dbt error test blocks publish so Serving keeps last clean snapshot</text>
+<text x="1537.0" y="104.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">2-Layer Freshness &amp; WAP: Layer A source + Layer B 200-row silent stale -&gt; main_audit.*</text>
 <rect x="48.0" y="182.0" width="300.0" height="140.0" rx="9" fill="#F9FAFB" stroke="#94A3B8" stroke-width="1.15" stroke-dasharray="5 3"/>
 <g transform="translate(60.0 190.0) scale(0.8750)"><circle cx="12" cy="7.5" r="4" fill="#E2E8F0" stroke="#334155" stroke-width="1.7"/><path d="M4.5 20.5 C4.5 16 7.8 13.5 12 13.5 C16.2 13.5 19.5 16 19.5 20.5" fill="#E2E8F0" stroke="#334155" stroke-width="1.7" stroke-linecap="round"/></g>
 <text x="87.0" y="205.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="13.0" font-weight="700" fill="#111827" text-anchor="start">Developer (Git Push / PR)</text>
@@ -53,46 +53,46 @@
 <text x="73.0" y="278.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">PR template logs data evidence</text>
 <rect x="412.0" y="182.0" width="464.0" height="140.0" rx="9" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.15" filter="url(#sh)"/>
 <g transform="translate(424.0 190.0) scale(0.8750)"><circle cx="12" cy="12" r="9.5" fill="#111827"/><circle cx="9.5" cy="9" r="1.7" fill="#FFFFFF"/><circle cx="14.5" cy="9" r="1.7" fill="#FFFFFF"/><circle cx="12" cy="16" r="1.7" fill="#FFFFFF"/><path d="M9.5 10.7 V13 C9.5 14.2 12 14.2 12 14.3 M14.5 10.7 V13 C14.5 14.2 12 14.2 12 14.3" fill="none" stroke="#FFFFFF" stroke-width="1.5"/></g>
-<text x="451.0" y="205.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="13.0" font-weight="700" fill="#111827" text-anchor="start">GitHub Actions CI</text>
+<text x="451.0" y="205.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="13.0" font-weight="700" fill="#111827" text-anchor="start">GitHub Actions CI (ci.yml + web.yml)</text>
 <rect x="784.8" y="192.0" width="74.2" height="17.0" rx="8.5" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
 <text x="821.9" y="203.9" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">LIVE · GREEN</text>
-<text x="451.0" y="220.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">.github/workflows/ci.yml  ·  ubuntu-24.04  ·  SHA-pinned</text>
+<text x="451.0" y="220.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">.github/workflows/{ci,web}.yml  ·  ubuntu-24.04  ·  SHA-pinned</text>
 <line x1="424.0" y1="231.0" x2="864.0" y2="231.0" stroke="#E5E9F0" stroke-width="0.9"/>
 <circle cx="429.0" cy="243.2" r="1.9" fill="#64748B"/>
-<text x="437.0" y="246.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Runs 3 parallel jobs: Python &amp; dbt, Docker runtime, Secrets</text>
+<text x="437.0" y="246.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">ci.yml: Python &amp; dbt, Docker runtime RBAC, Gitleaks Secrets</text>
 <circle cx="429.0" cy="259.2" r="1.9" fill="#64748B"/>
-<text x="437.0" y="262.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">100% offline fixtures -&gt; immune to Binance US runner HTTP 451</text>
+<text x="437.0" y="262.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">web.yml: QuantVision FastAPI tests + 26 Vitest + tsc + E2E</text>
 <circle cx="429.0" cy="275.2" r="1.9" fill="#64748B"/>
-<text x="437.0" y="278.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Dependabot updates pinned GitHub Action SHAs monthly</text>
+<text x="437.0" y="278.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">100% offline fixtures -&gt; immune to Binance US runner HTTP 451</text>
 <rect x="940.0" y="182.0" width="476.0" height="140.0" rx="9" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.15" filter="url(#sh)"/>
 <g transform="translate(952.0 190.0) scale(0.8750)"><rect x="5" y="9" width="3" height="3" rx="0.5" fill="#2496ED"/><rect x="9" y="9" width="3" height="3" rx="0.5" fill="#2496ED"/><rect x="13" y="9" width="3" height="3" rx="0.5" fill="#2496ED"/><rect x="9" y="5" width="3" height="3" rx="0.5" fill="#2496ED"/><path d="M3 13.5 H19.5 C20.5 13.5 21 15 20 17 C18.5 19.5 15 20.5 11 20.5 C6 20.5 3 18 3 13.5 Z" fill="#2496ED"/></g>
-<text x="979.0" y="205.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="13.0" font-weight="700" fill="#111827" text-anchor="start">Runtime Artifact &amp; Lake Manifests</text>
-<text x="979.0" y="220.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">crypto-quant-runtime:local-v1  +  .local/lake/.runs/&lt;run_id&gt;</text>
+<text x="979.0" y="205.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="13.0" font-weight="700" fill="#111827" text-anchor="start">Runtime Artifact, Lake &amp; Backups</text>
+<text x="979.0" y="220.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">crypto-quant-runtime:local-v1  +  .runs/&lt;id&gt;  +  .local/backups</text>
 <line x1="952.0" y1="231.0" x2="1404.0" y2="231.0" stroke="#E5E9F0" stroke-width="0.9"/>
 <circle cx="957.0" cy="243.2" r="1.9" fill="#64748B"/>
 <text x="965.0" y="246.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Immutable image built from whitelisted .dockerignore context</text>
 <circle cx="957.0" cy="259.2" r="1.9" fill="#64748B"/>
-<text x="965.0" y="262.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">universe/versions/&lt;ver&gt;.json + 203 SHA-256 Raw envelopes</text>
+<text x="965.0" y="262.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">68,491 Bronze rows (798 files) + SHA-256 Raw archive envelopes</text>
 <circle cx="957.0" cy="275.2" r="1.9" fill="#64748B"/>
-<text x="965.0" y="278.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">.lake-id UUID binds physical lake directory to PG state prefix</text>
+<text x="965.0" y="278.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Maintenance writes SHA-256 manifest.json + verified DuckDB copy</text>
 <rect x="1480.0" y="182.0" width="712.0" height="140.0" rx="9" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.15" filter="url(#sh)"/>
 <g transform="translate(1492.0 190.0) scale(0.8750)"><path d="M6.5 9.5 A6.5 6.5 0 1 1 6 14.5" fill="none" stroke="#0D9488" stroke-width="2.1" stroke-linecap="round"/><polygon points="3.5,6.5 9.5,8.5 5.5,12" fill="#0D9488"/></g>
-<text x="1519.0" y="205.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="13.0" font-weight="700" fill="#111827" text-anchor="start">Operator Runbook: Replay &amp; Rollback by Hand</text>
+<text x="1519.0" y="205.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="13.0" font-weight="700" fill="#111827" text-anchor="start">Operator Runbook: Replay, Watchdog &amp; Restore</text>
 <rect x="2078.4" y="192.0" width="94.3" height="17.0" rx="8.5" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
 <text x="2125.5" y="203.9" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.8" font-weight="700" fill="#FFFFFF" text-anchor="middle">RUNBOOK VERIFIED</text>
-<text x="1519.0" y="220.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">executed via `docker compose --profile tools run --rm --no-deps runtime` (scheduler OFF)</text>
+<text x="1519.0" y="220.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">executed via CLI or Airflow DAGs (scheduler kept OFF for manual CLI)</text>
 <line x1="1492.0" y1="231.0" x2="2180.0" y2="231.0" stroke="#E5E9F0" stroke-width="0.9"/>
 <circle cx="1497.0" cy="243.2" r="1.9" fill="#64748B"/>
 <text x="1505.0" y="246.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Rebuild Bronze w/ 0 HTTP: `python -m src.ingestion.cli replay-from-raw --replay-run ...`</text>
 <circle cx="1497.0" cy="259.2" r="1.9" fill="#64748B"/>
-<text x="1505.0" y="262.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Audit Parquet independently: `python -m src.ingestion.cli audit` + `scripts/verify_phase1a.py`</text>
+<text x="1505.0" y="262.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Check health RO: `python -m src.ops.watchdog --max-lag-hours 3` (reads main_ops + main_audit)</text>
 <circle cx="1497.0" cy="275.2" r="1.9" fill="#64748B"/>
-<text x="1505.0" y="278.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Rebuild Silver/Gold after SQL change: planned backfill w/ receipt check (never blind --full-refresh)</text>
+<text x="1505.0" y="278.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Backup &amp; restore drill: `python -m src.ops.maintenance --backup-dir ... --verify-restore`</text>
 <rect x="46.0" y="412.0" width="508.0" height="474.0" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.25" filter="url(#sh)"/>
-<text x="58.0" y="433.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="11.0" font-weight="800" fill="#14532D" text-anchor="start">J1 · PYTHON, RUFF &amp; OFFLINE DBT</text>
+<text x="58.0" y="433.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="11.0" font-weight="800" fill="#14532D" text-anchor="start">J1 · PYTHON, RUFF, DAG &amp; OFFLINE DBT</text>
 <rect x="491.5" y="419.0" width="48.3" height="17.0" rx="8.5" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
 <text x="515.7" y="430.9" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">LIVE CI</text>
-<text x="58.0" y="449.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#166534" text-anchor="start" font-style="italic">ci.yml -&gt; job: python (Python 3.13 + pip cache)</text>
+<text x="58.0" y="449.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#166534" text-anchor="start" font-style="italic">ci.yml + web.yml (Python 3.13 + Node + Vitest)</text>
 <rect x="58.0" y="460.0" width="484.0" height="39.0" rx="6" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.05"/>
 <rect x="502.4" y="471.5" width="35.8" height="16.0" rx="8.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.9"/>
 <text x="520.3" y="482.7" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.8" font-weight="700" fill="#475569" text-anchor="middle">ruff</text>
@@ -101,27 +101,27 @@
 <rect x="58.0" y="511.0" width="484.0" height="39.0" rx="6" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.05"/>
 <rect x="491.6" y="522.5" width="46.7" height="16.0" rx="8.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.9"/>
 <text x="515.0" y="533.7" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.8" font-weight="700" fill="#475569" text-anchor="middle">pytest</text>
-<text x="67.0" y="527.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">2. Unit &amp; finite HTTPX fixture suite</text>
-<text x="67.0" y="541.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">50+ tests: Decimal, stale, OHLC, replay, locks</text>
+<text x="67.0" y="527.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">2. 114 Pytest + 26 Vitest + 3 Node</text>
+<text x="67.0" y="541.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">DAG contracts, watchdog, SHA-256 restore, reader</text>
 <rect x="58.0" y="562.0" width="484.0" height="39.0" rx="6" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.05"/>
 <rect x="507.8" y="573.5" width="34.0" height="16.0" rx="8.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.9"/>
 <text x="524.8" y="584.7" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.8" font-weight="700" fill="#475569" text-anchor="middle">dbt</text>
-<text x="67.0" y="578.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">3. Build dbt smoke &amp; Bronze twice</text>
-<text x="67.0" y="592.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">2 runs on isolated tmp DuckDB + Parquet readback</text>
+<text x="67.0" y="578.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">3. Build dbt smoke + 10 unit tests</text>
+<text x="67.0" y="592.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">Historical replay window &amp; Gold/Ops contracts</text>
 <rect x="58.0" y="613.0" width="484.0" height="39.0" rx="6" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.05"/>
 <rect x="491.6" y="624.5" width="46.7" height="16.0" rx="8.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.9"/>
 <text x="515.0" y="635.7" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.8" font-weight="700" fill="#475569" text-anchor="middle">DuckDB</text>
-<text x="67.0" y="629.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">4. Compare row counts &amp; SHA-256</text>
-<text x="67.0" y="643.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">Assert run 1 business hash == run 2 hash</text>
+<text x="67.0" y="629.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">4. Compare 2-pass bit-exact parity</text>
+<text x="67.0" y="643.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">21/21 Silver/Gold/Ops/Audit tables 0 diff</text>
 <polygon points="76,664 524,664 536,684.0 524,704 76,704 64,684.0" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2"/>
-<text x="300.0" y="681.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#111827" text-anchor="middle">0 lint errors &amp; all 50+ tests</text>
-<text x="300.0" y="695.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#475569" text-anchor="middle">+ 2-run business hash match?</text>
+<text x="300.0" y="681.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#111827" text-anchor="middle">0 lint errors, 114 pytest, 26 Vitest</text>
+<text x="300.0" y="695.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#475569" text-anchor="middle">&amp; 2-pass bit-exact parity?</text>
 <rect x="58.0" y="726.0" width="237.0" height="148.0" rx="6" fill="#FFF5F5" stroke="#FCA5A5" stroke-width="1.05"/>
 <text x="66.0" y="744.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#111827" text-anchor="start">Block PR merge</text>
 <text x="66.0" y="760.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Report failing fixture or hash diff</text>
 <rect x="305.0" y="726.0" width="237.0" height="148.0" rx="6" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.05"/>
-<text x="313.0" y="744.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#111827" text-anchor="start">Job `python` GREEN</text>
-<text x="313.0" y="760.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Deterministic SQL &amp; Python verified</text>
+<text x="313.0" y="744.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#111827" text-anchor="start">Jobs `python` &amp; `web` GREEN</text>
+<text x="313.0" y="760.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Deterministic SQL, DAGs &amp; UI verified</text>
 <rect x="576.0" y="412.0" width="508.0" height="474.0" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.25" filter="url(#sh)"/>
 <text x="588.0" y="433.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="11.0" font-weight="800" fill="#14532D" text-anchor="start">J2 · DOCKER CGROUP &amp; PG RBAC</text>
 <rect x="1021.5" y="419.0" width="48.3" height="17.0" rx="8.5" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
@@ -186,10 +186,10 @@
 <text x="313.0" y="1198.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#111827" text-anchor="start">Job `secrets` GREEN</text>
 <text x="313.0" y="1214.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Repo safe for public portfolio</text>
 <rect x="576.0" y="908.0" width="508.0" height="468.0" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.25" filter="url(#sh)"/>
-<text x="588.0" y="929.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="11.0" font-weight="800" fill="#14532D" text-anchor="start">J4 · LIVE 50-ASSET ACCEPTANCE</text>
-<rect x="994.0" y="915.0" width="72.8" height="17.0" rx="8.5" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
-<text x="1030.4" y="926.9" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">50/50 PASSED</text>
-<text x="588.0" y="945.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#166534" text-anchor="start" font-style="italic">local Docker CLI -&gt; scripts/verify_phase1a.py</text>
+<text x="588.0" y="929.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="11.0" font-weight="800" fill="#14532D" text-anchor="start">J4 · LIVE 50-ASSET CATCHUP &amp; AUDIT</text>
+<rect x="972.0" y="915.0" width="92.4" height="17.0" rx="8.5" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
+<text x="1018.2" y="926.9" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">VERIFIED · 26/12</text>
+<text x="588.0" y="945.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#166534" text-anchor="start" font-style="italic">Dec 24 lake (68,491 rows) -&gt; 2-pass isolated dbt</text>
 <rect x="588.0" y="956.0" width="484.0" height="42.0" rx="6" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.05"/>
 <rect x="1021.6" y="969.0" width="46.7" height="16.0" rx="8.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.9"/>
 <text x="1045.0" y="980.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.8" font-weight="700" fill="#475569" text-anchor="middle">Docker</text>
@@ -198,22 +198,24 @@
 <rect x="588.0" y="1010.0" width="484.0" height="42.0" rx="6" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.05"/>
 <rect x="1037.8" y="1023.0" width="34.0" height="16.0" rx="8.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.9"/>
 <text x="1054.8" y="1034.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.8" font-weight="700" fill="#475569" text-anchor="middle">CLI</text>
-<text x="597.0" y="1027.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">2. Run 50-symbol initial + rerun</text>
-<text x="597.0" y="1042.8" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">43,598 candles + 50 snapshots into p1a50_</text>
+<text x="597.0" y="1027.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">2. Audit 68,491 rows (798 Parquet)</text>
+<text x="597.0" y="1042.8" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">1h: 31.3k · 1d: 19.2k · OKX: 17.84k · DeFi: 150</text>
 <rect x="588.0" y="1064.0" width="484.0" height="42.0" rx="6" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.05"/>
 <rect x="1021.6" y="1077.0" width="46.7" height="16.0" rx="8.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.9"/>
 <text x="1045.0" y="1088.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.8" font-weight="700" fill="#475569" text-anchor="middle">DuckDB</text>
-<text x="597.0" y="1081.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">3. Audit 331,836 numeric cells</text>
-<text x="597.0" y="1096.8" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">Independent DuckDB check vs source JSON fields</text>
+<text x="597.0" y="1081.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">3. 2-pass dbt build (Full + Inc)</text>
+<text x="597.0" y="1096.8" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">22 models, 387 tests PASS, 2 WARN (main_audit)</text>
 <polygon points="606,1118 1054,1118 1066,1138.0 1054,1158 606,1158 594,1138.0" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2"/>
-<text x="830.0" y="1135.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#111827" text-anchor="middle">0 dupes, 0 bad dt, 203 SHA-256</text>
-<text x="830.0" y="1149.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#475569" text-anchor="middle">&amp; 1h==1d (&lt;1e-8) pass?</text>
+<text x="830.0" y="1135.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#111827" text-anchor="middle">0 dupes, 0 bad dt, 387 dbt PASS</text>
+<text x="830.0" y="1149.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#475569" text-anchor="middle">&amp; 21/21 DuckDB tables 0 diff?</text>
 <rect x="588.0" y="1180.0" width="237.0" height="184.0" rx="6" fill="#FFF5F5" stroke="#FCA5A5" stroke-width="1.05"/>
 <text x="596.0" y="1198.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#111827" text-anchor="start">Mark failed / partial</text>
-<text x="596.0" y="1214.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Inspect .runs/&lt;id&gt; &amp; quarantine</text>
+<text x="596.0" y="1214.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Inspect .runs/&lt;id&gt;, main_audit &amp;</text>
+<text x="596.0" y="1227.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">quarantine</text>
 <rect x="835.0" y="1180.0" width="237.0" height="184.0" rx="6" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.05"/>
 <text x="843.0" y="1198.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#111827" text-anchor="start">Acceptance PASSED</text>
-<text x="843.0" y="1214.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">4 dataset business hashes locked</text>
+<text x="843.0" y="1214.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Bronze, Silver, Gold &amp; Ops locked</text>
+<text x="843.0" y="1227.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">bit-exact</text>
 <rect x="1156.0" y="412.0" width="508.0" height="474.0" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.25" filter="url(#sh)"/>
 <text x="1168.0" y="433.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="11.0" font-weight="800" fill="#14532D" text-anchor="start">W1 · 0-HTTP REPLAY &amp; RECEIPT GUARD</text>
 <rect x="1585.0" y="419.0" width="63.0" height="17.0" rx="8.5" fill="#BE123C" stroke="#BE123C" stroke-width="0.9"/>
@@ -283,34 +285,35 @@
 <text x="1953.0" y="744.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#111827" text-anchor="start">Self-heals on retry</text>
 <text x="1953.0" y="760.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Key-merge dedupes -&gt; 0 dupes!</text>
 <rect x="1156.0" y="908.0" width="508.0" height="468.0" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.25" filter="url(#sh)"/>
-<text x="1168.0" y="929.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="11.0" font-weight="800" fill="#14532D" text-anchor="start">W3 · WRITE–AUDIT–PUBLISH (WAP) GATE</text>
-<rect x="1585.0" y="915.0" width="63.0" height="17.0" rx="8.5" fill="#BE123C" stroke="#BE123C" stroke-width="0.9"/>
-<text x="1616.5" y="926.9" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">KEY DESIGN</text>
-<text x="1168.0" y="945.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#166534" text-anchor="start" font-style="italic">protects Streamlit &amp; Detector from bad transforms</text>
+<text x="1168.0" y="929.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="11.0" font-weight="800" fill="#14532D" text-anchor="start">W3 · 2-LAYER FRESHNESS &amp; WAP GATE</text>
+<rect x="1552.0" y="915.0" width="92.4" height="17.0" rx="8.5" fill="#BE123C" stroke="#BE123C" stroke-width="0.9"/>
+<text x="1598.2" y="926.9" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.6" font-weight="700" fill="#FFFFFF" text-anchor="middle">KEY DESIGN · WAP</text>
+<text x="1168.0" y="945.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.0" font-weight="400" fill="#166534" text-anchor="start" font-style="italic">PR #33 Freshness LIVE · Chang 2 WAP Swap Planned</text>
 <rect x="1168.0" y="956.0" width="484.0" height="42.0" rx="6" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.05"/>
 <rect x="1617.8" y="969.0" width="34.0" height="16.0" rx="8.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.9"/>
 <text x="1634.8" y="980.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.8" font-weight="700" fill="#475569" text-anchor="middle">dbt</text>
-<text x="1177.0" y="973.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">1. Build Bronze -&gt; Silver -&gt; Gold</text>
-<text x="1177.0" y="988.8" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">Run inside isolated single-writer .duckdb</text>
+<text x="1177.0" y="973.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">1. Layer A: dbt source freshness</text>
+<text x="1177.0" y="988.8" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">sources.yml blocks stale 1h (&gt;4h) / daily early</text>
 <rect x="1168.0" y="1010.0" width="484.0" height="42.0" rx="6" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.05"/>
 <rect x="1617.8" y="1023.0" width="34.0" height="16.0" rx="8.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.9"/>
 <text x="1634.8" y="1034.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.8" font-weight="700" fill="#475569" text-anchor="middle">dbt</text>
-<text x="1177.0" y="1027.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">2. Enforce schema contracts &amp; grain</text>
-<text x="1177.0" y="1042.8" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">39+ Bronze tests + Silver unique_grain + NULLs</text>
+<text x="1177.0" y="1027.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">2. Layer B: ops_symbol_freshness (200)</text>
+<text x="1177.0" y="1042.8" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">Catches 1 Silent Stale coin -&gt; main_audit.*</text>
 <rect x="1168.0" y="1064.0" width="484.0" height="42.0" rx="6" fill="#FFFFFF" stroke="#86EFAC" stroke-width="1.05"/>
 <rect x="1617.8" y="1077.0" width="34.0" height="16.0" rx="8.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.9"/>
 <text x="1634.8" y="1088.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.8" font-weight="700" fill="#475569" text-anchor="middle">SQL</text>
-<text x="1177.0" y="1081.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">3. Run cross-source reconciliations</text>
-<text x="1177.0" y="1096.8" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">1h sum vs 1d (&lt;1e-8); flag OKX diff &gt;1% (11)</text>
+<text x="1177.0" y="1081.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="start">3. Staging parity + release_id check</text>
+<text x="1177.0" y="1096.8" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="start">387 dbt tests + 10 unit + row/checksum match</text>
 <polygon points="1186,1118 1634,1118 1646,1138.0 1634,1158 1186,1158 1174,1138.0" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2"/>
-<text x="1410.0" y="1135.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#111827" text-anchor="middle">100% severity=error dbt tests</text>
-<text x="1410.0" y="1149.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#475569" text-anchor="middle">&amp; Gold contracts pass?</text>
+<text x="1410.0" y="1135.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.2" font-weight="700" fill="#111827" text-anchor="middle">0 error dbt tests, freshness OK</text>
+<text x="1410.0" y="1149.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#475569" text-anchor="middle">&amp; staging parity pass?</text>
 <rect x="1168.0" y="1180.0" width="237.0" height="184.0" rx="6" fill="#FFF5F5" stroke="#FCA5A5" stroke-width="1.05"/>
 <text x="1176.0" y="1198.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#111827" text-anchor="start">Hold Serving!</text>
-<text x="1176.0" y="1214.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">UI keeps previous clean data</text>
+<text x="1176.0" y="1214.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Keep previous release_id live; watchdog</text>
+<text x="1176.0" y="1227.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">flags</text>
 <rect x="1415.0" y="1180.0" width="237.0" height="184.0" rx="6" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.05"/>
-<text x="1423.0" y="1198.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#111827" text-anchor="start">Atomic Publish</text>
-<text x="1423.0" y="1214.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Swap gold_export + PG upsert</text>
+<text x="1423.0" y="1198.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.3" font-weight="700" fill="#111827" text-anchor="start">Single-TX Swap</text>
+<text x="1423.0" y="1214.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#475569" text-anchor="start">Update serving_releases (1-step rollback)</text>
 <rect x="1686.0" y="908.0" width="508.0" height="468.0" rx="10" fill="#F0FDF4" stroke="#86EFAC" stroke-width="1.25" filter="url(#sh)"/>
 <text x="1698.0" y="929.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="11.0" font-weight="800" fill="#14532D" text-anchor="start">W4 · STREAMING OFFSET &amp; DLQ SAFETY</text>
 <rect x="2131.5" y="915.0" width="48.3" height="17.0" rx="8.5" fill="#4338CA" stroke="#4338CA" stroke-width="0.9"/>
