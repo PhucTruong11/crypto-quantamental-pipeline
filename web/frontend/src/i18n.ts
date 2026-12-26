@@ -1,5 +1,26 @@
 // Vietnamese is the source language. Preserve unknown labels such as provider status codes.
 const english: Record<string, string> = {
+  "Dòng tiền & DeFi": "Flow & DeFi",
+  "Phí ngày": "Daily fees",
+  "Doanh thu ngày": "Daily revenue",
+  "Chỉ số so sánh": "Comparison metric",
+  "Chỉ số": "Factor",
+  "Cùng ngày": "Same day",
+  "Ngày sau": "Next day",
+  "TVL cuối kỳ": "Closing TVL",
+  "Ngày đủ ba chỉ số DeFi": "Days with all DeFi metrics",
+  "TVL, phí và doanh thu": "TVL, fees and revenue",
+  "Lệch mua bán": "Flow imbalance",
+  "Tương quan với lợi suất": "Return correlations",
+  "Đối chiếu từng ngày": "Daily breakdown",
+  "Không có quan sát cho chỉ số đã chọn trong kỳ này.": "No observations for this metric in the selected period.",
+  "Nguồn hiện tại chưa có lịch sử dòng tiền và DeFi.": "Flow and DeFi history is unavailable from this source.",
+  "Thay đổi TVL": "TVL change",
+  "Thay đổi phí": "Fee change",
+  "Thay đổi doanh thu": "Revenue change",
+  "Lệch mua bán là dòng tiền ròng chia cho giá trị giao dịch. Các chỉ số DeFi dùng chênh lệch USD giữa hai ngày liên tiếp.": "Imbalance is net taker flow divided by quote volume. DeFi factors use USD changes between consecutive days.",
+  "So với lợi suất cùng ngày hoặc ngày kế tiếp. Cần ít nhất 80% số cặp hợp lệ và cả hai chuỗi có biến động.": "Compared with same-day or next-day returns. At least 80% of pairs must be valid and both series must vary.",
+  "DeFi là lịch sử hồi cứu, có thể đã được điều chỉnh sau ngày quan sát. Dấu — là thiếu dữ liệu.": "Historical DeFi metrics may have been revised after the observation date. A dash means missing data.",
   "Màu biểu đồ": "Chart colors",
   "Cuộn sang trái": "Scroll left",
   "Cuộn sang phải": "Scroll right",
@@ -621,7 +642,17 @@ const english: Record<string, string> = {
   "Một hợp đồng theo mã, kỳ đáo hạn, giá thực hiện và loại quyền. OI trễ 8 giờ.": "One contract per currency, expiry, strike and side. Open interest is delayed by 8 hours.",
   "Cảnh báo 5 phút chỉ đến từ Serving. Đường cơ sở 7 ngày không phải danh sách cảnh báo.": "Only Serving supplies 5-minute alerts. The 7-day baseline is a separate reference.",
   "Bảng tùy chọn cho biết trạng thái, watermark và thời điểm công bố theo mã và tập dữ liệu.": "Optional feed of run status, watermarks and publication times by asset and dataset.",
-  "Ngày giá lấy từ nến ngày mới nhất. Dòng tiền, quyền chọn và DeFi có mốc riêng.": "The latest daily candle sets the price date. Order flow, options and DeFi have separate timestamps."
+  "Ngày giá lấy từ nến ngày mới nhất. Dòng tiền, quyền chọn và DeFi có mốc riêng.": "The latest daily candle sets the price date. Order flow, options and DeFi have separate timestamps.",
+  "Ngày thiếu bản chụp DeFi": "Missing DeFi snapshot days",
+  "Độ phủ lịch sử": "Historical coverage",
+  "Nến giờ Binance": "Binance hourly candles",
+  "Cặp mã–ngày đủ 24 giờ": "Asset-days with all 24 hours",
+  "Cặp mã–ngày có dữ liệu DeFi": "Asset-days with DeFi data",
+  "Đủ TVL, phí và doanh thu": "Complete TVL, fees and revenue",
+  "mã đã ánh xạ": "mapped assets",
+  "mã chưa ánh xạ": "unmapped assets",
+  "Lịch sử DeFi hồi cứu được tính riêng với các bản chụp thực tế.": "Retrospective DeFi history is counted separately from captured snapshots.",
+  "Xem phân tích Quant": "View Quant analysis"
 }
 
 export function t(label:string) {
