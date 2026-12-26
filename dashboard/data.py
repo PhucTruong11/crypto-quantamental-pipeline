@@ -89,7 +89,7 @@ def read_serving(db):
 
 
 def read_preview(folder):
-    extra = [k for k in ("flow", "options") if (folder / f"{k}.parquet").is_file()]
+    extra = [k for k in ("flow", "options", "hourly_days", "defi_history") if (folder / f"{k}.parquet").is_file()]
     return {key: records(pq.ParquetFile(folder / f"{key}.parquet").read().to_pylist())
             for key in [*QUERIES, *extra]}
 
@@ -101,7 +101,10 @@ def validate(data):
         raise ValueError("Snapshot exceeds dashboard limit")
     if len(data.get("flow", [])) > 16800 or len(data.get("options", [])) > 10000:
         raise ValueError("Truncated hourly or options data")
+    if any(len(data.get(key, [])) > 9000 for key in ("hourly_days", "defi_history")):
+        raise ValueError("Truncated Quant data")
     for key, columns in {"bars": ("symbol", "day"), "assets": ("symbol",),
+                         "hourly_days": ("symbol", "day"), "defi_history": ("symbol", "day"),
                          "flow": ("symbol", "bar_ts"),
                          "options": ("currency", "expiry", "strike", "side"),
                          "defi": ("symbol", "day"), "baseline": ("symbol",),
