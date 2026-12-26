@@ -13,6 +13,41 @@ from dashboard.options import fetch_options
 LOCAL = Path(__file__).resolve().parents[1] / ".local"
 
 
+def quant_queries(db):
+    # Gold dates are UTC. The hourly feed can already include part of the following day.
+    queries = {"hourly_days": """
+        with daily as (
+            select symbol, bar_ts::date as day,
+                   case when count(*) <> count(distinct bar_ts) then error('Duplicate hourly key')
+                        when bool_or(bar_ts <> date_trunc('hour',bar_ts)) then error('Invalid hourly time')
+                        else count(*) filter (where not is_missing)
+                   end as hours,
+                   sum(net_taker_flow_usd) as net, sum(quote_asset_volume) as volume, sum(number_of_trades) as trades,
+                   count(net_taker_flow_usd) as n_net, count(quote_asset_volume) as n_volume,
+                   count(number_of_trades) as n_trades
+            from main_gold.feature_orderflow_1h
+            cross join (select max(bar_date) as last_day from main_gold.fact_price_daily)
+            where bar_ts::date between last_day - 89 and last_day
+            group by symbol, bar_ts::date
+        )
+        select symbol, day, hours,
+               case when hours=24 and n_net=24 then net end as net,
+               case when hours=24 and n_volume=24 then volume end as volume,
+               case when hours=24 and n_trades=24 then trades end as trades
+        from daily order by symbol, day limit 9001"""}
+    if db.sql("""select 1 from information_schema.tables where table_schema='main_gold'
+                 and table_name='fact_defillama_history'""").fetchall():
+        queries["defi_history"] = """
+            select symbol, metric_date as day, tvl_usd as tvl, fees_usd as fees, revenue_usd as revenue,
+                   fees_30d_usd as fees_30d, revenue_30d_usd as revenue_30d,
+                   tvl_status, fees_status, revenue_status
+            from main_gold.fact_defillama_history
+            cross join (select max(bar_date) as last_day from main_gold.fact_price_daily)
+            where metric_date between last_day - 89 and last_day
+            order by symbol, day limit 9001"""
+    return queries
+
+
 def export_preview(*, options=False):
     destination = LOCAL / "dashboard-preview"
     with TemporaryDirectory(dir=LOCAL) as work:
@@ -21,7 +56,7 @@ def export_preview(*, options=False):
         with duckdb.connect(str(LOCAL / "duckdb/crypto_quant_gold.duckdb"), read_only=True,
                             config={"threads": 1}) as db:
             db.execute("SET TimeZone='UTC'")
-            for key, sql in {**QUERIES, "flow": OPTIONAL["flow"]}.items():
+            for key, sql in {**QUERIES, "flow": OPTIONAL["flow"], **quant_queries(db)}.items():
                 table = db.sql(sql.replace("serving.", "main_gold.")).to_arrow_table()
                 pq.write_table(table, folder / f"{key}.parquet")
         if options:
