@@ -1,0 +1,24 @@
+.operations .feed {
+  width:100%;text-align:left;padding-inline:12px;border-radius:8px;
+  border-color:transparent;min-height:44px
+}
+.operations .feed:hover {background:color-mix(in srgb,var(--gold) 5%,transparent)}
+.operations .feed[aria-pressed=true] {
+  color:var(--gold);background:color-mix(in srgb,var(--gold) 10%,transparent);
+  box-shadow:inset 3px 0 var(--gold)
+}
+.operations .ops-info {
+  min-width:0;gap:16px;align-content:start;overflow-wrap:anywhere;
+  border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 32%,transparent)
+}
+.ops-info .signal-controls {border-bottom:1px solid var(--line);padding-bottom:12px}
+.ops-info code {color:var(--gold)}
+.ops-info b {display:block;margin-top:4px}
+.ops-checks,.ops-summary {display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px}
+.ops-checks {justify-content:space-between;border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.ops-summary {color:var(--muted);font-size:13px;margin-bottom:16px}
+.ops-summary b {color:var(--text);margin-left:5px}
+@media(max-width:540px) {
+  .operations .feed {padding:7px 10px}
+  .operations .ops-info {gap:10px;padding:14px}
+}

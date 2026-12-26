@@ -1,10 +1,11 @@
 import { Board } from './Board'
+import { SlidingTabs } from './SectionTabs'
 import { t } from './i18n'
 import { useState, type ReactNode } from 'react'
 import { ChartNoAxesCombined, ArrowUpRight, ArrowDownRight, Grid3X3, Layers, X, Scale } from 'lucide-react'
 import { use } from 'echarts/core'
 import { ScatterChart } from 'echarts/charts'
-import { Chart } from './Chart'
+import { Chart, noirPalette } from './Chart'
 import { Coin } from './Coin'
 import { calendar } from './market'
 import { analyzeCloses, pearson, prices, simulate } from './quant'
@@ -14,7 +15,7 @@ import './quant.css'
 
 use([ScatterChart])
 
-const colors = ['#71c8fa','#a891ff','#59d6b6','#ffbd77','#fe8597','#8da5ff','#50cdc8','#ebb2ed']
+const defaultColors = ['#71c8fa','#a891ff','#59d6b6','#ffbd77','#fe8597','#8da5ff','#50cdc8','#ebb2ed']
 const axisPercent = (v:number) => num(v*100, Math.abs(v)<.01 ? 1 : 0)+'%'
 const unsigned = (v:number|null) => pct(v).replace(/^\+/,'')
 const labelDate = (day:string) => day.split('-').reverse().join('/')
@@ -28,9 +29,9 @@ export function WindowBar({dates, setPeriod, children,periods=[30,60,90]}:{
     <div className="quant-tools">{children}</div>
     <div className="quant-tools">
       <small>{labelDate(dates[0])} – {labelDate(dates.at(-1)!)} UTC</small>
-      <div className="tabs" role="group" aria-label={t('Kỳ phân tích')}>
+      <SlidingTabs periods label={t('Kỳ phân tích')}>
         {periods.map(n=><button key={n} aria-pressed={dates.length===n+1} onClick={()=>setPeriod(n)}>{n}{t('N')}</button>)}
-      </div>
+      </SlidingTabs>
     </div>
   </div>
 }
@@ -60,6 +61,8 @@ export function Trend({dates, series, label, correlation=false}:{
 }
 
 export function Momentum({data,symbol,onSymbol}:PageProps) {
+  const palette = noirPalette()
+  const colors = palette?.series ?? defaultColors
   const [period,setPeriod]=useState(30)
   const [sector,setSector]=useState('')
   const dates=calendar(data.release,period)
@@ -100,7 +103,7 @@ export function Momentum({data,symbol,onSymbol}:PageProps) {
                 return {name:a.symbol,value:[a.volatility!,a.change!],symbolSize:active?17:11,
                   itemStyle:{color:color(a.sector),opacity:active?1:.76,borderColor:active?'#fff':'transparent',borderWidth:2},
                   label:{show:active,position:'top',formatter:'{b}',color:'#fff',fontWeight:600,
-                    backgroundColor:'#0e1a31',borderRadius:5,padding:[4,6]},
+                    backgroundColor:palette?.surface??'#0e1a31',borderRadius:5,padding:[4,6]},
                 }
               })}],
             }}/>
@@ -129,6 +132,7 @@ export function Momentum({data,symbol,onSymbol}:PageProps) {
 }
 
 export function Risk({data,symbol,onSymbol}:PageProps) {
+  const palette = noirPalette()
   const [period,setPeriod]=useState(90)
   const dates=calendar(data.release,period)
   const stats=analyzeCloses(prices(data.bars,symbol,dates))
@@ -155,7 +159,7 @@ export function Risk({data,symbol,onSymbol}:PageProps) {
           <small>{t('Cuối kỳ')} <b className={tone(stats.drawdowns.at(-1))}>{pct(stats.drawdowns.at(-1))}</b></small>
         </div>
         {stats.complete ? <Trend dates={dates} label={t('Sụt giảm từ đỉnh của')+' '+symbol}
-          series={[{name:t('Sụt giảm'),values:stats.drawdowns,color:'#ff879c'}]}/> :
+          series={[{name:t('Sụt giảm'),values:stats.drawdowns,color:palette?.down??'#ff879c'}]}/> :
           <p className="q-note">{t('Thiếu giá đóng cửa trong kỳ. Không xác định được đỉnh liên tục để tính sụt giảm.')}</p>}
         <p className="q-note">{t('Mốc 0% là ngày giá đóng cửa chạm hoặc vượt đỉnh trước đó trong kỳ.')}</p>
       </section>
@@ -179,7 +183,7 @@ export function Risk({data,symbol,onSymbol}:PageProps) {
           xAxis:{type:'category',data:dates.slice(1),axisLabel:{formatter:shortDate,hideOverlap:true}},
           yAxis:{type:'value',axisLabel:{formatter:axisPercent}},
           series:[{type:'bar',name:t('Lợi suất'),barMaxWidth:17,data:stats.returns.map(v=>({
-            value:v??'-',itemStyle:{color:v!=null&&v<0?'#fa8699':'#57d6b2'},
+            value:v??'-',itemStyle:{color:v!=null&&v<0 ? palette?.down??'#fa8699' : palette?.up??'#57d6b2'},
           }))}],
         }}/> : <p className="q-note">{t('Chưa có hai ngày liền nhau đủ dữ liệu.')}</p>}
       <p className="q-note">{t('Bỏ các cặp ngày thiếu giá. Biến động năm hóa chỉ mô tả mẫu đã quan sát.')}</p>
@@ -203,6 +207,9 @@ function AddSymbol({data,list,add}:{data:Snapshot;list:string[];add:(s:string)=>
 }
 
 export function Correlation(props:PageProps) {
+  const palette = noirPalette()
+  const negative = palette?.down ?? '#ff728b', positive = palette?.up ?? '#578feb'
+  const maxTint = palette ? 42 : 66
   const {data}=props
   const [period,setPeriod]=useState(60)
   const [picks,setPicks]=useState(()=>initialPicks(props,6))
@@ -236,7 +243,7 @@ export function Correlation(props:PageProps) {
                 {row.map(({r,count},j)=><td key={list[j]}>
                   <button disabled={i===j} aria-label={list[i]+' '+t('và')+' '+list[j]+', '+num(r)+', '+count+' '+t('ngày')}
                     aria-pressed={i===x&&j===y || i===y&&j===x} onClick={()=>setPair([list[i],list[j]])}
-                    style={{background:i===j?'#a4befe10':'color-mix(in srgb, '+((r??0)<0?'#ff728b':'#578feb')+' '+Math.abs(r??0)*66+'%, transparent)'}}>
+                    style={{background:i===j?'#a4befe10':'color-mix(in srgb, '+((r??0)<0?negative:positive)+' '+Math.abs(r??0)*maxTint+'%, transparent)'}}>
                     {num(r)}
                   </button>
                 </td>)}
@@ -251,7 +258,7 @@ export function Correlation(props:PageProps) {
           <strong className="q-big">{num(matrix[x][y].r,3)}</strong>
           <p className="q-note">{t('Hệ số cả kỳ · Biểu đồ dùng cửa sổ 14 ngày')}</p>
           {rolling.some(v=>v!=null)?<Trend correlation label={t('Hệ số Pearson trượt 14 ngày')} dates={dates.slice(14)}
-            series={[{name:'Pearson',values:rolling,color:colors[0]}]}/>:
+            series={[{name:'Pearson',values:rolling,color:palette?.up??defaultColors[0]}]}/>:
             <p className="q-note">{t('Không có cửa sổ đủ dữ liệu.')}</p>}
         </section>
       </Board>}
@@ -265,6 +272,7 @@ function equalWeights(symbols:string[]) {
 }
 
 export function Portfolio(props:PageProps) {
+  const colors = noirPalette()?.series ?? defaultColors
   const {data}=props
   const [period,setPeriod]=useState(60)
   const [allocation,setAllocation]=useState(()=>equalWeights(initialPicks(props,4)))

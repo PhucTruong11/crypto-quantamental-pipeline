@@ -1,22 +1,27 @@
 import { Board } from './Board'
+import { SectionTabs, SlidingTabs } from './SectionTabs'
 import { sourceStats } from './Pipeline'
 import { useQuery } from '@tanstack/react-query'
 import { t } from './i18n'
 import { useState, type ReactNode } from 'react'
-import { Activity, Clock3, Radio, RadioTower, Unplug, Server, Database, RefreshCw, ArrowUpRight } from 'lucide-react'
-import { Chart } from './Chart'
+import { Activity, ChartBar, Clock3, Grid2X2, List, Radio, RadioTower, Unplug, Server, Database, RefreshCw, ArrowUpRight } from 'lucide-react'
+import { Chart, noirPalette } from './Chart'
 import { Coin } from './Coin'
 import { compact, num, price, tone } from './format'
 import { calendar, seriesFor, flowWindow } from './market'
 import type { Bar, PageProps, Snapshot } from './types'
 import './signals.css'
+import './operations.css'
 
 type Hour = NonNullable<Snapshot['flow']>[number]
 type Contract = NonNullable<Snapshot['options']>[number]
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
-const green = '#56cda6', red = '#dc8992', gold = '#e5c38a'
+function flowColors() {
+  const palette = noirPalette()
+  return palette ? [palette.up, palette.down, palette.text] : ['#56cda6', '#dc8992', '#e5c38a']
+}
 const grid = { top: 48, left: 8, right: 16, bottom: 8, containLabel: true }
 const percent = (value: number | null) => value == null ? '—' : num(value * 100) + '%'
 const day = (value?: string | null) => value ? value.slice(0, 10).split('-').reverse().join('/') : '—'
@@ -85,10 +90,10 @@ export function Orderflow({ data, symbol, onSymbol }: PageProps) {
         </select>
         <span className="muted">Binance Spot</span>
       </div>
-      <div className="tabs">
+      <SlidingTabs>
         {[24, 72, 168].map(n => <button key={n} className={n === hours ? 'active' : ''}
           aria-pressed={n === hours} onClick={() => setHours(n)}>{n === 168 ? t('7 ngày') : n + ' '+t('giờ')}</button>)}
-      </div>
+      </SlidingTabs>
     </div>
     <div className="kpis">
       <div className="kpi"><label>{t('Mua chủ động')}</label><strong className="up">{compact(totals.buy)}</strong><small>USDT</small></div>
@@ -105,7 +110,7 @@ export function Orderflow({ data, symbol, onSymbol }: PageProps) {
       {!!missing && <p className="signal-warning" role="status">{t('Thiếu dữ liệu')} {missing}/{hours} {t('giờ. Chỉ cộng các chỉ số đủ kỳ.')}</p>}
       {rows.some(r => r?.volume != null || r?.net != null) &&
         <Chart label={t('Giá trị mua, bán chủ động và dòng tiền ròng theo giờ của')+' ' + symbol} height={326} option={{
-          grid, color: [green, red, gold],
+          grid, color: flowColors(),
           tooltip: { trigger: 'axis', confine: true },
           legend: { top: 2, data: [t('Mua'), t('Bán'), t('Ròng')] },
           xAxis: { type: 'category', data: slots.map(s => stamp(s.time)),
@@ -170,6 +175,7 @@ export function optionTerm(rows: Contract[]) {
 }
 
 export function Options({ data, symbol }: PageProps) {
+  const [section, setSection] = useState(0)
   const [currency, setCurrency] = useState(symbol === 'ETH' ? 'ETH' : 'BTC')
   const [expiry, setExpiry] = useState('')
   const chain = data.options?.filter(r => r.currency === currency) ?? []
@@ -178,13 +184,16 @@ export function Options({ data, symbol }: PageProps) {
   const captured = chain.length ? new Date(Math.max(...chain.map(r => Date.parse(r.as_of)))).toISOString() : null
 
   return <div className="signals">
+    <SectionTabs label="Quyền chọn" selected={section} onSelect={setSection} items={[
+      ['Tất cả', Grid2X2], ['Vị thế mở', ChartBar], ['Biến động hàm ý', Activity], ['Chuỗi quyền chọn', List],
+    ]} />
     <div className="signal-controls">
-      <div className="tabs">
+      <SlidingTabs>
         {['BTC', 'ETH'].map(c => <button key={c} className={currency === c ? 'active' : ''}
           aria-pressed={currency === c} onClick={() => setCurrency(c)}>
           <span className="signal-inline"><Coin symbol={c} size={20} />{c}</span>
         </button>)}
-      </div>
+      </SlidingTabs>
       {selected && <label className="signal-inline">{t('Đáo hạn')}
         <select value={selected} onChange={e => setExpiry(e.target.value)}>
           {dates.map(d => <option key={d} value={d}>{day(d)}</option>)}
@@ -196,7 +205,7 @@ export function Options({ data, symbol }: PageProps) {
         <Clock3 size={16} aria-hidden /> Deribit · {stamp(captured)} UTC
         <span className="signal-warning">{t('OI trễ 8 giờ')}</span>
       </div>
-      <OptionChain rows={chain.filter(row => row.expiry === selected)} currency={currency} />
+      <OptionChain rows={chain.filter(row => row.expiry === selected)} currency={currency} section={section} />
     </> : <section className="panel">
       <Message title={t('Chưa có quyền chọn')+' ' + currency}>
         {data.preview ? t('Bản xem thử này chưa có dữ liệu Deribit cho tài sản đã chọn.') : t('Chưa có chuỗi quyền chọn cho tài sản này trong Serving.')}
@@ -205,50 +214,40 @@ export function Options({ data, symbol }: PageProps) {
   </div>
 }
 
-function OptionChain({ rows, currency }: { rows: Contract[]; currency: string }) {
+function OptionChain({ rows, currency, section }: { rows: Contract[]; currency: string; section: number }) {
   const { legs, call, put, ref, ratio, iv, atm } = optionTerm(rows)
   const strike = (v: number) => num(v, Number.isInteger(v) ? 0 : 2)
   const legend = { top: 2, data: ['Call', 'Put'] }
-  const color = [green, red]
-  return <>
-    <div className="kpis">
-      <div className="kpi"><label>OI Call · {currency}</label><strong className="up">{num(call)}</strong><small>{t('Quyền mua')}</small></div>
-      <div className="kpi"><label>OI Put · {currency}</label><strong className="down">{num(put)}</strong><small>{t('Quyền bán')}</small></div>
-      <div className="kpi"><label>Put / Call</label><strong>{multiple(ratio)}</strong><small>{t('Theo vị thế mở cùng kỳ hạn')}</small></div>
-      <div className="kpi"><label>{t('IV tại ATM')}</label><strong>{iv == null ? '—' : num(iv) + '%'}</strong>
-        <small>{t('Giá thực hiện')} {atm == null ? '—' : strike(atm)} USD</small>
-      </div>
-    </div>
-    <Board id="options" className="grid-2" wideFrom={2}>
-      <section className="panel">
-        <div className="panel-head"><h2>{t('Vị thế mở ·')} {currency}</h2></div>
-        {rows.some(r => r.oi != null) ? <Chart height={300} label={t('Vị thế mở theo giá thực hiện')} option={{
-          grid, legend, color, tooltip: { trigger: 'axis', confine: true },
-          xAxis: { type: 'category', data: legs.map(r => strike(r.strike)) },
-          yAxis: { type: 'value', axisLabel: { formatter: (v: number) => compact(v) } },
-          series: [
-            { name: 'Call', type: 'bar', data: legs.map(r => r.call?.oi ?? '-') },
-            { name: 'Put', type: 'bar', data: legs.map(r => r.put?.oi ?? '-') },
-          ],
-        }} /> : <p className="muted">{t('Thiếu vị thế mở cho kỳ hạn này.')}</p>}
-        <small className="muted">{t('Giá thực hiện (USD)')}</small>
-      </section>
-      <section className="panel">
-        <div className="panel-head"><h2>{t('Biến động hàm ý · IV (%)')}</h2></div>
-        {rows.some(r => r.iv != null) ? <Chart height={300} label={t('Biến động hàm ý theo giá thực hiện')} option={{
-          grid, legend, color, tooltip: { trigger: 'axis', confine: true },
-          xAxis: { type: 'value', scale: true, splitNumber: 4, axisLabel: { hideOverlap: true } },
-          yAxis: { type: 'value', scale: true, axisLabel: { formatter: '{value}%' } },
-          series: [
-            { name: 'Call', type: 'line', symbolSize: 5, data: legs.map(r => [r.strike, r.call?.iv ?? '-']) },
-            { name: 'Put', type: 'line', symbolSize: 5, lineStyle: { type: 'dashed' },
-              data: legs.map(r => [r.strike, r.put?.iv ?? '-']) },
-          ],
-        }} /> : <p className="muted">{t('Thiếu biến động hàm ý cho kỳ hạn này.')}</p>}
-        <small className="muted">{t('Giá thực hiện (USD)')}</small>
-      </section>
-
-    <section className="panel">
+  const color = flowColors().slice(0, 2)
+  const panels = [
+    <section className="panel" key="oi">
+      <div className="panel-head"><h2>{t('Vị thế mở ·')} {currency}</h2></div>
+      {rows.some(r => r.oi != null) ? <Chart height={300} label={t('Vị thế mở theo giá thực hiện')} option={{
+        grid, legend, color, tooltip: { trigger: 'axis', confine: true },
+        xAxis: { type: 'category', data: legs.map(r => strike(r.strike)) },
+        yAxis: { type: 'value', axisLabel: { formatter: (v: number) => compact(v) } },
+        series: [
+          { name: 'Call', type: 'bar', data: legs.map(r => r.call?.oi ?? '-') },
+          { name: 'Put', type: 'bar', data: legs.map(r => r.put?.oi ?? '-') },
+        ],
+      }} /> : <p className="muted">{t('Thiếu vị thế mở cho kỳ hạn này.')}</p>}
+      <small className="muted">{t('Giá thực hiện (USD)')}</small>
+    </section>,
+    <section className="panel" key="iv">
+      <div className="panel-head"><h2>{t('Biến động hàm ý · IV (%)')}</h2></div>
+      {rows.some(r => r.iv != null) ? <Chart height={300} label={t('Biến động hàm ý theo giá thực hiện')} option={{
+        grid, legend, color, tooltip: { trigger: 'axis', confine: true },
+        xAxis: { type: 'value', scale: true, splitNumber: 4, axisLabel: { hideOverlap: true } },
+        yAxis: { type: 'value', scale: true, axisLabel: { formatter: '{value}%' } },
+        series: [
+          { name: 'Call', type: 'line', symbolSize: 5, data: legs.map(r => [r.strike, r.call?.iv ?? '-']) },
+          { name: 'Put', type: 'line', symbolSize: 5, lineStyle: { type: 'dashed' },
+            data: legs.map(r => [r.strike, r.put?.iv ?? '-']) },
+        ],
+      }} /> : <p className="muted">{t('Thiếu biến động hàm ý cho kỳ hạn này.')}</p>}
+      <small className="muted">{t('Giá thực hiện (USD)')}</small>
+    </section>,
+    <section className="panel" key="chain">
       <div className="panel-head"><h2>{t('Chuỗi quyền chọn ·')} {day(rows[0].expiry)}</h2>
         <small className="muted">{t('Giá cơ sở')} {price(ref)} USD</small>
       </div>
@@ -260,8 +259,18 @@ function OptionChain({ rows, currency }: { rows: Contract[]; currency: string })
         </tr>)}
       </Table>
       <p className="signal-info">{t('IV tại ATM lấy trung bình IV Call và Put ở giá thực hiện gần giá cơ sở nhất.')}</p>
-    </section>
-    </Board>
+    </section>,
+  ]
+  return <>
+    <div className="kpis">
+      <div className="kpi"><label>OI Call · {currency}</label><strong className="up">{num(call)}</strong><small>{t('Quyền mua')}</small></div>
+      <div className="kpi"><label>OI Put · {currency}</label><strong className="down">{num(put)}</strong><small>{t('Quyền bán')}</small></div>
+      <div className="kpi"><label>Put / Call</label><strong>{multiple(ratio)}</strong><small>{t('Theo vị thế mở cùng kỳ hạn')}</small></div>
+      <div className="kpi"><label>{t('IV tại ATM')}</label><strong>{iv == null ? '—' : num(iv) + '%'}</strong>
+        <small>{t('Giá thực hiện')} {atm == null ? '—' : strike(atm)} USD</small>
+      </div>
+    </div>
+    {section ? panels[section - 1] : <Board id="options" className="grid-2" wideFrom={2}>{panels}</Board>}
   </>
 }
 
@@ -274,9 +283,10 @@ function AssetName({ symbol }: { symbol: string }) {
 }
 
 export function Radar({ data: { alerts, baseline } }: { data: Pick<Snapshot, 'alerts' | 'baseline'> }) {
+  const [section, setSection] = useState(0)
   const ready = baseline.filter(r => r.status === 'READY').length
-  return <Board id="radar" className="signals">
-    <section className="panel">
+  const panels = [
+    <section className="panel" key="alerts">
       <div className="panel-head">
         <h2 className="signal-inline"><RadioTower size={19} aria-hidden />{t('Cảnh báo nến 5 phút')}</h2>
         {alerts && <small className="muted">{t('Serving · tối đa 100 cảnh báo gần nhất')}</small>}
@@ -294,8 +304,8 @@ export function Radar({ data: { alerts, baseline } }: { data: Pick<Snapshot, 'al
             <td>{price(r.close_price)}</td><td>{multiple(r.rvol_vs_7d)}</td><td>{stamp(r.detected_at)}</td>
           </tr>)}
         </Table>}
-    </section>
-    <section className="panel">
+    </section>,
+    <section className="panel" key="baseline">
       <div className="panel-head">
         <h2>{t('Đường cơ sở 7 ngày')}</h2>
         <span className="signal-inline signal-info"><Radio size={16} aria-hidden />{ready} / {baseline.length} {t('mã sẵn sàng')}</span>
@@ -313,8 +323,14 @@ export function Radar({ data: { alerts, baseline } }: { data: Pick<Snapshot, 'al
           </td>
         </tr>)}
       </Table> : <p className="signal-info">{t('Chưa có dữ liệu đường cơ sở.')}</p>}
-    </section>
-  </Board>
+    </section>,
+  ]
+  return <div className="signals">
+    <SectionTabs label="Radar cảnh báo" selected={section} onSelect={setSection} items={[
+      ['Tất cả', Grid2X2], ['Cảnh báo nến 5 phút', RadioTower], ['Đường cơ sở 7 ngày', Radio],
+    ]} />
+    {section ? panels[section - 1] : <Board id="radar" className="signals">{panels}</Board>}
+  </div>
 }
 
 export function dailyCheck(rows: (Bar | null)[]) {
@@ -363,8 +379,8 @@ function Coverage({ data, lastHour }: { data: Snapshot; lastHour: number | null 
   const count = (n: number | null) => <span className={n ? 'signal-warning' : ''}>{num(n, 0)}</span>
   return <section className="panel">
     <div className="panel-head"><h2>{t('Độ phủ theo mã')}</h2>
-      <div className="tabs">{[7, 30, 90].map(n => <button key={n} className={n === period ? 'active' : ''}
-        aria-pressed={n === period} onClick={() => { setPeriod(n); setIssue('') }}>{n} {t('ngày')}</button>)}</div>
+      <SlidingTabs>{[7, 30, 90].map(n => <button key={n} className={n === period ? 'active' : ''}
+        aria-pressed={n === period} onClick={() => { setPeriod(n); setIssue('') }}>{n} {t('ngày')}</button>)}</SlidingTabs>
     </div>
     <div className="signal-controls">
       <div className="signal-inline">
@@ -453,20 +469,42 @@ async function checkApi({signal}:{signal:AbortSignal}) {
   return Math.round(performance.now()-start)
 }
 
+const feedRules:Record<string,{file:string;note:string}>={
+  binance_ohlcv_1d:{file:'bars',note:'Ngày mở nến theo mã. Bao gồm giá đóng cửa trước kỳ để tính lợi suất.'},
+  okx_ohlcv_1d:{file:'bars',note:'Đối chiếu giá cùng mã và ngày UTC. Chỉ đếm các hàng có giá OKX.'},
+  binance_ohlcv_1h:{file:'flow',note:'Giờ mở nến. Các giờ thiếu nến được loại khỏi số đếm.'},
+  defillama_daily:{file:'defi',note:'Ngày ghi nhận theo mã. Một dòng có thể thiếu TVL, phí hoặc doanh thu.'},
+}
+
+function feedWindow(times:(string|null)[] = []) {
+  const observed=times.map(time=>Date.parse(time??'')).filter(Number.isFinite)
+  return observed.length ? {
+    first:new Date(Math.min(...observed)).toISOString(),latest:new Date(Math.max(...observed)).toISOString(),
+  } : {first:'',latest:''}
+}
+
 export function Operations({data,readAt}:{data:Snapshot; readAt:number}) {
   const probe=useQuery({queryKey:['web-health'],queryFn:checkApi,retry:false})
   const [dataset,select]=useState('')
+  const [selected,inspect]=useState(0)
   const {ops,options,alerts,baseline}=data
   const datasets=[...new Set(ops?.map(row=>row.dataset))]
   const filter=datasets.includes(dataset)?dataset:''
   const visible=ops?.filter(row=>!filter||row.dataset===filter)
-  const sources=sourceStats(data)
-  const extras=[
-    {name:'Deribit',count:options?.length,href:'#options'},
-    {name:'Radar · 5M',count:alerts?.length,href:'#radar'},
-    {name:'Pipeline health',count:ops?.length,href:'#operations'},
+  const feeds=[
+    ...sourceStats(data).map(s=>({...s,...feedRules[s.dataset]})),
+    {name:'Deribit',icon:Activity,count:options?.length,href:'#options',gold:'option_chain',file:'options',
+      note:'Thời điểm chụp. Mỗi dòng ứng với một mã, kỳ hạn, giá thực hiện và phía Call hoặc Put.',
+      ...feedWindow(options?.map(r=>r.as_of))},
+    {name:'Radar · 5M',icon:RadioTower,count:alerts?.length,href:'#radar',gold:'realtime_alerts',file:null,
+      note:'Thời điểm phát hiện của tối đa 100 cảnh báo gần nhất.',...feedWindow(alerts?.map(r=>r.detected_at))},
+    {name:'Pipeline health',icon:Database,count:ops?.length,href:'#operations',gold:'pipeline_health',file:null,
+      note:'Thời điểm công bố theo tập dữ liệu và mã. Watermark ghi nhận tiến độ nạp.',
+      ...feedWindow(ops?.map(r=>r.published_at))},
   ]
-  const feeds=[...sources,...extras]
+  const feed=feeds[selected]
+  const endpoint=data.preview && feed.file ? feed.file+'.parquet' : 'serving.'+feed.gold
+  const formatTime=(value:string)=>value.length>10?stamp(value):day(value)
   const checkedAt=probe.isError?probe.errorUpdatedAt:probe.dataUpdatedAt
   const status=probe.isPaused?t('Ngoại tuyến'):probe.isFetching?t('Đang kiểm tra'):probe.isError?t('Lỗi phản hồi'):t('Đã kết nối')
   return <div className="signals operations">
@@ -491,19 +529,35 @@ export function Operations({data,readAt}:{data:Snapshot; readAt:number}) {
           </button>
         </div>
         <div className="ops-body">
-          <div className="feed-list">{feeds.map(({name,count,href})=>
-            <div className="feed" key={name}>
-              <span>{href==='#operations'?name:<a href={href}>{name}<ArrowUpRight size={13}/></a>}</span>
+          <div className="feed-list">{feeds.map(({name,count,icon:Icon,file},index)=>
+            <button className="feed" key={name} aria-pressed={index===selected}
+              aria-controls="feed-detail" onClick={()=>inspect(index)}>
+              <span className="signal-inline"><Icon size={16} aria-hidden/>{name}</span>
               <span className={count==null?'muted':count?'up':'signal-warning'}>
-                {count==null?t('Thiếu nguồn'):count?t('Có dữ liệu'):t('Trống')}
+                {data.preview&&!file?t('Chỉ đọc từ Serving'):count==null?t('Thiếu nguồn'):count?t('Có dữ liệu'):t('Trống')}
               </span>
               <b>{count==null?'—':num(count,0)+' '+t('dòng')}</b>
-            </div>)}</div>
-          <div className="ops-info">
-            <div><b>{t('Lần đọc thành công')}</b><small>/api/dashboard · {stamp(new Date(readAt).toISOString())} UTC</small></div>
-            <div><b>{t('Cửa sổ dữ liệu')}</b><small>{t('Đếm nến thực có, giá OKX ghép được và các dòng dashboard nhận về. Nguồn trống khác với thiếu kết nối.')}</small></div>
-            <div><b>Airflow · Docker</b><small>{t('Web chỉ kiểm tra FastAPI. Chưa có kết nối giám sát scheduler, DAG hay container.')}</small></div>
-          </div>
+            </button>)}</div>
+          <aside className="ops-info" id="feed-detail" aria-live="polite">
+            <div className="signal-controls">
+              <h3>{feed.name}</h3>
+              {feed.href!=='#operations'&&<a className="text-link" href={feed.href}>{t('Xem phân tích')}<ArrowUpRight size={14}/></a>}
+            </div>
+            <div>
+              <code>{endpoint}</code>
+              <small>{data.preview&&!feed.file?t('Chỉ đọc từ Serving'):feed.count==null?t('Thiếu nguồn'):
+                !feed.count?t('Trống'):'symbols' in feed?feed.symbols+' '+t('mã')+' · '+feed.dataset:t('Có dữ liệu')}</small>
+            </div>
+            <div>
+              <small>{t('Cửa sổ dữ liệu')} · UTC</small>
+              <b>{formatTime(feed.first)}{feed.latest!==feed.first&&' → '+formatTime(feed.latest)}</b>
+              <small>{t(feed.note)}</small>
+            </div>
+          </aside>
+        </div>
+        <div className="ops-checks">
+          <small>{t('Lần đọc thành công')} · /api/dashboard · {stamp(new Date(readAt).toISOString())} UTC</small>
+          <small>{t('Web chỉ kiểm tra FastAPI. Chưa có kết nối giám sát scheduler, DAG hay container.')}</small>
         </div>
       </section>
     <section className="panel">
@@ -512,12 +566,17 @@ export function Operations({data,readAt}:{data:Snapshot; readAt:number}) {
           <option value="">{t('Tất cả')}</option>{datasets.map(id=><option key={id}>{id}</option>)}
         </select>}
       </div>
-      {visible?.length ? <Table columns={[t('Tập dữ liệu'), t('Mã'), 'Watermark UTC', t('Trạng thái'), t('Công bố UTC')]}>
+      {visible?.length ? <>
+      <div className="ops-summary">
+        <span>{t('Có watermark')} <b>{visible.filter(r=>r.watermark_utc).length} / {visible.length}</b></span>
+        <span>{t('Có mốc công bố')} <b>{visible.filter(r=>r.published_at).length} / {visible.length}</b></span>
+      </div>
+      <Table columns={[t('Tập dữ liệu'), t('Mã'), 'Watermark UTC', t('Trạng thái'), t('Công bố UTC')]}>
         {visible.map(r => <tr key={r.dataset + '/' + r.symbol}>
           <td>{r.dataset}</td><td>{r.symbol ?? '—'}</td><td>{stamp(r.watermark_utc)}</td>
           <td>{r.run_status}</td><td>{stamp(r.published_at)}</td>
         </tr>)}
-      </Table> : <Message title={data.preview?t('Gold preview không chứa watermark'):ops?t('Bảng vận hành trống'):t('Thiếu nguồn')}>
+      </Table></> : <Message title={data.preview?t('Gold preview không chứa watermark'):ops?t('Bảng vận hành trống'):t('Thiếu nguồn')}>
         {t('Chưa có dữ liệu vận hành. Mốc nến cuối không thay thế watermark.')}
       </Message>}
       <p className="signal-info">serving.pipeline_health · {t('Tối đa 500 dòng theo tập dữ liệu và mã.')}</p>

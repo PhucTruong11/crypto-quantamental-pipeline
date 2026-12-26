@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { ArrowUpRight, ChartNoAxesCombined, Clock3, Layers } from 'lucide-react'
 import { t } from './i18n'
 import { Board } from './Board'
+import { SlidingTabs } from './SectionTabs'
+import { noirPalette } from './Chart'
 import { Metric, Trend, WindowBar } from './QuantViews'
 import { Coin } from './Coin'
 import { compact, num, pct, shortDate, tone } from './format'
@@ -32,6 +34,7 @@ function returns(data:Snapshot,dates:string[]) {
 }
 
 export function Breadth({data,onSymbol}:PageProps) {
+  const colors = noirPalette()?.series ?? ['#82d7ff','#fbcb87','#c998ff']
   const [period,setPeriod]=useState(7)
   const [benchmark,setBenchmark]=useState('BTC')
   const [sector,setSector]=useState('')
@@ -90,9 +93,9 @@ export function Breadth({data,onSymbol}:PageProps) {
       <section className="panel">
         <div className="panel-head"><h2><ChartNoAxesCombined size={19}/>{t('Đóng góp của mã dẫn đầu')}</h2><small>{current.name}</small></div>
         {current.count>0?<Trend dates={dates} label={t('Hiệu suất theo ngành')} series={[
-          {name:current.name,values:path(current.group),color:'#82d7ff'},
-          ...(current.count>1?[{name:t('Bỏ mã dẫn đầu'),values:path(current.group.filter(r=>r.symbol!==current.leader)),color:'#fbcb87'}]:[]),
-          ...(base!=null?[{name:selected.symbol,values:selected.closes.map(v=>v!/selected.first!-1),color:'#c998ff'}]:[]),
+          {name:current.name,values:path(current.group),color:colors[0]},
+          ...(current.count>1?[{name:t('Bỏ mã dẫn đầu'),values:path(current.group.filter(r=>r.symbol!==current.leader)),color:colors[1]}]:[]),
+          ...(base!=null?[{name:selected.symbol,values:selected.closes.map(v=>v!/selected.first!-1),color:colors[2]}]:[]),
         ]}/>:<p className="muted">{t('Chưa có dữ liệu')}</p>}
         <p className="q-note">{t('Dùng danh mục hiện tại và các mã đủ giá cả kỳ. Mã dẫn đầu được xác định cuối kỳ. Đây là phân tích hồi cứu.')}</p>
       </section>
@@ -101,6 +104,7 @@ export function Breadth({data,onSymbol}:PageProps) {
 }
 
 export function Exposure(props:PageProps) {
+  const colors = noirPalette()?.series ?? ['#71c8fa','#fbc278']
   const {symbol,data,onSymbol}=props
   const [period,setPeriod]=useState(60)
   const [benchmark,setBenchmark]=useState(symbol==='BTC'?'ETH':'BTC')
@@ -126,8 +130,8 @@ export function Exposure(props:PageProps) {
         <div className="panel-head"><h2>{symbol} · {t('Thực tế và ước lượng')}</h2><small>{base.symbol} · UTC</small></div>
         {beta==null?<p className="muted">{t('Thiếu cặp lợi suất hoặc mã tham chiếu không biến động.')}</p>:
           <Trend dates={dates.slice(1)} label={t('Thực tế và ước lượng')} series={[
-            {name:symbol,values:focus.returns,color:'#71c8fa'},
-            {name:t('Ước lượng'),values:expected.map((v,i)=>focus.returns[i]==null?null:v),color:'#fbc278'},
+            {name:symbol,values:focus.returns,color:colors[0]},
+            {name:t('Ước lượng'),values:expected.map((v,i)=>focus.returns[i]==null?null:v),color:colors[1]},
           ]}/>}
         <p className="q-note">{t('Ước lượng = hệ số chặn + beta × lợi suất tham chiếu. Dùng lợi suất ngày cùng kỳ, không trừ lãi suất phi rủi ro. Đây không phải dự báo.')}</p>
       </section>
@@ -160,8 +164,8 @@ export function Sessions(props:PageProps) {
   return <>
     <div className="quant-toolbar">
       <div className="quant-tools"><AssetPicker {...props}/>
-        <div className="tabs">{([0,7] as const).map(z=>
-          <button key={z} aria-pressed={offset===z} onClick={()=>{setOffset(z);select(null)}}>{z?t('Việt Nam · UTC+7'):'UTC'}</button>)}</div>
+        <SlidingTabs>{([0,7] as const).map(z=>
+          <button key={z} aria-pressed={offset===z} onClick={()=>{setOffset(z);select(null)}}>{z?t('Việt Nam · UTC+7'):'UTC'}</button>)}</SlidingTabs>
       </div>
       <small>{start?.slice(0,16).replace('T',' ')} – {end?.slice(0,16).replace('T',' ')} UTC</small>
     </div>
