@@ -1,15 +1,16 @@
-import { useRef, useState, type ReactNode, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react'
 import { GripHorizontal, ArrowLeft, ArrowRight, RotateCcw } from 'lucide-react'
 import { t } from './i18n'
+import { motionAllowed } from './motion'
 
 export function Board({id,children,className='',wideFrom=Infinity}:{
   id:string; children:ReactNode[]; className?:string; wideFrom?:number
 }) {
-  const key='quantvision.layout.'+id
+  const key='quantvision.tab.layout.'+id
   const defaults=children.map((_,i)=>i)
   const [order,setOrder]=useState<number[]>(()=>{
     try {
-      const saved=JSON.parse(localStorage.getItem(key)??'null')
+      const saved=JSON.parse(sessionStorage.getItem(key)??'null')
       if(Array.isArray(saved) && saved.length===defaults.length && defaults.every(i=>saved.includes(i))) return saved
     } catch { /* Storage may be disabled. */ }
     return defaults
@@ -18,13 +19,39 @@ export function Board({id,children,className='',wideFrom=Infinity}:{
   const [error,setError]=useState(false)
   const board=useRef<HTMLDivElement>(null)
   const drag=useRef<{x:number;y:number;active:boolean;target:HTMLElement|null}|null>(null)
+  const positions=useRef(new Map<HTMLElement,DOMRect>())
+  const slides=useRef<Animation[]>([])
+
+  function stopSlides() {
+    for(const slide of slides.current) slide.cancel()
+    slides.current=[]
+  }
+
+  useLayoutEffect(()=>{
+    for(const [tile,before] of positions.current) {
+      const after=tile.getBoundingClientRect()
+      const dx=before.left-after.left,dy=before.top-after.top
+      if(!dx&&!dy) continue
+      slides.current.push(tile.animate([
+        {transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'},
+      ],{id:'board-reorder',duration:250,easing:'cubic-bezier(.22,1,.36,1)'}))
+    }
+    positions.current.clear()
+    return stopSlides
+  },[order])
 
   function move(from:number,to:number) {
     const next=to===-1?defaults:[...order]
     if(to!==-1) next.splice(to,0,...next.splice(from,1))
+    if(motionAllowed()) {
+      // Capture the release position before clearing the pointer's transform.
+      for(const tile of board.current!.querySelectorAll<HTMLElement>(':scope > .tile')) {
+        positions.current.set(tile,tile.getBoundingClientRect())
+      }
+    }
     setOrder(next)
     setOpen(null)
-    try { localStorage.setItem(key,JSON.stringify(next)) } catch { setError(true) }
+    try { sessionStorage.setItem(key,JSON.stringify(next)) } catch { setError(true) }
     requestAnimationFrame(()=>board.current?.querySelector<HTMLButtonElement>('[data-slot="'+order[from]+'"] .grip')?.focus())
   }
 
@@ -53,11 +80,11 @@ export function Board({id,children,className='',wideFrom=Infinity}:{
     if(!d) return
     drag.current=null
     const tile=button.parentElement!
+    if(commit && d.target) move(from,order.indexOf(Number(d.target.dataset.slot)))
+    else if(commit && !d.active) setOpen(open===order[from]?null:order[from])
     tile.style.transform=''
     tile.classList.remove('moving')
     d.target?.classList.remove('drop')
-    if(commit && d.target) move(from,order.indexOf(Number(d.target.dataset.slot)))
-    else if(commit && !d.active) setOpen(open===order[from]?null:order[from])
   }
   const hint=t('Kéo để di chuyển hoặc nhấn để sắp xếp')
   return <div className={'board '+className} data-board={id} ref={board}
@@ -67,6 +94,7 @@ export function Board({id,children,className='',wideFrom=Infinity}:{
       <button className="grip" aria-expanded={open===slot} title={hint} aria-label={hint+' · '+(i+1)}
         onPointerDown={e=>{
           if(e.button!==0 || !e.isPrimary) return
+          stopSlides()
           e.currentTarget.setPointerCapture(e.pointerId)
           drag.current={x:e.clientX,y:e.clientY,active:false,target:null}
         }}
@@ -76,7 +104,7 @@ export function Board({id,children,className='',wideFrom=Infinity}:{
         onClick={e=>{if(e.detail===0) setOpen(open===slot?null:slot)}}
         onKeyDown={e=>{
           if(e.key==='Escape') {end(e.currentTarget,i,false);setOpen(null)}
-          if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return
+          if(drag.current||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return
           e.preventDefault()
           const to=i+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)
           if(to>=0&&to<order.length)move(i,to)
@@ -88,7 +116,7 @@ export function Board({id,children,className='',wideFrom=Infinity}:{
       </div>}
       {children[slot]}
     </div>)}
-    {error&&<small className="wide" role="alert">{t('Trình duyệt chặn lưu tùy chọn. Các thay đổi chỉ có hiệu lực trong tab này.')}</small>}
+    {error&&<small className="wide" role="alert">{t('Không thể lưu thay đổi. Bạn có thể mất thay đổi khi tải lại trang.')}</small>}
   </div>
 }
 
