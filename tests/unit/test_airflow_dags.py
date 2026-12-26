@@ -1,0 +1,506 @@
+"""Offline contract tests for infra/dags/ (Airflow 3, Cosmos manifest, BudgetDockerOperator, least privilege)."""
+import importlib.util
+import json
+import re
+import sys
+import types
+from datetime import UTC, datetime, timedelta
+from enum import Enum
+from pathlib import Path
+
+import jinja2
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+DAGS_DIR = ROOT / "infra" / "dags"
+PLATFORM_DIR = ROOT.parent / "airflow-platform"
+
+FALLBACK_POLICY = {
+    "version": 1,
+    "host": {"memory_mib": 8192, "processors": 6, "swap_mib": 2048, "engine_overhead_mib": 512},
+    "headroom_mib": 768,
+    "airflow": {
+        "parallelism": 2,
+        "max_active_tasks_per_dag": 1,
+        "pool": "platform_memory",
+        "pool_slots": 4,
+        "slot_mib": 512,
+    },
+    "services": {"metadata": {"memory_mib": 512, "cpus": 0.5}},
+    "projects": {
+        "crypto_quant": {
+            "dbt_threads": 1,
+            "services": {},
+            "tasks": {
+                "check": {"memory_mib": 1024, "cpus": 1},
+                "ingest": {"memory_mib": 1024, "cpus": 1},
+                "dbt": {"memory_mib": 1024, "cpus": 1},
+                "publish": {"memory_mib": 1024, "cpus": 1},
+                "ops": {"memory_mib": 512, "cpus": 0.5},
+            },
+        }
+    },
+}
+
+
+class _FakeDateTime:
+    def __init__(self, dt):
+        self._dt = dt
+        self.tzinfo = dt.tzinfo
+
+    def in_timezone(self, tz):
+        assert tz == "UTC"
+        return _FakeDateTime(self._dt.astimezone(UTC))
+
+    def astimezone(self, tz):
+        return _FakeDateTime(self._dt.astimezone(tz))
+
+    def start_of(self, unit):
+        if unit == "hour":
+            return _FakeDateTime(self._dt.replace(minute=0, second=0, microsecond=0))
+        if unit == "day":
+            return _FakeDateTime(self._dt.replace(hour=0, minute=0, second=0, microsecond=0))
+        raise ValueError(unit)
+
+    def strftime(self, fmt):
+        return self._dt.strftime(fmt)
+
+    def __gt__(self, other):
+        return self._dt > (other._dt if isinstance(other, _FakeDateTime) else other)
+
+
+def _load_policy():
+    policy_path = PLATFORM_DIR / "resources.json"
+    if policy_path.is_file():
+        return json.loads(policy_path.read_text(encoding="utf-8"))
+    return FALLBACK_POLICY
+
+
+def _load_dags(monkeypatch):
+    policy = _load_policy()
+    created_dags = {}
+    active_dag = []
+
+    class FakeParam:
+        def __init__(self, default, **kwargs):
+            self.default = default
+            self.kwargs = kwargs
+
+    class FakeTimetable:
+        def __init__(self, cron, timezone="UTC"):
+            self.cron = cron
+            self.timezone = timezone
+
+    class FakeMount:
+        def __init__(self, target, source, type="bind", read_only=False):
+            self.target = target
+            self.source = source
+            self.type = type
+            self.read_only = read_only
+
+    class FakeDAG:
+        def __init__(self, dag_id, **kwargs):
+            self.dag_id = dag_id
+            self.kwargs = kwargs
+            self.tasks = {}
+            self.edges = []
+            self.task_groups = {}
+            created_dags[dag_id] = self
+
+        def __enter__(self):
+            active_dag.append(self)
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            active_dag.pop()
+
+    class FakeBudgetDockerOperator:
+        template_ext = (".sh", ".bash", ".env")
+
+        def __init__(self, *, task_id, resource_project, resource_stage, **kwargs):
+            for forbidden in ("mem_limit", "cpus", "pool", "pool_slots"):
+                assert forbidden not in kwargs, f"Forbidden override {forbidden} on {task_id}"
+            project_cfg = policy["projects"][resource_project]
+            stage_cfg = project_cfg["tasks"][resource_stage]
+            self.task_id = task_id
+            self.resource_project = resource_project
+            self.resource_stage = resource_stage
+            self.budget = stage_cfg
+            self.kwargs = kwargs
+            self.dag = kwargs.get("dag") or active_dag[-1]
+            self.dag.tasks[task_id] = self
+
+        def __rshift__(self, other):
+            self.dag.edges.append((self.task_id, other.task_id))
+            return other
+
+    class FakeDbtResourceType(Enum):
+        MODEL = "model"
+        SNAPSHOT = "snapshot"
+        SEED = "seed"
+        TEST = "test"
+        SOURCE = "source"
+
+    class FakeExecutionMode(Enum):
+        DOCKER = "docker"
+
+    class FakeLoadMode(Enum):
+        DBT_MANIFEST = "dbt_manifest"
+
+    class FakeSourceRenderingBehavior(Enum):
+        NONE = "none"
+
+    class FakeTestBehavior(Enum):
+        NONE = "none"
+
+    class FakeConfigObj:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    class FakeNode:
+        def __init__(self, name, resource_type):
+            self.name = name
+            self.resource_type = resource_type
+
+    class FakeDbtTaskGroup:
+        def __init__(self, *, group_id, project_config, execution_config, render_config):
+            self.task_id = group_id
+            self.group_id = group_id
+            self.project_config = project_config
+            self.execution_config = execution_config
+            self.render_config = render_config
+            self.dag = active_dag[-1]
+            self.dag.task_groups[group_id] = self
+            manifest = json.loads(Path(project_config.manifest_path).read_text(encoding="utf-8"))
+            type_map = {
+                "seed": FakeDbtResourceType.SEED,
+                "snapshot": FakeDbtResourceType.SNAPSHOT,
+                "model": FakeDbtResourceType.MODEL,
+            }
+            # Both schedules select tagged resources and their upstream dependencies.
+            tags = {selector.removeprefix("+tag:") for selector in render_config.select}
+            nodes = manifest["nodes"]
+            pending = [key for key, value in nodes.items() if tags.intersection(value["tags"])]
+            selected = set()
+            while pending:
+                key = pending.pop()
+                if key in selected or key not in nodes:
+                    continue
+                selected.add(key)
+                pending.extend(nodes[key]["depends_on"].get("nodes", []))
+            for key in sorted(selected):
+                node = nodes[key]
+                rtype = type_map.get(node["resource_type"])
+                if rtype is None:
+                    continue
+                converter = render_config.node_converters[rtype]
+                converter(
+                    dag=self.dag,
+                    task_group=self,
+                    task_id=f"{group_id}.{node['name']}",
+                    node=FakeNode(node["name"], rtype),
+                )
+
+        def __rshift__(self, other):
+            self.dag.edges.append((self.task_id, other.task_id))
+            return other
+
+    fake_pendulum = types.ModuleType("pendulum")
+    fake_pendulum.datetime = lambda y, m, d, tz="UTC": (y, m, d, tz)
+
+    fake_airflow = types.ModuleType("airflow")
+    fake_sdk = types.ModuleType("airflow.sdk")
+    fake_sdk.DAG = FakeDAG
+    fake_sdk.Param = FakeParam
+    fake_tt_pkg = types.ModuleType("airflow.timetables")
+    fake_tt_mod = types.ModuleType("airflow.timetables.interval")
+    fake_tt_mod.CronDataIntervalTimetable = FakeTimetable
+
+    fake_cosmos = types.ModuleType("cosmos")
+    fake_cosmos.DbtTaskGroup = FakeDbtTaskGroup
+    fake_cosmos.ExecutionConfig = FakeConfigObj
+    fake_cosmos.ProjectConfig = FakeConfigObj
+    fake_cosmos.RenderConfig = FakeConfigObj
+    fake_cosmos_const = types.ModuleType("cosmos.constants")
+    fake_cosmos_const.DbtResourceType = FakeDbtResourceType
+    fake_cosmos_const.ExecutionMode = FakeExecutionMode
+    fake_cosmos_const.LoadMode = FakeLoadMode
+    fake_cosmos_const.SourceRenderingBehavior = FakeSourceRenderingBehavior
+    fake_cosmos_const.TestBehavior = FakeTestBehavior
+
+    fake_budget = types.ModuleType("budget_docker")
+    fake_budget.BudgetDockerOperator = FakeBudgetDockerOperator
+
+    fake_docker = types.ModuleType("docker")
+    fake_docker_types = types.ModuleType("docker.types")
+    fake_docker_types.Mount = FakeMount
+
+    fake_pkg = types.ModuleType("crypto_quant")
+    fake_pkg.__path__ = [str(DAGS_DIR)]
+
+    for name, mod in {
+        "pendulum": fake_pendulum,
+        "airflow": fake_airflow,
+        "airflow.sdk": fake_sdk,
+        "airflow.timetables": fake_tt_pkg,
+        "airflow.timetables.interval": fake_tt_mod,
+        "cosmos": fake_cosmos,
+        "cosmos.constants": fake_cosmos_const,
+        "budget_docker": fake_budget,
+        "docker": fake_docker,
+        "docker.types": fake_docker_types,
+        "crypto_quant": fake_pkg,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, mod)
+
+    monkeypatch.setenv("CRYPTO_QUANT_HOST_ROOT", "/run/desktop/mnt/host/d/Dev/Project/Stock_Prediction")
+    sys.modules.pop("crypto_quant._crypto_quant_common", None)
+
+    ignore_patterns = [
+        line.strip()
+        for line in (DAGS_DIR / ".airflowignore").read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    loaded_files = []
+    for path in sorted(DAGS_DIR.glob("*.py")):
+        if any(re.search(pat, path.name) for pat in ignore_patterns):
+            continue
+        spec = importlib.util.spec_from_file_location(f"dag_test_{path.stem}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        loaded_files.append(path.name)
+
+    return created_dags, loaded_files, sys.modules["crypto_quant._crypto_quant_common"]
+
+
+def test_airflowignore_skips_helper_and_cosmos_dir(monkeypatch):
+    dags, loaded_files, _ = _load_dags(monkeypatch)
+    ignore_text = (DAGS_DIR / ".airflowignore").read_text(encoding="utf-8")
+    assert "_crypto_quant_common.py" not in loaded_files
+    assert re.search(r"^\^\\\.cosmos/", ignore_text, re.MULTILINE)
+    assert set(dags) == {
+        "crypto_quant_platform_check",
+        "crypto_quant_batch_hourly",
+        "crypto_quant_batch_daily",
+        "crypto_quant_watchdog",
+        "crypto_quant_maintenance",
+    }
+
+
+def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
+    dags, _, _ = _load_dags(monkeypatch)
+    expected_edges = {
+        "crypto_quant_platform_check": [],
+        "crypto_quant_batch_hourly": [
+            ("ingest_hourly", "audit_bronze"),
+            ("audit_bronze", "freshness_hourly"),
+            ("freshness_hourly", "dbt_hourly"),
+            ("dbt_hourly", "dbt_hourly_tests"),
+            ("dbt_hourly_tests", "refresh_ops_hourly"),
+        ],
+        "crypto_quant_batch_daily": [
+            ("import_pending_defi", "ingest_daily"),
+            ("ingest_daily", "audit_bronze"),
+            ("audit_bronze", "freshness_daily"),
+            ("freshness_daily", "dbt_daily"),
+            ("dbt_daily", "dbt_daily_tests"),
+        ],
+        "crypto_quant_watchdog": [],
+        "crypto_quant_maintenance": [],
+    }
+    expected_crons = {
+        "crypto_quant_batch_hourly": "5 * * * *",
+        "crypto_quant_batch_daily": "15 0 * * *",
+        "crypto_quant_watchdog": "30 * * * *",
+        "crypto_quant_maintenance": "0 2 * * *",
+    }
+
+    for dag_id, dag in dags.items():
+        assert dag_id.startswith("crypto_quant_")
+        assert dag.kwargs["is_paused_upon_creation"] is True
+        assert dag.kwargs["max_active_runs"] == 1
+        assert dag.kwargs["max_active_tasks"] == 1
+        assert dag.edges == expected_edges[dag_id]
+
+        if dag_id in expected_crons:
+            assert dag.kwargs["catchup"] is False
+            assert dag.kwargs["schedule"].cron == expected_crons[dag_id]
+            assert dag.kwargs["schedule"].timezone == "UTC"
+        else:
+            assert dag.kwargs["schedule"] is None
+
+        for task in dag.tasks.values():
+            assert task.kwargs["log_opts_max_size"] == "10m"
+            assert task.kwargs["log_opts_max_file"] == "3"
+            assert task.kwargs["do_xcom_push"] is False
+            assert task.kwargs["auto_remove"] == "force"
+            assert task.kwargs["mount_tmp_dir"] is False
+            assert task.template_ext == ()
+            if dag_id != "crypto_quant_platform_check":
+                env = task.kwargs["environment"]
+                assert env["TZ"] == "UTC"
+                assert env["DBT_TARGET_PATH"] == "/tmp/target"
+                assert env["DBT_LOG_PATH"] == "/tmp/logs"
+
+
+@pytest.mark.parametrize("period,count", [("daily", 23), ("hourly", 9)])
+def test_cosmos_task_group_configuration_and_least_privilege(monkeypatch, period, count):
+    dags, _, _ = _load_dags(monkeypatch)
+    dag = dags[f"crypto_quant_batch_{period}"]
+    assert "cosmos" in dag.kwargs["tags"]
+    group_id = f"dbt_{period}"
+    tg = dag.task_groups[group_id]
+    assert tg.render_config.load_method.value == "dbt_manifest"
+    assert tg.render_config.group_nodes_by_folder is True
+    assert tg.render_config.emit_datasets is False
+    selectors = ["+tag:daily", "+tag:ops"] if period == "daily" else ["+tag:hourly"]
+    assert tg.render_config.select == selectors
+    assert Path(tg.project_config.manifest_path).is_file()
+
+    cosmos_tasks = [t for tid, t in dag.tasks.items() if tid.startswith(group_id + ".")]
+    assert len(cosmos_tasks) == count
+    if period == "hourly":
+        assert {t.task_id.split(".")[-1] for t in cosmos_tasks} == {
+            "dim_asset_universe", "snap_dim_asset", "brz_ohlcv_1h", "stg_ohlcv_1h",
+            "dim_asset", "dim_time_spine_1h", "fact_price_1h", "feature_orderflow_1h", "asset_baseline_7d",
+        }
+    tests = dag.tasks[group_id + "_tests"]
+    cmd = tests.kwargs["command"]
+    assert cmd[cmd.index("--select") + 1:cmd.index("--vars")] == selectors
+    assert cmd[cmd.index("dbt") + 1] == "test"
+    for task in [*cosmos_tasks, tests]:
+        assert task.kwargs["command"][-1] == dag.tasks[f"freshness_{period}"].kwargs["command"][-1]
+        mounts = {m.target: m.read_only for m in task.kwargs["mounts"]}
+        assert "/run/crypto/owner.env" not in mounts
+        assert "/run/crypto/reader.env" not in mounts
+        assert mounts["/data/lake"] is True
+        assert mounts["/data/duckdb"] is False
+        assert task.kwargs["network_mode"] == "none"
+        assert task.resource_stage == "dbt"
+        assert "CRYPTO_QUANT_MANIFEST_SHA256" in task.kwargs["environment"]
+
+
+def test_duckdb_access_is_serialized_across_dags(monkeypatch):
+    dags, _, _ = _load_dags(monkeypatch)
+    for dag in dags.values():
+        for task in dag.tasks.values():
+            cmd = task.kwargs["command"]
+            if task.task_id.startswith(("dbt_", "refresh_ops_")):
+                flag = "--exclusive"
+            elif task.task_id in {"verify_storage_and_backup", "check_pipeline_health"}:
+                flag = "--shared"
+            else:
+                assert cmd[0] != "flock"
+                continue
+            assert cmd[:6] == ["flock", "--no-fork", flag, "--timeout", "120", "/data/duckdb"]
+            assert cmd[6] == ("dbt" if flag == "--exclusive" else "python")
+
+
+def test_least_privilege_mounts_and_network_isolation(monkeypatch):
+    dags, _, _ = _load_dags(monkeypatch)
+
+    def mount_map(task):
+        return {m.target: m.read_only for m in task.kwargs["mounts"]}
+
+    for dag_id, task_id in [
+        ("crypto_quant_batch_hourly", "audit_bronze"),
+        ("crypto_quant_batch_hourly", "freshness_hourly"),
+        ("crypto_quant_batch_daily", "audit_bronze"),
+        ("crypto_quant_batch_daily", "freshness_daily"),
+        ("crypto_quant_watchdog", "check_pipeline_health"),
+    ]:
+        task = dags[dag_id].tasks[task_id]
+        mounts = mount_map(task)
+        assert "/run/crypto/owner.env" not in mounts
+        assert mounts["/run/crypto/reader.env"] is True
+        assert mounts["/data/lake"] is True
+        assert mounts["/data/duckdb"] is True
+        assert task.kwargs["network_mode"] == "none"
+        if task_id.startswith("freshness_"):
+            assert task.kwargs["environment"]["DUCKDB_PATH"] == ":memory:"
+
+    refresh_ops = dags["crypto_quant_batch_hourly"].tasks["refresh_ops_hourly"]
+    refresh_mounts = mount_map(refresh_ops)
+    assert "/run/crypto/owner.env" not in refresh_mounts
+    assert "/run/crypto/reader.env" not in refresh_mounts
+    assert refresh_mounts["/data/lake"] is True
+    assert refresh_mounts["/data/duckdb"] is False
+    assert refresh_ops.kwargs["network_mode"] == "none"
+
+    maint = dags["crypto_quant_maintenance"].tasks["verify_storage_and_backup"]
+    maint_mounts = mount_map(maint)
+    assert "/run/crypto/owner.env" not in maint_mounts
+    assert maint_mounts["/data/lake"] is True
+    assert maint_mounts["/data/duckdb"] is True
+    assert maint_mounts["/data/backups"] is False
+    assert maint.kwargs["network_mode"] == "none"
+    assert maint.kwargs["execution_timeout"] <= timedelta(minutes=4)
+
+
+def test_cutoff_jinja_templates_handle_scheduled_manual_and_override(monkeypatch):
+    _, _, common = _load_dags(monkeypatch)
+    env = jinja2.Environment()
+    hourly_tpl = env.from_string(common.HOURLY_CUTOFF)
+    daily_tpl = env.from_string(common.DAILY_CUTOFF)
+
+    vn_dt = _FakeDateTime(datetime(2026, 12, 24, 11, 5, tzinfo=UTC) - timedelta(hours=7))
+    ctx_sched = {"params": {"cutoff_utc": ""}, "data_interval_end": vn_dt, "logical_date": None, "dag_run": None}
+    assert hourly_tpl.render(**ctx_sched) == "2026-12-24T04:00:00Z"
+    assert daily_tpl.render(**ctx_sched) == "2026-12-24T00:00:00Z"
+
+    ctx_manual = {
+        "params": {"cutoff_utc": ""},
+        "data_interval_end": None,
+        "logical_date": _FakeDateTime(datetime(2026, 12, 24, 6, 30, tzinfo=UTC)),
+        "dag_run": None,
+    }
+    assert hourly_tpl.render(**ctx_manual) == "2026-12-24T06:00:00Z"
+    assert daily_tpl.render(**ctx_manual) == "2026-12-24T00:00:00Z"
+
+    ctx_override = {
+        "params": {"cutoff_utc": "2026-12-24T04:00:00Z"},
+        "data_interval_end": _FakeDateTime(datetime(2026, 12, 26, 9, 5, tzinfo=UTC)),
+        "logical_date": None,
+        "dag_run": None,
+    }
+    assert hourly_tpl.render(**ctx_override) == "2026-12-24T04:00:00Z"
+
+    dags, _, _ = _load_dags(monkeypatch)
+    freshness_cmd = dags["crypto_quant_batch_daily"].tasks["freshness_daily"].kwargs["command"]
+    daily_vars_tpl = env.from_string(freshness_cmd[freshness_cmd.index("--vars") + 1])
+    on_time_run = types.SimpleNamespace(
+        start_date=datetime(2026, 12, 26, 0, 15, tzinfo=UTC),
+        run_after=datetime(2026, 12, 26, 0, 15, tzinfo=UTC),
+    )
+    overdue_run = types.SimpleNamespace(
+        start_date=datetime(2026, 12, 26, 3, 50, tzinfo=UTC),
+        run_after=datetime(2026, 12, 26, 0, 15, tzinfo=UTC),
+    )
+    next_day_run = types.SimpleNamespace(
+        start_date=datetime(2026, 12, 27, 1, 10, tzinfo=UTC),
+        run_after=datetime(2026, 12, 26, 0, 15, tzinfo=UTC),
+    )
+    interval_end = _FakeDateTime(datetime(2026, 12, 26, 0, 15, tzinfo=UTC))
+    assert json.loads(daily_vars_tpl.render(
+        params={"cutoff_utc": "", "as_of_utc": ""}, data_interval_end=interval_end, logical_date=None, dag_run=on_time_run
+    ))["as_of_utc"] == "2026-12-26T00:00:00Z"
+    assert json.loads(daily_vars_tpl.render(
+        params={"cutoff_utc": "", "as_of_utc": ""}, data_interval_end=interval_end, logical_date=None, dag_run=overdue_run
+    ))["as_of_utc"] == "2026-12-26T03:00:00Z"
+    assert json.loads(daily_vars_tpl.render(
+        params={"cutoff_utc": "", "as_of_utc": ""}, data_interval_end=interval_end, logical_date=None, dag_run=next_day_run
+    ))["as_of_utc"] == "2026-12-26T00:00:00Z"
+    assert json.loads(daily_vars_tpl.render(
+        params={"cutoff_utc": "2026-12-24T00:00:00Z", "as_of_utc": ""}, data_interval_end=interval_end, logical_date=None, dag_run=overdue_run
+    ))["as_of_utc"] == "2026-12-24T00:00:00Z"
+    assert json.loads(daily_vars_tpl.render(
+        params={"cutoff_utc": "2026-12-24T00:00:00Z", "as_of_utc": "2026-12-24T04:00:00Z"}, data_interval_end=interval_end, logical_date=None, dag_run=overdue_run
+    ))["as_of_utc"] == "2026-12-24T04:00:00Z"
+
+
+def test_unsupported_mount_mode_and_forbidden_budget_override_rejected(monkeypatch):
+    _, _, common = _load_dags(monkeypatch)
+    with pytest.raises(ValueError, match="Unsupported mount mode"):
+        common.docker_task("bad", "ops", ["true"], mode="admin")
+    with pytest.raises(ValueError, match="managed by resources.json"):
+        common.docker_task("bad_pool", "ops", ["true"], mode="ro", pool="bypass")

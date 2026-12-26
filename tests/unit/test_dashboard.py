@@ -4,6 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
+import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -11,6 +12,7 @@ from streamlit.testing.v1 import AppTest
 
 from dashboard.data import QUERIES, read_preview, records, validate
 from dashboard.options import normalize
+from dashboard.preview import quant_queries
 
 APP = Path(__file__).resolve().parents[2] / "infra/runtime/ui.py"
 
@@ -36,6 +38,40 @@ def test_preview_separates_newer_defi_from_scoring(tmp_path, snapshot):
     assert records([{"day": date(2026, 12, 23), "price": Decimal("0.00000123")}]) == [
         {"day": "2026-12-23", "price": 0.00000123}
     ]
+
+
+def test_quant_preview_utc_window_and_coverage(tmp_path, snapshot):
+    with duckdb.connect(":memory:") as db:
+        db.execute("set timezone='UTC'")
+        db.execute("create schema main_gold")
+        db.execute("create table main_gold.fact_price_daily as select date '2026-12-23' as bar_date")
+        db.execute("""create table main_gold.feature_orderflow_1h as
+            select 'BTC' as symbol, date '2026-12-23' + d::int + i * interval '1 hour' as bar_ts,
+                   d=-1 and i=2 as is_missing, case when d<>-2 or i<>0 then 0 end as net_taker_flow_usd,
+                   2 as quote_asset_volume, 3 as number_of_trades
+            from (values (-90),(-89),(-2),(-1),(0),(1)) days(d) cross join range(24) h(i)""")
+        assert "defi_history" not in quant_queries(db)
+        db.execute("""create table main_gold.fact_defillama_history as
+            select 'BTC' as symbol, date '2026-12-23' + d::int as metric_date,
+                   0 as tvl_usd, 1 as fees_usd, null as revenue_usd, 30 as fees_30d_usd,
+                   null as revenue_30d_usd, 'ok' as tvl_status, 'ok' as fees_status, 'missing' as revenue_status
+            from (values (-90),(-89),(0),(1)) days(d)""")
+        for key, sql in quant_queries(db).items():
+            pq.write_table(db.sql(sql).to_arrow_table(), tmp_path / f"{key}.parquet")
+        db.execute("insert into main_gold.feature_orderflow_1h select * from main_gold.feature_orderflow_1h")
+        with pytest.raises(duckdb.Error, match="Duplicate hourly"):
+            db.sql(quant_queries(db)["hourly_days"]).fetchall()
+    for key in QUERIES:
+        pq.write_table(pa.Table.from_pylist(snapshot[key]), tmp_path / f"{key}.parquet")
+    data = read_preview(tmp_path)
+    assert validate(data)
+    assert [(r["hours"], r["net"], r["volume"], r["trades"]) for r in data["hourly_days"]] == [
+        (24, 0, 48, 72), (24, None, 48, 72), (23, None, None, None), (24, 0, 48, 72)]
+    assert [r["day"] for r in data["defi_history"]] == ["2026-09-25", "2026-12-23"]
+    assert data["defi_history"][0]["tvl"] == 0 and data["defi_history"][0]["revenue"] is None
+    data["defi_history"] *= 2
+    with pytest.raises(ValueError, match="duplicate"):
+        validate(data)
 
 
 def test_option_chain(snapshot):

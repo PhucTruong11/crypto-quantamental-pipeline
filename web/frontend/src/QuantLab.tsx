@@ -11,7 +11,7 @@ import { calendar } from './market'
 import { analyzeCloses, prices, relativeRisk, sessionProfile, summarizeSector } from './quant'
 import type { PageProps, Snapshot } from './types'
 
-function AssetPicker({data,symbol,onSymbol}:PageProps) {
+export function AssetPicker({data,symbol,onSymbol}:PageProps) {
   return <><Coin symbol={symbol} size={28}/>
     <select value={symbol} aria-label={t('Chọn tài sản')} onChange={e=>onSymbol(e.target.value)}>
       {data.assets.map(a=><option key={a.symbol} value={a.symbol}>{a.symbol} / USDT</option>)}

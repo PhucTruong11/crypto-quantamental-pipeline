@@ -56,3 +56,41 @@ def test_expected_identity_returns_connection(warehouse):
     )
     assert db.connect("owner") is connection
     connection.close.assert_not_called()
+
+
+def test_reader_role_loads_reader_env_never_owner(monkeypatch):
+    seen_paths = []
+
+    def fake_is_file(path):
+        seen_paths.append(path.as_posix())
+        return path.as_posix() == "/run/crypto/reader.env"
+
+    def fake_read_text(path):
+        assert path.as_posix() == "/run/crypto/reader.env"
+        return "\n".join(
+            [
+                "PGHOST=warehouse-laplaptech",
+                "PGPORT=5432",
+                "PGDATABASE=crypto_quant_dev",
+                "PGUSER=crypto_quant_reader",
+                "PGPASSWORD=reader-fixture",
+            ]
+        )
+
+    for key in ("PGHOST", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(db.Path, "is_file", fake_is_file)
+    monkeypatch.setattr(db.Path, "read_text", fake_read_text)
+    connector = MagicMock()
+    connector.return_value.execute.return_value.fetchone.return_value = (
+        "crypto_quant_dev", "crypto_quant_reader", False
+    )
+    monkeypatch.setattr(db.psycopg, "connect", connector)
+
+    assert db.connect("reader") is connector.return_value
+    assert seen_paths == ["/run/crypto/reader.env"]
+
+
+def test_unknown_role_rejected():
+    with pytest.raises(RuntimeError, match="Unexpected project database or role"):
+        db.connect("admin")

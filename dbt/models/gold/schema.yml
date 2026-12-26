@@ -134,15 +134,15 @@ models:
       - {name: fees_7d_status, data_type: varchar, data_tests: [not_null]}
       - {name: fees_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
       - {name: fees_30d_status, data_type: varchar, data_tests: [not_null]}
-      - {name: revenue_24h_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: revenue_24h_usd, data_type: "decimal(38,18)", description: "24h net revenue in USD; may be negative for L2 chains when L1 settlement costs exceed fees."}
       - {name: revenue_24h_status, data_type: varchar, data_tests: [not_null]}
-      - {name: revenue_7d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: revenue_7d_usd, data_type: "decimal(38,18)", description: "7d net revenue in USD; may be negative for L2 chains when L1 settlement costs exceed fees."}
       - {name: revenue_7d_status, data_type: varchar, data_tests: [not_null]}
-      - {name: revenue_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: revenue_30d_usd, data_type: "decimal(38,18)", description: "30d net revenue in USD; may be negative for L2 chains when L1 settlement costs exceed fees."}
       - {name: revenue_30d_status, data_type: varchar, data_tests: [not_null]}
       - {name: fee_tvl_ann, data_type: double, data_tests: [non_negative]}
-      - {name: rev_tvl_ann, data_type: double, data_tests: [non_negative]}
-      - {name: rev_to_fee_ratio, data_type: double, data_tests: [non_negative]}
+      - {name: rev_tvl_ann, data_type: double, description: "Annualized net revenue / TVL ratio; may be negative when net revenue is negative."}
+      - {name: rev_to_fee_ratio, data_type: double, description: "Net revenue / fees ratio; may be negative when L1 settlement costs exceed fees."}
       - {name: ps_fees_ann, data_type: double}
       - {name: ps_rev_ann, data_type: double}
       - {name: fundamental_coverage_ratio, data_type: double, data_tests: [not_null, ratio_bounds]}
@@ -210,7 +210,7 @@ models:
           - accepted_values: {arguments: {values: [FRESH, STALE, MISSING, NOT_APPLICABLE]}}
       - {name: tvl_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
       - {name: fees_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
-      - {name: revenue_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: revenue_30d_usd, data_type: "decimal(38,18)", description: "30d net revenue in USD; may be negative for L2 chains."}
       - {name: fee_tvl_ann, data_type: double, data_tests: [non_negative]}
       - name: fundamental_tier
         data_type: varchar
@@ -250,7 +250,7 @@ models:
       - {name: fees_reporting_assets, data_type: integer, data_tests: [not_null, non_negative]}
       - {name: total_tvl_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
       - {name: total_fees_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
-      - {name: total_revenue_30d_usd, data_type: "decimal(38,18)", data_tests: [non_negative]}
+      - {name: total_revenue_30d_usd, data_type: "decimal(38,18)", description: "Sum of 30d net revenue across reporting sector assets; may be negative."}
       - {name: sector_fee_tvl_ann, data_type: double, data_tests: [non_negative]}
       - {name: avg_ret_7d, data_type: double}
       - {name: avg_ret_30d, data_type: double}

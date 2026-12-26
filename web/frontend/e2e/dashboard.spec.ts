@@ -7,7 +7,7 @@ test('Gold preview · navigation and screen layout', async ({page}, info)=>{
   await page.goto('/')
   await expect(page.locator('.source')).toContainText('Gold preview')
   await page.evaluate(()=>document.fonts.ready)
-  for (const view of ['overview','terminal','asset','screener','sectors','defi','compare','flow','options','radar','health','operations','pipeline','sessions','breadth','exposure','momentum','risk','correlation','portfolio']) {
+  for (const view of ['overview','terminal','asset','screener','sectors','defi','compare','flow','options','radar','health','operations','pipeline','sessions','drivers','breadth','exposure','momentum','risk','correlation','portfolio']) {
     await page.goto('/#'+view)
     await expect(page.locator('h1')).toBeVisible()
     await expect(page.locator('.page .panel').first()).toBeVisible()
@@ -57,7 +57,7 @@ test('custom appearance and English persist across all pages',async({page},info)
   await expect(root).toHaveAttribute('data-density','compact')
   await expect(root).toHaveAttribute('data-accent','mint')
   await expect(page.getByRole('button',{name:'Equal weights'})).toBeVisible()
-  for(const id of ['overview','terminal','asset','screener','sectors','defi','compare','flow','options','radar','health','operations','pipeline','sessions','breadth','exposure','momentum','risk','correlation','portfolio']){
+  for(const id of ['overview','terminal','asset','screener','sectors','defi','compare','flow','options','radar','health','operations','pipeline','sessions','drivers','breadth','exposure','momentum','risk','correlation','portfolio']){
     const previous=await page.locator('h1').innerText()
     await page.goto('/#'+id)
     await expect(page.locator('h1')).not.toHaveText(previous)

@@ -2,7 +2,7 @@
 
 Đề xuất ngày 24/12/2026 · [Checklist triển khai](todo.md) · [Dung lượng và dự báo](storage.md)
 
-**Học qua code** · [DAG Airflow mẫu và cách chuyển sang hourly, daily](airflow-example.md). Bắt đầu bằng ba task chỉ kiểm tra đầu vào, Bronze và danh sách node dbt. Sau đó đối chiếu với bước 2–5 trong checklist trước khi thêm quyền ghi.
+**Học qua code** · [Kế hoạch hoàn thiện DAG & giải thích Airflow chi tiết](dag-plan-and-guide.md) · [DAG Airflow mẫu và khung 4 file](airflow-example.md). Bắt đầu bằng ba task chỉ kiểm tra đầu vào, Bronze và danh sách node dbt. Sau đó đối chiếu với bước 2–5 trong checklist trước khi thêm quyền ghi.
 
 **Chọn Streamlit cho bản nội bộ. Dùng Airflow để quản lý lịch, retry và run.** Người xem mở một trang web để biết dữ liệu mới tới đâu, mã nào biến động và vì sao một mã thiếu điểm. Người vận hành dùng Airflow UI để xem log và xử lý lỗi. Hai bên dùng chung mã lần chạy để đối chiếu.
 

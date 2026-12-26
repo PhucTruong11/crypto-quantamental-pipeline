@@ -63,9 +63,9 @@ models:
       - {name: fees_24h_usd, data_tests: [non_negative]}
       - {name: fees_7d_usd, data_tests: [non_negative]}
       - {name: fees_30d_usd, data_tests: [non_negative]}
-      - {name: revenue_24h_usd, data_tests: [non_negative]}
-      - {name: revenue_7d_usd, data_tests: [non_negative]}
-      - {name: revenue_30d_usd, data_tests: [non_negative]}
+      - {name: revenue_24h_usd, description: "24h net protocol/chain revenue in USD; may be negative for L2 chains when L1 settlement costs exceed fees."}
+      - {name: revenue_7d_usd, description: "7d net protocol/chain revenue in USD; may be negative for L2 chains when L1 settlement costs exceed fees."}
+      - {name: revenue_30d_usd, description: "30d net protocol/chain revenue in USD; may be negative for L2 chains when L1 settlement costs exceed fees."}
       - {name: metrics_json, data_tests: [not_null]}
       - {name: _ingested_at, data_tests: [not_null]}
       - {name: _run_id, data_tests: [not_null]}

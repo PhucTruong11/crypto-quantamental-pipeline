@@ -1,8 +1,9 @@
 from decimal import Decimal, getcontext
 
 import pytest
+from pydantic import ValidationError
 
-from src.ingestion.validator import validate_candles
+from src.ingestion.validator import fundamental_row, validate_candles
 
 getcontext().prec = 76
 
@@ -59,3 +60,27 @@ def test_stale_threshold_is_inclusive_and_configurable():
     args = ({"symbol": "X"}, "okx", "1d", [(raw, meta)], 0, 172800000)
     assert validate_candles(*args, stale_hours=23)[2]["is_stale"]
     assert not validate_candles(*args, stale_hours=24)[2]["is_stale"]
+
+
+def test_fundamental_row_preserves_negative_l2_revenue_and_rejects_excess_precision():
+    asset = {"symbol": "ZK", "sector": "Layer2", "chain_name": "ZKsync Era", "tvl_slug": "", "fees_slug": "zksync-era"}
+    prov = {
+        k: {"received_at": "2026-12-26T03:11:09+00:00", "run_id": "r1", "body_sha256": "h", "business_raw_file": f"raw/{k}"}
+        for k in ("protocols", "chains", "fees", "revenue")
+    }
+    bulk = {
+        "protocols": [],
+        "chains": [{"name": "ZKsync Era", "tvl": "8668045.449603176"}],
+        "fees": [{"id": "chain#zksync-era", "slug": "zksync-era", "total24h": 213, "total7d": 1768, "total30d": 10463}],
+        "revenue": [{"id": "chain#zksync-era", "slug": "zksync-era", "total24h": -50, "total7d": -144, "total30d": "3282.9999999999995"}],
+    }
+    row, metrics = fundamental_row(asset, bulk, prov, {})
+    assert row["revenue_24h_usd"] == Decimal("-50")
+    assert row["revenue_7d_usd"] == Decimal("-144")
+    assert row["revenue_30d_usd"] == Decimal("3282.9999999999995")
+    assert metrics["revenue_24h_usd"]["status"] == "ok"
+    assert metrics["revenue_7d_usd"]["status"] == "ok"
+
+    too_precise = {**bulk, "revenue": [{"id": "chain#zksync-era", "slug": "zksync-era", "total24h": "-0.0000000000000000001", "total7d": 0, "total30d": 0}]}
+    with pytest.raises(ValidationError):
+        fundamental_row(asset, too_precise, prov, {})

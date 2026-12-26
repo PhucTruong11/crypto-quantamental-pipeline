@@ -5,15 +5,17 @@ import psycopg
 
 
 def connect(role):
-    # CLI secrets arrive through env_file. Airflow mounts the same file read-only.
+    if role not in {"owner", "reader"}:
+        raise RuntimeError("Unexpected project database or role")
+    # CLI secrets arrive through env_file. Airflow mounts the matching role file read-only.
     values = {}
-    path = Path("/run/crypto/owner.env")
+    path = Path(f"/run/crypto/{role}.env")
     if path.is_file():
         values = dict(line.split("=", 1) for line in path.read_text().splitlines() if line)
     settings = {**values, **os.environ}
     database = "crypto_quant_dev"
     user = f"crypto_quant_{role}"
-    if settings["PGDATABASE"] != database or settings["PGUSER"] != user:
+    if settings.get("PGDATABASE") != database or settings.get("PGUSER") != user:
         raise RuntimeError("Unexpected project database or role")
     conn = psycopg.connect(host=settings["PGHOST"], port=settings["PGPORT"],
                            dbname=database, user=user, password=settings["PGPASSWORD"],

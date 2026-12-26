@@ -354,6 +354,20 @@ print("Matched BTC candles:", len(btc))
 
 Truy bằng đường dẫn của chính hàng đang kiểm vì một lần cập nhật có thể đã thay receipt của nến cũ. Bài tập này kiểm giá đóng và nguồn gốc hai nến, chưa kiểm toàn bộ OHLCV.
 
+## Khả năng lấy lịch sử DefiLlama
+
+Kiểm tra mẫu ngày 26/12/2026 qua [API công khai](https://api-docs.defillama.com/), chỉ đếm trong bộ nhớ. Cửa sổ UTC tính cả hai đầu là 05/03–04/12/2025 và 26/03–25/12/2026. Mỗi ngày có giá trị khác NULL được tính một lần, kể cả giá trị 0.
+
+| Dữ liệu | Đường dẫn trên `api.llama.fi` | Kết quả mẫu |
+|---|---|---|
+| TVL chain | `/v2/historicalChainTvl/Ethereum` | ETH đủ 275/275 ngày mỗi cửa sổ. DOT có lịch sử với Polkadot nhưng cần xác minh mapping bulk. |
+| TVL protocol | `/protocol/{slug}` | `aave` và `uniswap` đủ 275/275 ngày mỗi cửa sổ. |
+| Phí và doanh thu | `/summary/fees/{slug}?dataType=dailyFees` hoặc `dailyRevenue` | `ethereum`, `aave`, `uniswap` đủ 275/275 ngày cho cả hai chỉ số mỗi cửa sổ. `metis` có phí, doanh thu trả HTTP 400. |
+
+Danh mục có 24 chain, 15 protocol và 11 mã chưa mapping. Chưa xác minh hết 39 mã có cấu hình, xung đột khi có nhiều giá trị cùng ngày hoặc mức tương đương với số liệu bulk. AAVE và UNI cần kiểm từng nhánh con để tránh cộng lại tổng của parent.
+
+CLI backfill hiện chỉ áp dụng cho nến. Khi bổ sung lịch sử DeFi, lưu riêng ngày sự kiện và thời điểm quan sát thực tế. Giữ nguyên snapshot và thời gian nhận của dữ liệu gốc. Chuỗi phí theo ngày UTC có thể khác tổng 24 giờ tại thời điểm gọi API. Để tính 30 ngày, lấy thêm 29 ngày trước cửa sổ và kiểm đủ ngày đóng. Giữ NULL nếu chưa đủ dữ liệu. Không coi dữ liệu hồi tố là thông tin đã biết ở ngày sự kiện khi backtest.
+
 ## Chụp DefiLlama khi Docker tắt
 
 [Script Windows](../scripts/defillama_task.ps1) chỉ tạo bản xem trước trong bộ nhớ. Chạy `$task = ./scripts/defillama_task.ps1` từ gốc repo để kiểm tra `$task.Actions` và `$task.Triggers`. Chưa đăng ký lịch. Mẫu đề xuất chạy 00:15 UTC (07:15 Việt Nam), thử lại 3 lần cách nhau 15 phút khi lỗi và bỏ lượt chạy chồng. Máy tắt cả ngày UTC thì mất ngày đó.

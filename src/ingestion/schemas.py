@@ -7,6 +7,7 @@ import pyarrow as pa
 from pydantic import BaseModel, Field, model_validator
 
 Amount = Annotated[Decimal, Field(ge=0, max_digits=38, decimal_places=18, allow_inf_nan=False)]
+SignedAmount = Annotated[Decimal, Field(max_digits=38, decimal_places=18, allow_inf_nan=False)]
 MONEY = pa.decimal128(38, 18)
 STAMP = pa.timestamp("us", tz="UTC")
 PROVENANCE = [("_ingested_at", STAMP), ("_run_id", pa.string()),
@@ -48,6 +49,7 @@ class CandleBar(BaseModel):
 
 
 METRICS = ["tvl_usd", *[f"{name}_{p}_usd" for name in ["fees", "revenue"] for p in ["24h", "7d", "30d"]]]
+SIGNED_METRICS = frozenset(f"revenue_{p}_usd" for p in ["24h", "7d", "30d"])
 CANDLE_ARROW_SCHEMA = pa.schema([
     ("symbol", pa.string()), ("venue", pa.string()), ("interval", pa.string()),
     ("bar_ts", STAMP), ("close_time", STAMP),

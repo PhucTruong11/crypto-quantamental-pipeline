@@ -413,6 +413,50 @@ function lag(n: number, unit: string) {
     <span className="signal-warning">{n < 0 ? t('Kiểm tra mốc UTC') : t('Chậm')+' ' + n + ' ' + unit}</span>
 }
 
+function HistoryCoverage({ data }: { data: Snapshot }) {
+  if (!data.hourly_days?.length && !data.defi_history?.length) return null
+  const days = calendar(data.release, 89)
+  const symbols = new Set(data.assets.map(a => a.symbol))
+  const inWindow = (r: { symbol: string; day: string }) =>
+    symbols.has(r.symbol) && r.day >= days[0] && r.day <= data.release
+  const hourly = data.hourly_days?.filter(inWindow)
+  const history = data.defi_history?.filter(inWindow)
+  const mapped = new Set<string>()
+  const tracked = new Set<string>()
+  let observed = 0, full = 0
+  for (const row of history ?? []) {
+    tracked.add(row.symbol)
+    if ([row.tvl_status, row.fees_status, row.revenue_status].every(s => s === 'unmapped')) continue
+    mapped.add(row.symbol)
+    const values = [row.tvl, row.fees, row.revenue]
+    if (values.some(Number.isFinite)) observed++
+    if (values.every(Number.isFinite)) full++
+  }
+  const expected = days.length * symbols.size
+  const expectedDeFi = days.length * mapped.size
+  const metric = (label: string, value: number, target: number) => <div>
+    <span>{label}</span>
+    <strong>{target ? <>{num(value, 0)} <small>/ {num(target, 0)}</small></> : '—'}</strong>
+    {target > 0 && <progress aria-label={label} value={value} max={target} />}
+  </div>
+  return <section className="panel">
+    <div className="panel-head">
+      <h2 className="signal-inline"><ChartBar size={19} aria-hidden />{t('Độ phủ lịch sử')} · {t('90 ngày')}</h2>
+      <small className="muted">{day(days[0])} – {day(data.release)} UTC</small>
+    </div>
+    <div className="history-coverage">
+      {hourly && metric(t('Nến giờ Binance'), hourly.reduce((n, h) => n + h.hours, 0), expected * 24)}
+      {hourly && metric(t('Cặp mã–ngày đủ 24 giờ'), hourly.filter(h => h.hours === 24).length, expected)}
+      {history && metric(t('Cặp mã–ngày có dữ liệu DeFi'), observed, expectedDeFi)}
+      {history && metric(t('Đủ TVL, phí và doanh thu'), full, expectedDeFi)}
+    </div>
+    <div className="signal-controls history-caption">
+      {history && <span>{mapped.size} {t('mã đã ánh xạ')} · {tracked.size - mapped.size} {t('mã chưa ánh xạ')}. {t('Lịch sử DeFi hồi cứu được tính riêng với các bản chụp thực tế.')}</span>}
+      <a className="text-link" href="#drivers">{t('Xem phân tích Quant')} <ArrowUpRight size={15} aria-hidden /></a>
+    </div>
+  </section>
+}
+
 export function Health({ data }: PageProps) {
   const { quality: [q], exceptions, snapshot_days: snapshots } = data
   const now = Date.now()
@@ -431,8 +475,9 @@ export function Health({ data }: PageProps) {
       <div className="kpi"><label>{t('Nến ngày Binance')}</label><strong>{num(q.candles, 0)}</strong><small>{day(q.first_day)} – {day(q.last_day)}</small></div>
       <div className="kpi"><label>{t('Đã đối chiếu OKX')}</label><strong>{num(q.compared, 0)}</strong><small>{t('Cặp giá cùng ngày UTC')}</small></div>
       <div className="kpi"><label>{t('Chênh lệch trên 1%')}</label><strong className={q.anomalies ? 'signal-warning' : ''}>{num(q.anomalies, 0)}</strong><small>{t('Toàn bộ lịch sử đối chiếu')}</small></div>
-      <div className="kpi"><label>{t('Ngày thiếu dữ liệu DeFi')}</label><strong>{num(gaps, 0)}</strong><small>{first ? day(first) + ' – ' + day(latest) : t('Chưa có dữ liệu')}</small></div>
+      <div className="kpi"><label>{t('Ngày thiếu bản chụp DeFi')}</label><strong>{num(gaps, 0)}</strong><small>{first ? day(first) + ' – ' + day(latest) : t('Chưa có dữ liệu')}</small></div>
     </div>
+    <HistoryCoverage data={data} />
     <Board id="health">
     <section className="panel">
       <div className="panel-head">

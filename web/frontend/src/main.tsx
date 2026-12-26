@@ -15,6 +15,7 @@ import { Orderflow, Options, Radar, Health, Operations } from './Signals'
 import { Pipeline } from './Pipeline'
 import { Momentum, Risk, Correlation, Portfolio } from './QuantViews'
 import { Breadth, Exposure, Sessions } from './QuantLab'
+import { Drivers } from './Drivers'
 import './glass.css'
 import './workspace.css'
 import './system.css'
@@ -44,6 +45,7 @@ const pages = {
   breadth: ['Độ rộng và sức mạnh ngành', 'Quant · Market breadth', ChartNoAxesCombined, Breadth],
   exposure: ['Độ nhạy thị trường', 'Quant · Factor exposure', Scale, Exposure],
   sessions: ['Nhịp dòng tiền', 'Quant · Session clock', Clock3, Sessions],
+  drivers: ['Dòng tiền & DeFi', 'Quant · Order flow & DeFi', Activity, Drivers],
   momentum: ['Động lượng thị trường', 'Quant · Momentum', ChartScatter, Momentum],
   risk: ['Rủi ro tài sản', 'Quant · Risk analytics', ShieldHalf, Risk],
   correlation: ['Tương quan tài sản', 'Quant · Correlation', Grid3X3, Correlation],
@@ -63,7 +65,7 @@ const shortcuts = [
 const groups: [string, Page[]][] = [
   ['Thị trường',['terminal','asset','screener']],
   ['Phân tích',['sectors','defi','compare','flow']],
-  ['Quant',['breadth','sessions','momentum','exposure','risk','correlation','portfolio']],
+  ['Quant',['breadth','sessions','drivers','momentum','exposure','risk','correlation','portfolio']],
 ]
 const sections:[string,Page[]][]=[
   ['Thị trường',['overview',...groups[0][1]]],...groups.slice(1),['Hệ thống',systemPages],
@@ -338,7 +340,7 @@ function App() {
       <button className="btn" onClick={()=>refetch()}>{t('Thử lại')}</button></> : t('Đang tải dữ liệu thị trường…')}</div>
   const symbol = data.assets.some(a=>a.symbol===chosen) ? chosen : data.assets[0].symbol
   const props:PageProps & {readAt:number} = {data,symbol,watchlist,readAt:dataUpdatedAt,
-    onSymbol:s=>{setChosen(s); if(!['flow','terminal','asset','overview','risk','momentum','sessions','exposure'].includes(page)) location.hash='asset'},
+    onSymbol:s=>{setChosen(s); if(!['flow','terminal','asset','overview','risk','momentum','sessions','drivers','exposure'].includes(page)) location.hash='asset'},
     toggleWatch:s=>saveWatchlist(watchlist.includes(s)?watchlist.filter(v=>v!==s):[...watchlist,s]),
   }
 

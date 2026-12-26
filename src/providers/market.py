@@ -254,7 +254,7 @@ def mapped_rows(rows, slug, chain=False):
     return direct or [r for r in rows if r.get("parentProtocol") == f"parent#{slug}"]
 
 
-def metric(rows, key, configured):
+def metric(rows, key, configured, *, allow_negative=False):
     result = {"value": None, "source_rows": len(rows),
               "sources": [r.get("slug", r.get("name")) for r in rows],
               "is_complete": False, "observed_partial_sum": None, "coverage_pct": None}
@@ -268,7 +268,7 @@ def metric(rows, key, configured):
     try:
         missing = [r.get("slug", r.get("name")) for r in rows if r.get(key) is None]
         values = [Decimal(str(r[key])) for r in rows if r.get(key) is not None]
-        if any(not v.is_finite() or v < 0 for v in values):
+        if any(not v.is_finite() or (not allow_negative and v < 0) for v in values):
             raise ValueError("invalid metric")
         result |= {"missing_sources": missing, "valid_source_rows": len(values),
                    "coverage_pct": 100 * len(values) / len(rows)}
@@ -286,8 +286,11 @@ def fundamental_profile(asset, protocols, chains, fees, revenue, absences=None):
     result = {"tvl_usd": metric(tvl_rows, "tvl", chain or tvl_slug)}
     for name, rows in [("fees", fees), ("revenue", revenue)]:
         selected = mapped_rows(rows, fees_slug)
+        allow_negative = name == "revenue"
         for period in ["24h", "7d", "30d"]:
-            result[f"{name}_{period}_usd"] = metric(selected, f"total{period}", fees_slug)
+            result[f"{name}_{period}_usd"] = metric(
+                selected, f"total{period}", fees_slug, allow_negative=allow_negative
+            )
     for family, absence in (absences or {}).items():
         names = ["tvl_usd"] if family == "tvl" else [f"{family}_{p}_usd" for p in ["24h", "7d", "30d"]]
         selector = (chain or tvl_slug) if family == "tvl" else fees_slug

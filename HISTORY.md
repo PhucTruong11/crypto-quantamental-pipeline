@@ -12,6 +12,42 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-26 — Chốt sổ lúc 14:55 giờ Việt Nam
+
+**Đã kiểm chứng đến 07:00 UTC, không bao gồm nến mở lúc 07:00.** Lượt Hourly 07:05 đã nạp đủ 50 mã. Không gọi lại API nguồn, không ghi lại snapshot DeFi và không thay đổi watermark. DAG thủ công `crypto_quant_close_20261226` chạy qua Docker từ 07:53:47 đến 07:55:33 UTC. Ba bước audit Bronze, kiểm độ mới và dựng lại Gold đều đạt ngay lần đầu. Đã tạm dừng và đưa DAG này ra khỏi thư mục quét, giữ nguyên lịch hiện hữu.
+
+- **Raw và Bronze** · Kiểm checksum 1.602 tệp Raw và tham chiếu từ Bronze. Cả 4 dataset không trùng khóa, không sai phân vùng. Toàn bộ 4.392 tệp lake giữ nguyên checksum trước và sau lượt chốt.
+- **Giá** · Binance 1H có 108.350 nến, gồm 108.000 nến trong 90 ngày đã đóng và 350 nến mở từ 00:00 đến 06:00 UTC ngày 26/12. Đối chiếu hai chiều với Bronze không có sai khác. Gộp giờ khớp 4.500/4.500 cặp mã–ngày. Binance 1D có 19.300 nến, OKX 1D có 17.935 nến đến hết 25/12.
+- **DeFi** · Giữ 200 snapshot thực thu riêng với 4.500 dòng lịch sử hồi cứu. Trong 3.510 cặp mã–ngày có dữ liệu, 3.320 cặp đủ TVL, phí và doanh thu. Đối chiếu đạt 18.000 tổng cuộn 7/30 ngày.
+- **dbt và Ops** · Chạy `dbt build --full-refresh` trên bản sao dưới khóa ghi, kiểm trước khi thay Gold. 403/405 mục đạt, 2 cảnh báo, 0 lỗi hoặc bỏ qua. Có 14 cặp giá lệch trên 1% và 3 khoảng thiếu snapshot thực thu tổng cộng 18 ngày. Cả 4 nguồn đạt kiểm tra theo thời điểm nạp. Ops `HEALTHY`, 89 chuỗi fresh, 97 warn, 0 stale và 14 ngoài cấu hình. Cả 97 chuỗi ngày đều có nến 25/12, tuổi tính từ giờ mở là 31 giờ, vượt ngưỡng cảnh báo 30 giờ.
+- **Nghiệm thu** · 119 kiểm thử Python đạt. 12 tập dữ liệu lấy từ Gold trên QuantVision khớp bản vừa dựng. Không publish sang Serving. Lake và catalog Gold sau rebuild chiếm 294,34 MB (209,66 + 84,68 MB), chưa tính backup. Bằng chứng nằm trong `.local/close-20261226/proof/`, bản sao trước lượt chốt nằm tại `.local/close-20261226/before/` và `.local/close-20261226/crypto_quant_gold.duckdb`.
+
+## 2026-12-26 — P1 · Binance 1H và lịch sử DefiLlama trong 90 ngày UTC
+
+**Nghiệm thu đạt với 2 cảnh báo dbt.** Cửa sổ `[2026-09-27, 2026-12-26)` gồm 90 ngày đã đóng. Chốt kiểm tra lúc 06:00 UTC ngày 26/12. Lake và DuckDB Gold tăng từ **180,57 lên 271,16 MB** (+90,58 MB tính trên số byte gốc, 1 MB = 1.000.000 byte). Lake chiếm 207,70 MB, gồm 39,51 MB lịch sử DeFi riêng. Gold chiếm 63,45 MB. Loại trừ backup, fixture, catalog Silver riêng và dung lượng dịch vụ dùng chung.
+
+| Nguồn | Kết quả đối soát |
+|---|---|
+| Binance 1H | Bù `[2026-09-27 00:00, 2026-11-28 02:00)` thêm 1.490 giờ × 50 mã = **74.500** nến. Giữ nguyên 33.800 dòng cũ và watermark 05:00 UTC ngày 26/12 của cả 50 mã. Đủ 108.000 nến trong 90 ngày và 300 nến sau cửa sổ, tổng 108.300. |
+| Binance 1D | 19.300 nến của 50 mã, 386 ngày từ 05/12/2025 đến 25/12/2026. Gộp 24 nến giờ khớp cả 4.500 cặp mã–ngày về OHLC, hai loại volume và số giao dịch. |
+| OKX 1D | 17.935 nến. 46 mã đủ 386 ngày, TAO có 179 ngày từ 30/06/2026, 3 mã ngoài cấu hình. Cả hai nguồn 1D giữ nguyên SHA-256 của 1.658 tệp Raw/Bronze. So sánh hai chiều ở Silver và bảng Gold giá ngày đều không có dòng khác biệt. |
+| DefiLlama snapshot | Giữ nguyên 200 dòng của 50 mã ngày 05, 12, 24 và 26/12, cả 32 tệp Raw/Bronze và bảng Gold snapshot. |
+
+### Lịch sử DeFi phục vụ nghiên cứu
+
+- Thu 117 phản hồi từ `api.llama.fi` theo seed. TVL lấy theo chain hoặc protocol, phí và doanh thu dùng `dailyFees` và `dailyRevenue`. Ngày chỉ số là `metric_date` UTC. Dữ liệu được tải hồi cứu ngày 26/12, có thể đã được nguồn điều chỉnh. Không ghép vào snapshot hay điểm screener tại thời điểm quá khứ.
+- `lake/history/defillama/2026-12-26/` lưu phản hồi nén, thông tin nguồn, checksum, seed và Parquet 5.950 dòng, gồm 29 ngày từ 29/08 để tính tổng cuộn. Model [fact_defillama_history](dbt/models/gold/fact_defillama_history.sql) và [test đi kèm](dbt/tests/assert_defillama_history.sql) bật khi truyền biến dbt `defillama_history_end` bằng chuỗi `2026-12-26`. Lịch thường ngày không tự chạy lại phần này.
+- `main_gold.fact_defillama_history` có **4.500 khóa** `(symbol, metric_date)`. 39 mã có quan sát mỗi ngày (3.510 khóa), 11 mã chưa có mapping (990 khóa `unmapped`). 3.320 khóa đủ cả 3 chỉ số, tương ứng 33 mã đủ bộ suốt 90 ngày và một số ngày của các mã khác. TVL có 3.420 giá trị, phí 3.507 và doanh thu 3.410.
+- ONDO trả chuỗi TVL rỗng, METIS trả HTTP 400 cho doanh thu. Thiếu phí và doanh thu ở DOT ngày 25/12, ATOM ngày 01/12 và FIL ngày 20/10. IMX thiếu doanh thu 27/09–03/10. Giữ NULL kèm lý do, giữ nguyên TVL 0 do nguồn trả về cho DOT. Khi dùng RUNE cần phân biệt TVL của `thorchain-dex` với phí của `thorchain`.
+- Replay từ bản thu cho ra Parquet giống từng byte. Đã đối chiếu độc lập 18.000 kết quả tổng 7/30 ngày của phí và doanh thu, kể cả NULL khi thiếu ngày.
+
+### Chạy và nghiệm thu
+
+- Hai DAG thủ công `crypto_quant_p1_candles` và `crypto_quant_p1_build` chạy thành công qua pool Airflow trên Docker. Ingestion `20261226T064222-326eb9470a`, prefix `p1a50_`, 50/50 mã OK. Đã dừng và đưa hai DAG tạm ra khỏi thư mục quét. Giữ nguyên lịch chung và trạng thái các DAG đang dùng. Không publish sang Serving.
+- Xác minh checksum 1.550 tệp Raw của pipeline chính và đối chiếu tham chiếu từ Bronze. Audit cả 4 dataset không có khóa trùng hay sai phân vùng. Freshness đạt, Ops `HEALTHY` với 186 chuỗi fresh, 14 ngoài cấu hình. Giá giờ và order flow đều 108.300 dòng, không thiếu giờ hay sai lợi suất ở điểm nối.
+- `dbt build --full-refresh` trên bản sao catalog dưới khóa ghi, kiểm tra trước khi thay Gold. **403 đạt, 2 cảnh báo, 0 lỗi, 0 bỏ qua** trong 405 mục. Hai cảnh báo gồm 14/17.935 cặp giá lệch trên 1% (gần nhất METIS ngày 24/12, 1,034%) và 18 ngày thiếu snapshot thực thu (06–11/12, 13–23/12, 25/12). Kiểm thử Python `tests/unit` và `tests/integration` đạt 118/118, 1 cảnh báo.
+- Bằng chứng local tại `.local/p1-20261226/proof/` gồm `audit.json`, `reconciliation.json`, `run_results.json`, `verified.json`, `acceptance.json` và `tests.txt`. Bản sao trước P1 trong `.local/p1-20261226/before/` và `.local/p1-20261226/crypto_quant_gold.duckdb`. Đây là bản sao tệp, không bao gồm state PostgreSQL.
+
 ## 2026-12-24 — Bù nến cho 50 mã và build lại đến Gold
 
 **Bronze tăng từ 53.177 lên 68.491 dòng.** Đã rà từng mã từ đầu lịch sử trong lake. Nến liên tục trong phạm vi niêm yết và ánh xạ của từng sàn. Mốc chốt là 04:00 UTC ngày 24/12 (11:00 giờ Việt Nam). Docker CLI dùng database `crypto_quant_dev`, prefix `p1a50_`, scheduler chung giữ tắt và DAG Crypto vẫn paused.
