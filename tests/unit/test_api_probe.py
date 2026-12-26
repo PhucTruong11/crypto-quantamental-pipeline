@@ -278,6 +278,34 @@ def test_cosmoshub_mapping_uses_chain_tvl_and_chain_fee_identity():
     assert result["fees_24h_usd"]["value"] == "0"
 
 
+def test_negative_net_revenue_allowed_while_tvl_fees_and_non_finite_stay_invalid():
+    asset = {"chain_name": "ZKsync Era", "tvl_slug": "", "fees_slug": "zksync-era"}
+    chains = [{"name": "ZKsync Era", "tvl": "8668045.449603176"}]
+    fees = [{"id": "chain#zksync-era", "slug": "zksync-era", "total24h": 213, "total7d": 1768, "total30d": 10463}]
+    revenue = [{"id": "chain#zksync-era", "slug": "zksync-era", "total24h": -50, "total7d": -144, "total30d": "3282.9999999999995"}]
+    result = fundamental_profile(asset, [], chains, fees, revenue)
+    assert result["revenue_24h_usd"]["status"] == "ok"
+    assert result["revenue_24h_usd"]["value"] == "-50"
+    assert result["revenue_7d_usd"]["status"] == "ok"
+    assert result["revenue_7d_usd"]["value"] == "-144"
+    assert result["revenue_30d_usd"]["status"] == "ok"
+    assert result["fees_24h_usd"]["status"] == "ok"
+    assert result["tvl_usd"]["status"] == "ok"
+
+    bad_tvl = fundamental_profile(asset, [], [{"name": "ZKsync Era", "tvl": -1}], fees, revenue)
+    assert bad_tvl["tvl_usd"]["status"] == "invalid_metric"
+    assert bad_tvl["tvl_usd"]["value"] is None
+
+    bad_fees = fundamental_profile(asset, [], chains, [{"id": "chain#zksync-era", "slug": "zksync-era", "total24h": -1, "total7d": 0, "total30d": 0}], revenue)
+    assert bad_fees["fees_24h_usd"]["status"] == "invalid_metric"
+    assert bad_fees["fees_24h_usd"]["value"] is None
+
+    non_finite_rev = fundamental_profile(asset, [], chains, fees, [{"id": "chain#zksync-era", "slug": "zksync-era", "total24h": "NaN", "total7d": "-Infinity", "total30d": 10}])
+    assert non_finite_rev["revenue_24h_usd"]["status"] == "invalid_metric"
+    assert non_finite_rev["revenue_7d_usd"]["status"] == "invalid_metric"
+    assert non_finite_rev["revenue_30d_usd"]["status"] == "ok"
+
+
 def test_bulk_transport_failure_is_not_a_reviewed_source_absence():
     class FailedBulk:
         def get(self, label, url, params=None):
