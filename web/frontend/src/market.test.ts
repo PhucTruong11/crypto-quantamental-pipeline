@@ -1,9 +1,31 @@
 import { expect, test } from 'vitest'
-import { calendar, seriesFor, summarize, volumeDelta } from './market'
+import { calendar, seriesFor, summarize, volumeDelta, movingAverage, watchlistCSV } from './market'
 import { price, pct } from './format'
 import type { Bar } from './types'
 
 const start = {symbol:'BTC',day:'2026-12-31',close:100,volume:0,buy:null,change_1d:0} as Bar
+test('watchlist export keeps zeroes, leaves missing release bars blank and excludes formula cells',()=>{
+  const bars=[{...start,open:98,high:101,low:96},{...start,symbol:'ETH',day:'2026-12-30'}]
+  expect(watchlistCSV({bars,release:start.day},['BTC','ETH','=1+1']).split('\r\n').slice(1)).toEqual([
+    '2026-12-31,BTC,98,101,96,100,0,0',
+    '2026-12-31,ETH,,,,,,',
+  ])
+})
+test('CSV includes only selected metrics and exactly the requested UTC dates per asset',()=>{
+  const bars=[{...start,buy:0,okx:99}, {...start,day:'2026-12-29',buy:1},
+    {...start,day:'2027-01-02',close:101,okx:Infinity,buy:.51}]
+  expect(watchlistCSV({bars,release:'2027-01-02'},['BTC'],['buy','okx'],3)).toBe([
+    'day_utc,symbol,taker_buy_ratio,okx_close_usdt',
+    '2026-12-31,BTC,0,99',
+    '2027-01-01,BTC,,',
+    '2027-01-02,BTC,0.51,',
+  ].join('\r\n'))
+})
+test('SMA resets on gaps or invalid closes and only uses trailing days',()=>{
+  expect(movingAverage([1,2,3,4,null,2,4,6,0,5,6,7],3))
+    .toEqual([null,null,2,3,null,null,null,4,null,null,null,6])
+  expect(movingAverage([1,2],7)).toEqual([null,null])
+})
 test('UTC dates cross year and missing prices leave a gap', () => {
   const dates = calendar('2027-01-02', 2)
   expect(dates).toEqual(['2026-12-31','2027-01-01','2027-01-02'])
