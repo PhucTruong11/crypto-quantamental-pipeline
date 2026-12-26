@@ -9,7 +9,7 @@ import { ArrowDownRight, ArrowUpRight, ChartCandlestick, ChartNoAxesCombined, Ch
 import { Coin, names } from './Coin'
 import { Chart } from './Chart'
 import { useChartPalette, type ChartPalette } from './ChartColors'
-import { calendar, seriesFor, summarize, volumeDelta, movingAverage } from './market'
+import { calendar, pricePeriods, seriesFor, summarize, volumeDelta, movingAverage } from './market'
 import { analyzeCloses, summarizeSector } from './quant'
 import { compact, num, pct, price, shortDate, tone } from './format'
 import type { Bar, PageProps, Snapshot } from './types'
@@ -87,9 +87,9 @@ function Picker({data,symbol,onSymbol}:PageProps) {
   </label>
 }
 
-function Period({days, set, periods=[7,30,90]}:{days:number;set:(days:number)=>void;periods?:number[]}) {
+function Period({days, set, periods}:{days:number;set:(days:number)=>void;periods:number[]}) {
   return <SlidingTabs periods label={t('Khoảng thời gian')}>
-    {periods.map(n=><button key={n} className={days===n?'active':''} aria-pressed={days===n} onClick={()=>set(n)}>{n}{t('N')}</button>)}
+    {periods.map(n=><button key={n} className={days===n?'active':''} aria-pressed={days===n} onClick={()=>set(n)}>{n>365?'MAX':n+t('N')}</button>)}
   </SlidingTabs>
 }
 
@@ -142,13 +142,16 @@ function priceChart(rows:(Bar|null)[], dates:string[], candles:boolean, large:bo
 }
 
 function PricePanel(props:WatchProps & {large?:boolean}) {
-  const {data,symbol,large,watchlist,toggleWatch,days,setDays,studies,setStudies} = props
+  const {data,symbol,large,watchlist,toggleWatch,setDays,studies,setStudies} = props
+  const periods=pricePeriods(data)
+  const span=periods.at(-1)!
+  const days=periods.includes(props.days)?props.days:span
   const {candles,setCandles} = props
   const language = document.documentElement.lang
   const colors = useChartPalette()
   const {dates, rows, option, averages, labels, total} = useMemo(()=>{
     // Use the pre-window closes already in the snapshot for both moving averages.
-    const history = calendar(data.release,90)
+    const history = calendar(data.release,days+29)
     const all = seriesFor(data.bars,symbol,history)
     const closes = all.map(b=>b?.close??null)
     const dates = history.slice(-days-1), rows = all.slice(-days-1)
@@ -167,7 +170,7 @@ function PricePanel(props:WatchProps & {large?:boolean}) {
     <div className="panel-head price-head">
       <Picker {...props}/>
       <div className="chart-tools">
-        <Period days={days} set={setDays}/>
+        <Period days={days} set={n=>setDays(n>365?0:n)} periods={periods}/>
         <SlidingTabs>
           <button title={t('Đường giá')} aria-label={t('Đường giá')} aria-pressed={!candles} onClick={()=>setCandles(false)}><ChartSpline size={17}/></button>
           <button title={t('Nến')} aria-label={t('Nến')} aria-pressed={candles} onClick={()=>setCandles(true)}><ChartCandlestick size={17}/></button>
@@ -199,8 +202,8 @@ function PricePanel(props:WatchProps & {large?:boolean}) {
         height={large?405:285} points={labels} option={option}/>
       <i className="plot-sweep" aria-hidden="true" key={symbol+'-'+days+'-'+candles}/>
     </div> : <p className="muted">{t('Chưa có nến trong kỳ đã chọn.')}</p>}
-    <div className="chart-meta"><span>{t('Binance Spot · Nến 1 ngày')}</span>
-      <span>{rows.includes(null)?rows.filter(Boolean).length+' / '+rows.length+' '+t('nến'):large?t('Ctrl + cuộn để thu phóng'):shortDate(dates[0])+' – '+shortDate(data.release)+' UTC'}</span>
+    <div className="chart-meta"><span>{large?t('Ctrl + cuộn để thu phóng'):t('Binance Spot · Nến 1 ngày')}</span>
+      <span>{rows.includes(null)?rows.filter(Boolean).length+' / '+rows.length+' '+t('nến'):dates[0]+' – '+data.release+' UTC'}</span>
     </div>
   </section>
 }

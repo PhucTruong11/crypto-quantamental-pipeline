@@ -101,7 +101,10 @@ option {background:var(--panel);color:var(--text)}
 .pair b {font-size:18px;letter-spacing:-.025em}
 .pair span:not(.coin),.pair svg {color:var(--muted);font-size:13px}
 .coin {border-radius:50%;vertical-align:middle;flex:none;display:inline-grid;place-items:center;background:#393a45;color:#fff4d7;font-size:11px;font-weight:700;box-shadow:0 0 0 1px #ffffff12}
-.chart-tools {gap:10px}
+.chart-tools,.chart-meta {flex-wrap:wrap}
+.chart-tools {gap:10px;max-width:100%}
+.tabs.periods,.rs-controls>.tabs,.csv-range>.tabs {max-width:100%;overflow-x:auto;white-space:nowrap}
+.tabs.periods>button {flex-shrink:0}
 .chart-tools .tabs:nth-child(2) button {padding:0 8px}
 .quote {gap:12px;line-height:1.2;margin-bottom:8px;flex-wrap:wrap}
 .quote strong {font-size:31px;font-weight:610;letter-spacing:-.045em}
@@ -216,6 +219,9 @@ footer a {gap:7px}
   .metric {margin:0;height:38px}
   .price-head {gap:10px}
   .chart-tools {width:100%;justify-content:space-between;gap:3px}
+  .chart-tools .periods {width:100%;margin-bottom:5px}
+  .chart-tools .periods button {flex:1}
+  .chart-tools:has(.periods) {justify-content:flex-end;gap:6px}
   .chart-tools .tabs:nth-child(2) {margin-left:auto}
   .quote {gap:7px}
   .quote strong {font-size:24px}

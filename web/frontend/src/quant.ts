@@ -42,6 +42,29 @@ export function pearson(left: Price[], right: Price[]) {
   return {count,r}
 }
 
+export function riskProfile(dates:string[],stats:ReturnType<typeof analyzeCloses>,confidence:95|99) {
+  const rows=stats.returns.map((r,i)=>({day:dates[i+1],r}))
+  const months=Array.from(Map.groupBy(rows,row=>row.day.slice(0,7)),([month,points])=>{
+    const last=points.at(-1)!.day
+    const partial=!points[0].day.endsWith('-01') || new Date(Date.parse(last)+86400000).getUTCDate()!==1
+    const valid=points.filter(p=>p.r!=null)
+    const change=valid.length===points.length?valid.reduce((v,p)=>v*(1+p.r!),1)-1:null
+    return {month,partial,change,points,days:valid.length}
+  })
+  const ranked=rows.flatMap(({day,r})=>r==null?[]:[{day,r}]).sort((a,b)=>a.r-b.r)
+  const n=ranked.length
+  const enough=n>=Math.max(2,Math.ceil(rows.length*.8))
+  const mean=n?ranked.reduce((s,p)=>s+p.r,0)/n:0
+  const downside=n?Math.sqrt(ranked.reduce((s,p)=>s+Math.min(0,p.r)**2,0)/n):0
+  const ratio=(sd:Price)=>enough&&sd!=null&&sd>1e-12?Math.sqrt(365)*mean/sd:null
+  // Empirical losses. Only the fraction of the boundary observation inside the tail contributes to ES.
+  const mass=n*(100-confidence)/100
+  const tail=enough&&mass>=1?ranked.slice(0,Math.ceil(mass)):[]
+  const valueAtRisk=tail.length?-tail.at(-1)!.r:null
+  const shortfall=tail.length?-tail.reduce((s,p,i)=>s+p.r*Math.min(1,mass-i),0)/mass:null
+  return {months,ranked,sharpe:ratio(stats.volatility),sortino:ratio(downside),tail,valueAtRisk,shortfall}
+}
+
 export function driverWindow(data:Pick<Snapshot,'bars'|'release'|'hourly_days'|'defi_history'>, symbol:string, days:number) {
   const dates=calendar(data.release,days)
   const closes=prices(data.bars,symbol,dates)
@@ -101,23 +124,32 @@ export function summarizeSector(rows:{symbol:string;change:number}[]) {
   }
 }
 
-export function sessionProfile(flow:NonNullable<Snapshot['flow']>,symbol:string,offset:0|7) {
-  const slots=flowWindow(flow,symbol,168)
+export function sessionProfile(data:Pick<Snapshot,'flow'|'hourly_days'|'release'>,symbol:string,offset:0|7,days=7) {
+  const history=new Map(data.hourly_days?.filter(r=>r.symbol===symbol).map(r=>[r.day,r.net_by_hour]))
+  const slots=days===7
+    ? flowWindow(data.flow??[],symbol,168).map(({time,row})=>({time,net:row?.net}))
+    : calendar(data.release,days-1).flatMap(day=>Array.from({length:24},(_,h)=>({
+        time:day+'T'+String(h).padStart(2,'0')+':00:00Z',net:history.get(day)?.[h],
+      })))
   const cells=new Map<string,number>()
   const dates=new Set<string>()
   const buckets=Array.from({length:24},()=>[] as number[])
-  for(const {time,row} of slots){
+  const week=Array.from({length:24},()=>Array.from({length:7},()=>({sum:0,count:0})))
+  for(const {time,net} of slots){
     const local=new Date(Date.parse(time)+offset*3_600_000)
     const key=local.toISOString().slice(0,13)
     dates.add(key.slice(0,10))
-    if(row?.net==null || !Number.isFinite(row.net)) continue
-    buckets[local.getUTCHours()].push(row.net)
-    cells.set(key,row.net)
+    if(net==null || !Number.isFinite(net)) continue
+    buckets[local.getUTCHours()].push(net)
+    cells.set(key,net)
+    const bin=week[local.getUTCHours()][(local.getUTCDay()+6)%7]
+    bin.sum+=net
+    bin.count++
   }
   const hours=buckets.map((values,hour)=>({
     hour,count:values.length,avg:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,
   }))
-  return {cells,dates:[...dates],hours,start:slots[0]?.time,end:slots.at(-1)?.time}
+  return {cells,dates:[...dates],hours,week,start:slots[0]?.time,end:slots.at(-1)?.time}
 }
 
 // Initial capital = 1. Units stay fixed even when a component's price is missing.

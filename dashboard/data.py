@@ -5,14 +5,17 @@ from math import isfinite
 
 import pyarrow.parquet as pq
 
+PRICE_DAYS = 730
+MAX_BARS = PRICE_DAYS * 100
+
 # Only these fixed statements can be issued by the dashboard reader.
 QUERIES = {
-    "bars": """select symbol, bar_date as day, open, high, low, close,
+    "bars": f"""select symbol, bar_date as day, open, high, low, close,
                quote_asset_volume as volume, pct_return_1d as change_1d,
                taker_buy_ratio as buy, okx_close as okx
                from serving.fact_price_daily
-               where bar_date >= (select max(bar_date) from serving.fact_price_daily) - 90
-               order by symbol, bar_date limit 10001""",
+               where bar_date >= (select max(bar_date) from serving.fact_price_daily) - {PRICE_DAYS - 1}
+               order by symbol, bar_date limit {MAX_BARS + 1}""",
     "assets": """select symbol, sector, as_of_dt as day, ret_7d, ret_30d, vol_30d_ann,
                  beta_vs_btc_30d as beta, fundamental_snapshot_dt as snapshot,
                  fundamental_freshness as freshness, ranking_status as status,
@@ -54,6 +57,18 @@ OPTIONAL = {
                  from serving.realtime_alerts order by detected_at desc limit 100""",
     "ops": """select dataset, symbol, watermark_utc, run_status, published_at
               from serving.pipeline_health order by dataset, symbol limit 500""",
+    "hourly_days": """select symbol, bar_date as day, hours, net_by_hour, net, volume, trades
+                      from serving.feature_orderflow_daily
+                      where bar_date >= (select max(bar_date) from serving.fact_price_daily) - 89
+                        and bar_date <= (select max(bar_date) from serving.fact_price_daily)
+                      order by symbol, bar_date limit 9001""",
+    "defi_history": """select symbol, metric_date as day, tvl_usd as tvl, fees_usd as fees,
+                       revenue_usd as revenue, fees_30d_usd as fees_30d, revenue_30d_usd as revenue_30d,
+                       tvl_status, fees_status, revenue_status
+                       from serving.fact_defillama_history
+                       where metric_date >= (select max(bar_date) from serving.fact_price_daily) - 89
+                         and metric_date <= (select max(bar_date) from serving.fact_price_daily)
+                       order by symbol, metric_date limit 9001""",
 }
 
 
@@ -62,6 +77,8 @@ def display_value(value):
         return value.isoformat()
     if isinstance(value, Decimal | float):
         return float(value) if isfinite(value) else None
+    if isinstance(value, list):
+        return [display_value(item) for item in value]
     return value
 
 
@@ -82,7 +99,9 @@ def read_serving(db):
             return {}
         queries = dict(QUERIES)
         for key, table in [("alerts", "realtime_alerts"), ("ops", "pipeline_health"),
-                           ("flow", "feature_orderflow_1h"), ("options", "option_chain")]:
+                           ("flow", "feature_orderflow_1h"), ("options", "option_chain"),
+                           ("hourly_days", "feature_orderflow_daily"),
+                           ("defi_history", "fact_defillama_history")]:
             if table in tables:
                 queries[key] = OPTIONAL[key]
         return {name: records(cur.execute(sql).fetchall()) for name, sql in queries.items()}
@@ -97,12 +116,17 @@ def read_preview(folder):
 def validate(data):
     if not data or not data["bars"] or not data["assets"]:
         return False
-    if len(data["assets"]) > 100 or len(data["bars"]) > 10000:
+    if len(data["assets"]) > 100 or len(data["bars"]) > MAX_BARS:
         raise ValueError("Snapshot exceeds dashboard limit")
     if len(data.get("flow", [])) > 16800 or len(data.get("options", [])) > 10000:
         raise ValueError("Truncated hourly or options data")
     if any(len(data.get(key, [])) > 9000 for key in ("hourly_days", "defi_history")):
         raise ValueError("Truncated Quant data")
+    for row in data.get("hourly_days", []):
+        if "net_by_hour" in row:
+            values = row["net_by_hour"]
+            if len(values) != 24 or any(v is not None and not isfinite(v) for v in values):
+                raise ValueError("Invalid hourly profile")
     for key, columns in {"bars": ("symbol", "day"), "assets": ("symbol",),
                          "hourly_days": ("symbol", "day"), "defi_history": ("symbol", "day"),
                          "flow": ("symbol", "bar_ts"),

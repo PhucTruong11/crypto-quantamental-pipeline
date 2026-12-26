@@ -1,5 +1,5 @@
 import { Board } from './Board'
-import { SlidingTabs } from './SectionTabs'
+import { SlidingTabs, usePriceWindow } from './SectionTabs'
 import { t } from './i18n'
 import { useState, type ReactNode } from 'react'
 import { ChartNoAxesCombined, ArrowUpRight, ArrowDownRight, Grid3X3, Layers, X, Scale } from 'lucide-react'
@@ -8,7 +8,7 @@ import { ScatterChart } from 'echarts/charts'
 import { Chart, noirPalette } from './Chart'
 import { Coin } from './Coin'
 import { calendar } from './market'
-import { analyzeCloses, pearson, prices, simulate } from './quant'
+import { analyzeCloses, pearson, prices, riskProfile, simulate } from './quant'
 import { num, pct, price, shortDate, tone } from './format'
 import type { PageProps, Snapshot } from './types'
 import './quant.css'
@@ -22,15 +22,15 @@ const labelDate = (day:string) => day.split('-').reverse().join('/')
 const pctPoint = (v:unknown) => typeof v==='number' ? pct(v) : '—'
 const grid = {top:18,bottom:8,left:6,right:18,containLabel:true}
 
-export function WindowBar({dates, setPeriod, children,periods=[30,60,90]}:{
-  dates:string[];setPeriod:(n:number)=>void; children:ReactNode;periods?:number[]
+export function WindowBar({dates, setPeriod, children,periods}:{
+  dates:string[];setPeriod:(n:number)=>void; children:ReactNode;periods:number[]
 }) {
   return <div className="quant-toolbar">
     <div className="quant-tools">{children}</div>
     <div className="quant-tools">
       <small>{labelDate(dates[0])} – {labelDate(dates.at(-1)!)} UTC</small>
       <SlidingTabs periods label={t('Kỳ phân tích')}>
-        {periods.map(n=><button key={n} aria-pressed={dates.length===n+1} onClick={()=>setPeriod(n)}>{n}{t('N')}</button>)}
+        {periods.map(n=><button key={n} aria-pressed={dates.length===n+1} onClick={()=>setPeriod(n)}>{n>365?'MAX':n+t('N')}</button>)}
       </SlidingTabs>
     </div>
   </div>
@@ -63,7 +63,7 @@ export function Trend({dates, series, label, correlation=false}:{
 export function Momentum({data,symbol,onSymbol}:PageProps) {
   const palette = noirPalette()
   const colors = palette?.series ?? defaultColors
-  const [period,setPeriod]=useState(30)
+  const [period,setPeriod,periods]=usePriceWindow(data,30)
   const [sector,setSector]=useState('')
   const dates=calendar(data.release,period)
   const pool=data.assets.filter(a=>!sector || a.sector===sector)
@@ -73,7 +73,7 @@ export function Momentum({data,symbol,onSymbol}:PageProps) {
   const sectors=[...new Set(data.assets.map(a=>a.sector))].sort()
   const color=(sector:string)=>colors[sectors.indexOf(sector)%colors.length]
   return <>
-    <WindowBar dates={dates} setPeriod={setPeriod}>
+    <WindowBar periods={periods} dates={dates} setPeriod={setPeriod}>
       <select aria-label={t('Ngành động lượng')} value={sector} onChange={e=>setSector(e.target.value)}>
         <option value="">{t('Tất cả ngành')}</option>
         {sectors.map(name=><option key={name}>{name}</option>)}
@@ -133,14 +133,19 @@ export function Momentum({data,symbol,onSymbol}:PageProps) {
 
 export function Risk({data,symbol,onSymbol}:PageProps) {
   const palette = noirPalette()
-  const [period,setPeriod]=useState(90)
+  const [period,setPeriod,periods]=usePriceWindow(data,0)
+  const [confidence,setConfidence]=useState<95|99>(95)
+  const [month,setMonth]=useState('')
   const dates=calendar(data.release,period)
   const stats=analyzeCloses(prices(data.bars,symbol,dates))
-  const ranked=stats.returns.flatMap((r,i)=>r==null?[]:[{day:dates[i+1],r}]).sort((a,b)=>a.r-b.r)
+  const {months,ranked,sharpe,sortino,tail,valueAtRisk,shortfall}=riskProfile(dates,stats,confidence)
+  const selected=months.find(m=>m.month===month)
+  const points=selected?.points??months.flatMap(m=>m.points)
+  const maxChange=Math.max(.01,...months.map(m=>Math.abs(m.change??0)))
   const daily=stats.volatility
   const positive=ranked.filter(a=>a.r>0).length
   return <>
-    <WindowBar dates={dates} setPeriod={setPeriod}>
+    <WindowBar periods={periods} dates={dates} setPeriod={n=>{setPeriod(n);setMonth('')}}>
       <Coin symbol={symbol} size={28}/>
       <select aria-label={t('Tài sản rủi ro')} value={symbol} onChange={e=>onSymbol(e.target.value)}>
         {data.assets.map(a=><option key={a.symbol} value={a.symbol}>{a.symbol} / USDT</option>)}
@@ -176,13 +181,47 @@ export function Risk({data,symbol,onSymbol}:PageProps) {
         })}</dl>
       </section>
 
-    <section className="panel"><div className="panel-head"><h2>{t('Lợi suất từng ngày')}</h2><small>{period} {t('ngày · UTC')}</small></div>
-      {stats.days>0 ? <Chart height={212} label={t('Lợi suất giữa hai giá đóng cửa liên tiếp')}
-        points={stats.returns.map((v,i)=>dates[i+1]+' '+pct(v))}
+    <section className="panel risk-tail">
+      <div className="panel-head"><h2>{t('Hiệu suất và rủi ro đuôi trái')}</h2>
+        <SlidingTabs label={t('Độ tin cậy')}>{([95,99] as const).map(n=>
+          <button key={n} aria-pressed={confidence===n} onClick={()=>setConfidence(n)}>{n}%</button>)}</SlidingTabs>
+      </div>
+      <div className="risk-measures">
+        <Metric label="Sharpe" value={num(sharpe)} note={t('Năm hóa · lãi suất 0%')}/>
+        <Metric label="Sortino" value={num(sortino)} note={t('Năm hóa · mục tiêu 0%')}/>
+        <Metric label={'VaR · '+confidence+'%'} value={unsigned(valueAtRisk)} note={t('Ngưỡng lỗ một ngày')}/>
+        <Metric label="Expected shortfall" value={unsigned(shortfall)} note={t('Lỗ trung bình trong đuôi')}/>
+      </div>
+      {tail.length?<details>
+        <summary>{t('Các ngày trong đuôi')} · {tail.length}/{stats.days}</summary>
+        <div className="tail-days">{tail.map(p=><span key={p.day}>{labelDate(p.day)} <b className={tone(p.r)}>{pct(p.r)}</b></span>)}</div>
+      </details>:<p className="q-note">{t('Chưa đủ mẫu cho VaR và ES. Số lợi suất tối thiểu')} · {confidence===95?20:100}</p>}
+      <p className="q-note">{t('Cần ít nhất 80% lợi suất ngày. VaR và ES dùng mức lỗ lịch sử, số dương là lỗ. ES tính theo phần trọng số ở ngày biên.')}</p>
+    </section>
+
+    <section className="panel">
+      <div className="panel-head"><h2>{t('Lợi suất theo tháng')}</h2>
+        <button className="text-link" aria-pressed={!selected} onClick={()=>setMonth('')}>{t('Cả kỳ')} · {period}{t('N')}</button>
+      </div>
+      <div className="month-strip">
+        {months.map(m=><button key={m.month} aria-pressed={m===selected}
+          onClick={()=>setMonth(m===selected?'':m.month)}
+          style={{background:'color-mix(in srgb,var('+((m.change??0)<0?'--down':'--up')+') '+(5+Math.abs(m.change??0)/maxChange*26)+'%,transparent)'}}>
+          <small>{m.month}{m.partial?' *':''}</small><b className={tone(m.change)}>{pct(m.change)}</b>
+        </button>)}
+      </div>
+      <p className="q-note">{t('Chọn tháng để xem từng ngày. * Tháng chỉ nằm một phần trong kỳ. Dấu — là thiếu giá, không ghép qua khoảng trống.')}</p>
+      <div className="quant-highlight">
+        <b>{t('Lợi suất từng ngày')} · {selected?.month??symbol}</b>
+        <small>{selected?.days??stats.days}/{points.length} {t('ngày · UTC')}</small>
+        {selected&&<span>{t('Số ngày tăng')} <b>{points.filter(p=>p.r!=null&&p.r>0).length}</b></span>}
+      </div>
+      {(selected?.days??stats.days)>0 ? <Chart height={212} label={t('Lợi suất giữa hai giá đóng cửa liên tiếp')}
+        points={points.map(p=>p.day+' '+pct(p.r))}
         option={{grid,tooltip:{trigger:'axis',confine:true,valueFormatter:pctPoint},
-          xAxis:{type:'category',data:dates.slice(1),axisLabel:{formatter:shortDate,hideOverlap:true}},
+          xAxis:{type:'category',data:points.map(p=>p.day),axisLabel:{formatter:shortDate,hideOverlap:true}},
           yAxis:{type:'value',axisLabel:{formatter:axisPercent}},
-          series:[{type:'bar',name:t('Lợi suất'),barMaxWidth:17,data:stats.returns.map(v=>({
+          series:[{type:'bar',name:t('Lợi suất'),barMaxWidth:17,data:points.map(({r:v})=>({
             value:v??'-',itemStyle:{color:v!=null&&v<0 ? palette?.down??'#fa8699' : palette?.up??'#57d6b2'},
           }))}],
         }}/> : <p className="q-note">{t('Chưa có hai ngày liền nhau đủ dữ liệu.')}</p>}
@@ -211,7 +250,7 @@ export function Correlation(props:PageProps) {
   const negative = palette?.down ?? '#ff728b', positive = palette?.up ?? '#578feb'
   const maxTint = palette ? 42 : 66
   const {data}=props
-  const [period,setPeriod]=useState(60)
+  const [period,setPeriod,periods]=usePriceWindow(data,60)
   const [picks,setPicks]=useState(()=>initialPicks(props,6))
   const [pair,setPair]=useState<string[]>([])
   const list=picks.filter(s=>data.assets.some(a=>a.symbol===s))
@@ -222,7 +261,7 @@ export function Correlation(props:PageProps) {
   const rolling=list.length<2?[]:dates.slice(14).map((_,i)=>
     pearson(series[x].slice(i,i+14),series[y].slice(i,i+14)).r)
   return <>
-    <WindowBar dates={dates} setPeriod={setPeriod}>
+    <WindowBar periods={periods} dates={dates} setPeriod={setPeriod}>
       <AddSymbol data={data} list={list} add={s=>setPicks([...list,s])}/>
       <small>{list.length}{t('/8 mã · Lợi suất ngày')}</small>
     </WindowBar>
@@ -274,7 +313,7 @@ function equalWeights(symbols:string[]) {
 export function Portfolio(props:PageProps) {
   const colors = noirPalette()?.series ?? defaultColors
   const {data}=props
-  const [period,setPeriod]=useState(60)
+  const [period,setPeriod,periods]=usePriceWindow(data,60)
   const [allocation,setAllocation]=useState(()=>equalWeights(initialPicks(props,4)))
   const [benchmark,setBenchmark]=useState(data.assets.some(a=>a.symbol==='BTC')?'BTC':data.assets[0].symbol)
   const dates=calendar(data.release,period)
@@ -290,7 +329,7 @@ export function Portfolio(props:PageProps) {
   const difference=stats.change==null || comparison.change==null ? null : (stats.change-comparison.change)*100
   const missing=list.filter((_,i)=>!histories[i][0])
   return <>
-    <WindowBar dates={dates} setPeriod={setPeriod}>
+    <WindowBar periods={periods} dates={dates} setPeriod={setPeriod}>
       <label htmlFor="reference" className="muted">{t('Mốc so sánh')}</label>
       <select id="reference" value={benchmark} onChange={e=>setBenchmark(e.target.value)}>
         {data.assets.map(a=><option key={a.symbol}>{a.symbol}</option>)}

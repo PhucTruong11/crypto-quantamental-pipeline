@@ -39,7 +39,7 @@ export interface Snapshot {
   quality: {first_day:string; last_day:string; candles:number; compared:number; anomalies:number}[]
   exceptions: {symbol:string; day:string; close:number; okx_close:number; spread:number}[]
   flow?: {symbol:string; bar_ts:string; session_name:string; is_missing:boolean; volume:Metric; sell:Metric; net:Metric; trades:Metric; z:Metric}[]
-  hourly_days?: {symbol:string; day:string; hours:number; net:Metric; volume:Metric; trades:Metric}[]
+  hourly_days?: {symbol:string; day:string; hours:number; net_by_hour?:Metric[]; net:Metric; volume:Metric; trades:Metric}[]
   defi_history?: {symbol:string; day:string; tvl:Metric; fees:Metric; revenue:Metric; fees_30d:Metric; revenue_30d:Metric;
     tvl_status:string; fees_status:string; revenue_status:string}[]
   options?: {currency:string; expiry:string; strike:number; side:string; as_of:string; oi:Metric; iv:Metric; underlying:Metric}[]

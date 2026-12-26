@@ -10,7 +10,7 @@ import pyarrow.parquet as pq
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from dashboard.data import QUERIES, read_preview, records, validate
+from dashboard.data import MAX_BARS, PRICE_DAYS, QUERIES, read_preview, records, validate
 from dashboard.options import normalize
 from dashboard.preview import quant_queries
 
@@ -40,6 +40,22 @@ def test_preview_separates_newer_defi_from_scoring(tmp_path, snapshot):
     ]
 
 
+def test_bounded_long_price_history(snapshot):
+    with duckdb.connect(":memory:") as db:
+        db.execute("create schema serving")
+        db.execute(f"""create table serving.fact_price_daily as
+            select 'BTC' as symbol, date '2026-12-23' - i::int as bar_date,
+                   1 as open, 1 as high, 1 as low, 1 as close, 0 as quote_asset_volume,
+                   0 as pct_return_1d, 0 as taker_buy_ratio, null as okx_close
+            from range({PRICE_DAYS + 1}) r(i)""")
+        bars = db.sql(QUERIES["bars"]).fetchall()
+        assert len(bars) == PRICE_DAYS > 386
+        assert bars[-1][1] == date(2026, 12, 23)
+    snapshot["bars"] *= MAX_BARS + 1
+    with pytest.raises(ValueError, match="dashboard limit"):
+        validate(snapshot)
+
+
 def test_quant_preview_utc_window_and_coverage(tmp_path, snapshot):
     with duckdb.connect(":memory:") as db:
         db.execute("set timezone='UTC'")
@@ -65,6 +81,9 @@ def test_quant_preview_utc_window_and_coverage(tmp_path, snapshot):
         pq.write_table(pa.Table.from_pylist(snapshot[key]), tmp_path / f"{key}.parquet")
     data = read_preview(tmp_path)
     assert validate(data)
+    profiles = [r["net_by_hour"] for r in data["hourly_days"]]
+    assert profiles[0] == [0] * 24
+    assert profiles[1][0] is None and profiles[2][2] is None
     assert [(r["hours"], r["net"], r["volume"], r["trades"]) for r in data["hourly_days"]] == [
         (24, 0, 48, 72), (24, None, 48, 72), (23, None, None, None), (24, 0, 48, 72)]
     assert [r["day"] for r in data["defi_history"]] == ["2026-09-25", "2026-12-23"]

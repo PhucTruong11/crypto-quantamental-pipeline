@@ -1,7 +1,17 @@
 import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, type LucideIcon } from 'lucide-react'
 import { t } from './i18n'
+import { pricePeriods } from './market'
+import type { Snapshot } from './types'
 import { motionAllowed, useSlidingMarker } from './motion'
+
+// Keep MAX aligned with the snapshot when the user refreshes without reloading the tab.
+export function usePriceWindow(data:Snapshot,initial:number,base=[30,60,90],countCandles=false) {
+  const [choice,setChoice]=useState(initial)
+  const periods=pricePeriods(data,base,countCandles)
+  const period=periods.includes(choice)?choice:periods.at(-1)!
+  return [period,setChoice,periods] as const
+}
 
 export function SlidingTabs({children,label,periods=false}:{children:ReactNode;label?:string;periods?:boolean}) {
   const marker=useSlidingMarker()

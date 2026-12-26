@@ -51,6 +51,25 @@ test('CSV requires confirmation, exports just the checked data and leaves the wa
   expect(files).toHaveLength(1)
 })
 
+test('MAX exports one row for every UTC day and symbol',async({page})=>{
+  await page.goto('/')
+  await openTool(page,'Xuất CSV')
+  const popup=page.getByRole('dialog')
+  const max=popup.getByRole('button',{name:'MAX',exact:true})
+  test.skip(!await max.count(),'Requires over 365 days of prices')
+  await popup.getByRole('button',{name:'Tất cả mã',exact:true}).click()
+  await max.click()
+  const [start,end]=(await popup.locator('.csv-range small').innerText()).slice(0,-4).split(' – ')
+  const days=(Date.parse(end)-Date.parse(start))/86400000+1
+  expect(days).toBeGreaterThan(365)
+  const [file]=await Promise.all([page.waitForEvent('download'),popup.getByRole('button',{name:'Tải CSV'}).click()])
+  const rows=readFileSync(await file.path(),'utf8').split('\r\n').slice(1)
+  expect(rows).toHaveLength(days*50)
+  expect(rows[0].split(',')[0]).toBe(start)
+  expect(rows.at(-1)!.split(',')[0]).toBe(end)
+  expect(new Set(rows.map(row=>row.split(',').slice(0,2).join(','))).size).toBe(rows.length)
+})
+
 test('the English CSV dialog works with an empty watchlist and handles all 90 days',async({page})=>{
   await page.goto('/')
   await page.evaluate(()=>localStorage.setItem('quantvision.watch','[]'))

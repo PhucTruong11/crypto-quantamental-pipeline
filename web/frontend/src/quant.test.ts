@@ -1,8 +1,40 @@
 import { expect, test } from 'vitest'
-import { analyzeCloses, driverWindow, pearson, simulate } from './quant'
-import { calendar } from './market'
+import { analyzeCloses, driverWindow, pearson, riskProfile, simulate } from './quant'
+import { calendar, pricePeriods } from './market'
 import type { Bar } from './types'
 import { comparePrices } from './Research'
+
+test('long windows count closes for exports and intervals for returns, including legacy previews',()=>{
+  const release='2026-12-25'
+  const periods=(span:number,candles=false)=>pricePeriods({
+    release,bars:calendar(release,span).map(day=>({day} as Bar)),
+  },[7,30,90],candles)
+  expect(periods(90)).toEqual([7,30,90])
+  expect(periods(385)).toEqual([7,30,90,180,365,385])
+  expect(periods(385,true).at(-1)).toBe(386)
+})
+
+test('empirical daily losses weight the tail boundary and require enough returns',()=>{
+  const stats=analyzeCloses([100,90,85.5,...Array(28).fill(85.5)])
+  const dates=calendar('2026-05-31',30)
+  const risk=riskProfile(dates,stats,95)
+  expect(risk.valueAtRisk).toBeCloseTo(.05)
+  expect(risk.shortfall).toBeCloseTo((.10+.05*.5)/1.5)
+  expect(risk.sharpe).toBeCloseTo(-.005*Math.sqrt(365)/stats.volatility!)
+  expect(risk.sortino).toBeCloseTo(-.005*Math.sqrt(365)/Math.sqrt(.0125/30))
+  expect(riskProfile(dates,stats,99).shortfall).toBeNull()
+  expect(riskProfile(dates,analyzeCloses(Array(31).fill(1)),95)).toMatchObject({sharpe:null,sortino:null})
+})
+
+test('monthly compounding assigns returns to the closing date, marks partial months and refuses gaps',()=>{
+  const dates=calendar('2024-03-02',32)
+  const stats=analyzeCloses([100,110,121,...Array(28).fill(133.1),null,140])
+  const {months}=riskProfile(dates,stats,95)
+  expect(months[0]).toMatchObject({month:'2024-01',partial:true})
+  expect(months[1]).toMatchObject({month:'2024-02',days:29,partial:false})
+  expect(months[1].change).toBeCloseTo(.21)
+  expect(months[2]).toMatchObject({partial:true,change:null,days:0})
+})
 
 test('sample risk, peak to trough, recovery and constant prices', () => {
   const a = analyzeCloses([100,125,100,110])

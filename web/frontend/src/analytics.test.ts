@@ -27,10 +27,24 @@ test('hourly buckets follow UTC+7 at midnight, keep zero and exclude gaps and ot
     symbol:i===4?'ETH':'BTC', net, volume:50, sell:20, is_missing:i===3, trades:1, z:null,
     session_name:'US',bar_ts:new Date(Date.UTC(2026,0,i+1,17)).toISOString()
   })) satisfies Snapshot['flow']
-  const result=sessionProfile(rows,'BTC',7)
+  const data={flow:rows,release:'2026-01-05'}
+  const result=sessionProfile(data,'BTC',7)
   expect(result.hours[0]).toMatchObject({count:2,avg:2.5})
+  expect(result.dates).toHaveLength(8)
   expect(result.hours[17].avg).toBeNull()
   expect(result.cells.get('2026-01-02T00')).toEqual(0)
   expect(result.hours.reduce((n,h)=>n+h.count,0)).toBe(2)
-  expect(sessionProfile(rows,'BTC',0).hours[17].avg).toBe(2.5)
+  expect(sessionProfile(data,'BTC',0).hours[17].avg).toBe(2.5)
+})
+
+test('long sessions use only closed UTC days and regroup valid hours by local weekday',()=>{
+  const hourly_days=['2026-01-04','2026-01-11','2026-01-12'].map((day,i)=>({
+    symbol:'BTC',day,hours:24,net:0,volume:0,trades:0,
+    net_by_hour:Array.from({length:24},(_,h)=>h===17?i*10:null),
+  }))
+  const profile=sessionProfile({hourly_days,release:'2026-01-11'},'BTC',7,30)
+  expect(profile.hours[0]).toMatchObject({count:2,avg:5})
+  expect(profile.week[0][0]).toEqual({count:2,sum:10})
+  expect(profile.cells.get('2026-01-12T00')).toBe(10)
+  expect(profile.cells.size).toBe(2)
 })
