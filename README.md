@@ -2,15 +2,17 @@
 
 [**Case study · Từ nến đóng đến báo cáo Crypto & DeFi**](docs/case-study/README.md) — Câu hỏi phân tích, độ phủ chỉ số, đối soát liên sàn và lựa chọn kiến trúc.
 
-Project Data Engineering đang phát triển cho danh mục mục tiêu gồm 50 tài sản crypto thuộc 5 nhóm ngành. Thiết kế kết hợp giá và orderflow từ Binance, nến ngày từ OKX để đối soát, cùng TVL, phí và doanh thu giao thức từ DefiLlama.
+Dự án phân tích **50 tài sản crypto thuộc 5 nhóm ngành**. Binance cung cấp giá và dòng giao dịch chủ động. OKX cung cấp giá đối chiếu. DefiLlama bổ sung TVL, phí và doanh thu. Từ đó người dùng có thể kiểm tra một mã tăng giá có đi cùng lực mua hay không, so với BTC và xem dữ liệu giao thức có đủ mới để tính điểm.
 
-Hướng phân tích **quantamental** kết hợp đặc điểm định lượng của thị trường với hoạt động cơ bản của giao thức. Đầu ra dự kiến gồm insight ngành, bảng xếp hạng tài sản, báo cáo chất lượng dữ liệu và radar bất thường khi nến 5 phút đóng.
+**Đọc theo nhu cầu** · [Toàn hệ thống và luồng dữ liệu](docs/architecture.md) · [Lịch chạy và xử lý lỗi](docs/airflow_orchestration_design.md) · [Cách tính và công bố](docs/dbt_medallion_design.md) · [Xem dữ liệu trên web](web/README.md)
 
 ## Tiến độ
 
-Ingestion đã ghi Raw và Bronze Parquet cho danh mục 50 mã, có watermark PostgreSQL, replay 0-HTTP và lịch sử thay đổi danh mục. Trên DuckDB, toàn bộ tầng **Bronze, Silver, Gold và Ops** (4 Bronze views, Seed 50 mã, SCD2 Snapshot `snap_dim_asset`, 6 bảng Silver, 11 bảng Gold gồm `fact_defillama_history` hồi cứu 90 ngày, 2 bảng `ops_*` và Freshness 2 lớp) đã triển khai và kiểm chứng **403/405 mục đạt, 2 cảnh báo (`main_audit`), 0 lỗi** tại mốc chốt `26/12/2026 07:00 UTC`. 5 DAG Airflow (`crypto_quant_*`, gồm Cosmos `DbtTaskGroup` 23 node cho daily) đã vận hành và nghiệm thu trên shared `airflow-platform`.
+**Đã triển khai local** · Airflow điều phối hai batch Hourly và Daily qua Docker. Python lưu phản hồi nguồn và ghi Parquet. Cosmos điều phối dbt trên DuckDB. Sau khi kiểm tra, bộ công bố chuyển các view PostgreSQL sang phiên bản mới. [QuantVision](web/README.md) và [Streamlit](dashboard/README.md) dùng chung [hợp đồng đọc](dashboard/data.py). Cả hai cũng có thể mở bản sao Parquet riêng.
 
-[Dashboard Streamlit](dashboard/README.md) và [QuantVision](web/README.md) (React + FastAPI với 20 màn hình thị trường, phân tích Quant và hệ thống, hỗ trợ tiếng Việt/English, bố cục kéo thả và sơ đồ luồng dữ liệu tương tác) đã hỗ trợ cả bản xem thử cục bộ (`preview`) lẫn **PostgreSQL Serving (Write–Audit–Publish)** qua `crypto_quant_reader` ([sql/serving/](sql/serving/), [src/load/](src/load/), đã kiểm chứng E2E trên PostgreSQL 16 cô lập và nối `publish_hourly`/`publish_daily` vào DAG Airflow). Bản xem thử không đi kèm dữ liệu trong Git.
+**Lần kiểm chứng 27/12/2026** · Đã công bố lịch sử DefiLlama từ 28/09 đến hết 26/12 UTC. Trong 4.500 cặp mã–ngày, 3.510 có ít nhất một chỉ số và 3.321 có đủ cả ba. Có 250 dòng snapshot thực thu trong 5 ngày. Hai nguồn này phục vụ hai mục đích khác nhau. Xem [nhật ký và giới hạn](HISTORY.md) để đối chiếu. Lượt này chạy từng task với scheduler tắt.
+
+**Các mốc đo trước đó trong tháng 12/2026**
 
 | Dữ liệu đã kiểm | Số mã | 05/12 | 12/12 | 26/12 (07:00 UTC) |
 |---|---:|---:|---:|---:|
@@ -20,7 +22,7 @@ Ingestion đã ghi Raw và Bronze Parquet cho danh mục 50 mã, có watermark P
 | DefiLlama, snapshot theo ngày nhận | 50 | 50 | 100 | 200 |
 | DefiLlama, lịch sử hồi cứu 90 ngày (tách riêng) | 50 | — | — | 4.500 |
 
-OKX có 47 mapping và lịch sử TAO bắt đầu từ ngày niêm yết (`14/17.935` cặp giá đóng cửa lệch > 1% giữa hai sàn, lưu trong `main_audit`). Các metric DefiLlama thiếu giữ NULL kèm lý do; 200 snapshot thực thu được tách riêng với `fact_defillama_history` để chống look-ahead. [Nghiệm thu 05/12](docs/reports/phase-1a-acceptance-2026-12-05.md) · [Nhật ký chốt sổ 26/12](HISTORY.md) · [Lộ trình tiếp theo](tasks/roadmap.md)
+Ở mốc 26/12, OKX có 47 ánh xạ và lịch sử TAO bắt đầu từ ngày niêm yết. Có 14 trong 17.935 cặp giá đóng cửa lệch trên 1% ở lần đo đó. Số liệu thay đổi theo lần chạy. [Nghiệm thu 05/12](docs/reports/phase-1a-acceptance-2026-12-05.md) · [Lịch sử các lần đo](HISTORY.md)
 
 ## Insight mà project hướng tới
 
@@ -34,15 +36,21 @@ OKX có 47 mapping và lịch sử TAO bắt đầu từ ngày niêm yết (`14/
 | Số liệu đang xem mới đến đâu và đáng tin cậy đến mức nào? | Theo dõi freshness, khoảng thiếu, khóa trùng, mã stale, đối soát nến `1h`/`1d` và Binance/OKX. | `pipeline_health`, màn hình Data Quality & Pipeline Ops |
 | Mã nào vừa xuất hiện nến 5 phút có giá hoặc volume bất thường? | Phase 2 đối chiếu nến đóng với baseline 7 ngày do batch công bố, lưu loại tín hiệu và thời điểm phát hiện. | Live 5m Anomaly Radar, `realtime_alerts` |
 
-Danh mục dự kiến gồm Layer1, Layer2, DeFi, Infrastructure và Payments/Meme. Các chỉ tiêu TVL, phí và doanh thu được áp dụng theo đặc điểm từng tài sản. Giá trị thiếu được giữ cùng lý do và độ phủ để người xem diễn giải kết quả. Thiết kế screener và các câu hỏi nghiệp vụ chi tiết nằm trong [tài liệu yêu cầu](docs/requirements.md).
+Danh mục trong [seed](dbt/seeds/dim_asset_universe.csv) gồm Layer1, Layer2, DeFi, Infrastructure và Payments/Meme. Các chỉ tiêu TVL, phí và doanh thu được áp dụng theo đặc điểm từng tài sản. Giá trị thiếu được giữ cùng lý do và độ phủ để người xem diễn giải kết quả. Thiết kế screener và các câu hỏi nghiệp vụ chi tiết nằm trong [tài liệu yêu cầu](docs/requirements.md).
 
 ## Kiến trúc hệ thống
 
-[![Crypto & DeFi Quantamental Platform: overview — toàn cảnh 3 lớp Data Platform (DP1–DP4 và làn streaming 5 phút), Analytics/UI & Replay, Observability/Cloud Promotion và 7 trụ cột hạ tầng dùng chung.](docs/diagrams/04-overview.png)](docs/diagrams/04-overview.svg)
+### Tổng quan 3 tầng & cổng chất lượng (Full-System Overview)
 
-Sơ đồ mô tả **kiến trúc đích hoàn chỉnh** kèm nhãn phân biệt phần đã nghiệm thu (`Phase 1A + Bronze/Silver/Gold/Ops + Airflow/Cosmos`) với các phase kế tiếp (`Serving WAP`, `Phase 2` streaming 5 phút và `Phase 3` Cloud).
+[![Crypto & DeFi Quantamental Platform: overview — toàn cảnh 3 lớp Data Platform (DP1–DP4, WAP Serving và làn streaming 5 phút), Serving Gateway/QuantVision & 0-HTTP Replay, Watchdog/Maintenance/CI/Cloud và 8 trụ cột tech stack.](docs/diagrams/c4-suite/01-platform-overview.png)](docs/diagrams/c4-suite/01-platform-overview.svg)
 
-[Mở Overview dạng vector](docs/diagrams/04-overview.svg) · [System diagram (25 luồng)](docs/diagrams/05-system-diagram.svg) · [System diagram chi tiết](docs/diagrams/10-system-diagram-detailed.svg) · [Deployment Local → Cloud](docs/diagrams/06-deployment-topology.svg) · [CI/CD, WAP & Fault Recovery](docs/diagrams/07-ci-cd-recovery.svg) · [Tất cả sơ đồ](docs/diagrams/README.md)
+### Kiến trúc triển khai & luồng xử lý thực tế (Deployment & White-Box Topology)
+
+[![Deployment & Runtime Topology — cụm WSL2 Docker Data & Batch (trái) <-> Storage Spine LAKE_URI (giữa) <-> cụm Serving, Web UI, AI/ML Harness, CI/CD & Observability (phải).](docs/diagrams/c4-suite/04-deployment-and-runtime-topology.png)](docs/diagrams/c4-suite/04-deployment-and-runtime-topology.svg)
+
+Hai sơ đồ trên cập nhật đầy đủ trạng thái hiện hành (**Batch Medallion, Cosmos 23 node, DefiLlama 90d, PostgreSQL Serving WAP & QuantVision đã chạy local**; radar trực tiếp 5 phút, AI/ML Harness và Cloud Phase 3 được gắn nhãn riêng là kế hoạch).
+
+**Bộ sơ đồ C4 đầy đủ ([c4-suite](docs/diagrams/c4-suite/README.md)):** [01 Overview (SVG)](docs/diagrams/c4-suite/01-platform-overview.svg) · [02 System Master](docs/diagrams/c4-suite/02-system-architecture-overview.svg) · [02a Layers 1–2](docs/diagrams/c4-suite/02a-system-architecture-layers-1-2.svg) · [02b Layer 3 Serving & Ops](docs/diagrams/c4-suite/02b-system-architecture-layer-3-serving-web-ops.svg) · [03 Table Lineage (50+ bảng)](docs/diagrams/c4-suite/03-medallion-and-wap-table-lineage.svg) · [04 Deployment Topology](docs/diagrams/c4-suite/04-deployment-and-runtime-topology.svg) · [05 WAP Sequence & ERD](docs/diagrams/c4-suite/05-wap-sequence-and-erd.md) · [Tất cả sơ đồ](docs/diagrams/README.md)
 
 | Phân vùng | Trách nhiệm và ranh giới |
 |---|---|
@@ -50,8 +58,8 @@ Sơ đồ mô tả **kiến trúc đích hoàn chỉnh** kèm nhãn phân biệt
 | Kiểm tra và lưu trữ | Validator kiểm nến đóng, UTC, Decimal và OHLC. Dòng hợp lệ được hợp nhất theo khóa trong Bronze Parquet. Dòng lỗi đi vào quarantine. |
 | Biến đổi dữ liệu | dbt đọc Bronze qua bốn view. Silver chuẩn hóa và giữ lịch sử mã rời danh mục. Gold tạo chỉ tiêu orderflow, tương quan với BTC, screener và baseline 7 ngày. |
 | Kiểm định và công bố | Cổng Write–Audit–Publish kiểm khóa, độ mới và đối soát giữa nguồn. Khi test mức lỗi thất bại, người dùng tiếp tục đọc bản đã công bố gần nhất. |
-| Serving và phân tích | PostgreSQL Serving và Gold Parquet cung cấp dữ liệu chỉ đọc cho Streamlit. Dashboard hiển thị cả chỉ tiêu và độ phủ dữ liệu. |
-| Xử lý sự kiện | Binance WebSocket → Redpanda → detector. Detector so nến với baseline, upsert cảnh báo theo khóa và chuyển message lỗi sang DLQ trước khi xác nhận offset. |
+| Serving và phân tích | FastAPI phục vụ QuantVision. Streamlit đọc riêng. Hai giao diện chỉ đọc Serving hoặc bản preview được chọn trước. |
+| Radar 5 phút · kế hoạch | Đã có baseline 7 ngày, cấu hình broker và giao diện. Luồng WebSocket → Redpanda → detector → cảnh báo còn ở bước thiết kế. |
 | Điều phối, state và vận hành | Airflow/Cosmos điều phối batch. PostgreSQL lưu version danh mục, run log và watermark sau khi Bronze đã ghi bền vững. Docker, CI, watchdog và backup hỗ trợ các lớp trên. |
 
 [Thiết kế luồng dữ liệu](docs/architecture.md) · [Mô hình dbt](docs/dbt_medallion_design.md) · [Hợp đồng realtime](docs/kafka_streaming_design.md) · [Triển khai local và cloud](docs/deployment.md)
@@ -73,7 +81,7 @@ Bộ test offline tự tạo dữ liệu và DuckDB trong thư mục tạm. Từ
 .local/ci-venv/Scripts/python.exe -m pytest -q
 ```
 
-Xem [dashboard Streamlit trên bản sao Gold](dashboard/README.md). Các bước tiếp theo gồm công bố Serving và DAG nghiệp vụ. Radar nến 5 phút và triển khai cloud có thiết kế riêng trong [mục lục tài liệu](docs/README.md). [Lịch sử triển khai](HISTORY.md) · [MIT License](LICENSE)
+Để kiểm tra dữ liệu đã công bố, xem [QuantVision Serving](web/README.md#đọc-bản-đã-công-bố) hoặc [Streamlit](dashboard/README.md). Bản preview phải được xuất riêng. [Mục lục tài liệu](docs/README.md) · [Lịch sử triển khai](HISTORY.md) · [MIT License](LICENSE)
 
 ### Hướng dẫn cho agent
 

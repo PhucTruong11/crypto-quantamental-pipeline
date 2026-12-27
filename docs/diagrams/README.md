@@ -1,69 +1,81 @@
 # System Architecture Diagrams — Crypto & DeFi Quantamental Platform
 
-[04 Overview](04-overview.png) · [05 System Diagram](05-system-diagram.png) · [06 Deployment Topology](06-deployment-topology.png) · [07 CI/CD & Recovery](07-ci-cd-recovery.png) · [10 System Diagram Deep-Dive (7 Layers)](10-system-diagram-detailed.png)
+**Bộ sơ đồ hiện hành ([C4 Architecture Suite](c4-suite/README.md)):** [01 Overview](c4-suite/01-platform-overview.png) · [02 System Master](c4-suite/02-system-architecture-overview.png) · [02a Layers 1–2](c4-suite/02a-system-architecture-layers-1-2.png) · [02b Layer 3 Serving & Ops](c4-suite/02b-system-architecture-layer-3-serving-web-ops.png) · [03 Table Lineage](c4-suite/03-medallion-and-wap-table-lineage.png) · [04 Deployment Topology](c4-suite/04-deployment-and-runtime-topology.png) · [05 WAP Sequence & ERD](c4-suite/05-wap-sequence-and-erd.md)
 
-## 1. Danh mục sơ đồ hiện có (SVG · PNG)
+## 1. Bộ sơ đồ hiện hành — C4 Architecture Suite (`c4-suite/`)
 
-| # | Sơ đồ | Góc nhìn kiến trúc (cập nhật `2026-12-26`) | SVG / PNG | Excalidraw |
-|---|---|---|---|---|
-| **04** | **Platform Overview** (`2240×2360`) | Toàn cảnh 3 tầng (`Layer 1` Data Platform `DP1→DP4` + 2-Layer Freshness/Ops + làn 5m Redpanda Radar, `Layer 2` QuantVision/Streamlit & 0-HTTP Replay, `Layer 3` Watchdog/Maintenance/AI-ML Harness/Cloud) + 7 trụ cột Shared Services. | [SVG](04-overview.svg) · [PNG](04-overview.png) | — |
-| **05** | **System Diagram** (`2240×1380`) | Các đơn vị triển khai, phân tách mạng (`laplaptech-lab` vs `network_mode=none`), 4 chế độ mount tối thiểu & 25 luồng dữ liệu đánh số theo màu (`B1–B10`, `R1–R7`, `S1–S3`, `O1–O2`, `M1`, `C1–C3`). | [SVG](05-system-diagram.svg) · [PNG](05-system-diagram.png) | — |
-| **06** | **Deployment Topology** (`2240×1380`) | Đối chiếu hạ tầng Windows 11 + WSL2 Docker dùng chung (`7424/8192 MiB`, 5 stage trong `resources.json`) với kiến trúc Cloud Phase 3. | [SVG](06-deployment-topology.svg) · [PNG](06-deployment-topology.png) | — |
-| **07** | **CI/CD, WAP & Fault Recovery** (`2240×1420`) | 4 cổng kiểm thử phát hành (`J1–J4`, `ci.yml` + `web.yml`) và 4 quy trình tự hồi phục & 2-Layer Freshness/WAP (`W1–W4`). | [SVG](07-ci-cd-recovery.svg) · [PNG](07-ci-cd-recovery.png) | — |
-| **10** | **System Diagram Deep-Dive (7 Layers)** (`2600×2160`) | Bản chi tiết đầy đủ 7 tầng vật lý & vận hành (`Layer 0` Outside/WSL2/CI → `Layer 1` Airflow Control Plane → `Layer 2` Ingestion vs Audit/Freshness A → `Layer 3` dbt Medallion & Ops B → `Layer 4` Watchdog/Maintenance/WAP → `Layer 5` Host Bind Mounts & Secrets → `Layer 6–7` Apps/Warehouse/Phase 2/AI-ML/Cloud) kèm 25 luồng đánh số (`C1–C4`, `I1–I6`, `T1–T5`, `O1–O3`, `S1–S4`, `R1–R3`). | [SVG](10-system-diagram-detailed.svg) · [PNG](10-system-diagram-detailed.png) | — |
+Bộ 6 poster SVG/PNG sắc nét cùng tài liệu Sequence & ERD phản ánh đúng trạng thái sau PR #36–#38 (Serving WAP chạy local, DefiLlama 90 ngày, Watchdog `--check-serving`, QuantVision 20 màn hình):
 
-> Số liệu và trạng thái trong hình là mốc thiết kế, có cả thành phần dự kiến. Bản vận hành ngày 26/12 xem [HISTORY.md](../../HISTORY.md). Daily và Hourly đã dùng Cosmos, scheduler đang bật tại lần chốt sổ. Serving/WAP và streaming vẫn là kế hoạch.
-
-## 2. Trạng thái triển khai thực tế (`2026-12-26`)
-
-| Lớp / Thành phần | Trạng thái | Vai trò & Bằng chứng | Tài liệu liên quan |
+| # | Sơ đồ | Nội dung chính | Vector SVG / PNG / Docs |
 |---|---|---|---|
-| **External APIs + Host DeFi Capture** (Binance 1h/1d, OKX 1d, DefiLlama) | **Implemented** | Nguồn giá Spot (nến đã đóng UTC), đối soát chéo OKX (47 mã) và chụp snapshot DefiLlama ngoài Docker ([defillama_snapshot.py](../../src/ingestion/defillama_snapshot.py)). | [ingestion_design.md](../ingestion_design.md) |
-| **Python Ingestion & Raw/Bronze Lake** | **Implemented** | **`68,491` dòng Bronze Parquet** (`798` file, mốc `24/12 04:00 UTC`), `0` trùng khóa, `0` sai partition, 0-HTTP Raw replay + watermark PG `state.p1a50_*`. | [HISTORY.md](../../HISTORY.md) |
-| **dbt Medallion — Bronze, Silver & Gold** (`DuckDB 2.0.0`, `dbt 1.12.6`) | **Implemented** | `22` model (`4` Bronze views, `6` Silver views + SCD2 `snap_dim_asset`, `10` Gold marts, `2` Ops tables), **`387` data tests + `10` unit tests**, **`21/21` bảng khớp bit-exact** qua 2 lượt build. | [dbt/README.md](../dbt/README.md) |
-| **Freshness 2 lớp & Ops Layer** (PR #33) | **Implemented** | Lớp A (`dbt/models/bronze/sources.yml`), Lớp B (`ops_symbol_freshness` `200` dòng + `ops_quality_summary` `1` dòng + `main_audit.assert_no_stale_active_symbols`). | [gold-plan.md](../dbt/gold-plan.md) |
-| **Airflow DAGs & Ops CLIs** (`infra/dags/`, `src/ops/`) | **Implemented (Paused)** | Đủ 5 DAG (`platform_check`, `batch_hourly`, `batch_daily`, `watchdog`, `maintenance`), 5 stage trong `resources.json` (`7424/8192 MiB`), 4 chế độ mount (`rw`/`dbt`/`ro`/`backup`), `src/ops/{watchdog,maintenance}.py`, `db.py` guard `reader.env`; `114` Pytest xanh. Scheduler chung giữ tắt. | [dag-plan-and-guide.md](../../tasks/airflow-web/dag-plan-and-guide.md) |
-| **QuantVision Web & Streamlit MVP** (`web/`, `dashboard/`, PR #32) | **Implemented (Preview)** | QuantVision (FastAPI + React 19/TS/Vite, 7 màn hình, `26` Vitest) & Streamlit (`:8502` / `:8503` preview); đang đọc Gold cục bộ, chờ nối PG `serving`. | [roadmap.md](../../tasks/roadmap.md) |
-| **PostgreSQL `serving` & WAP Loader** (`sql/serving/`, `src/load/`) | **Planned (Chặng 2)** | DDL theo `release_id`, kiểm parity staging, single-TX swap + rollback 1 bước, quyền mặc định `SELECT` cho `crypto_quant_reader`. | [roadmap.md](../../tasks/roadmap.md) |
-| **Streaming 5m Radar & AI/ML Harness** (`src/streaming/`) | **Planned (Phase 2+)** | Binance WS 5m → Redpanda (`raw.kline_5m`, `dlq.kline_5m`) → `serving.realtime_alerts`; AI/ML Harness 2 nhánh (LLM Quant/Ops Analyst & Walk-Forward ML sau Replay C1–C3). | [roadmap.md](../../tasks/roadmap.md) |
+| **01** | **Platform Overview** (`2560×2106`) | Toàn cảnh 3 tầng (`DP1→DP4` + cổng lục giác, làn 5m, 6 nhóm màn hình QuantVision + Streamlit + 0-HTTP Replay, Watchdog, Maintenance SHA-256, 5-job CI & 8 trụ cột tech stack). | [SVG](c4-suite/01-platform-overview.svg) · [PNG](c4-suite/01-platform-overview.png) |
+| **02** | **System Architecture Master** (`2560×1820`) | Bản đồ tổng quan mọi container/bus từ Outside → Airflow Control Plane → Layers 1–2 → Layer 3 → CI/CD & Cloud. | [SVG](c4-suite/02-system-architecture-overview.svg) · [PNG](c4-suite/02-system-architecture-overview.png) |
+| **02a** | **Layers 1 & 2 Zoom-in** (`2480×1580`) | Chi tiết 5 service `airflow-platform`, 5 mount modes (`rw/ro/dbt/publish/backup`), bus Lake/DuckDB/PG và giải phẫu Cosmos 23 node & WAP. | [SVG](c4-suite/02a-system-architecture-layers-1-2.svg) · [PNG](c4-suite/02a-system-architecture-layers-1-2.png) |
+| **02b** | **Layer 3 Zoom-in** (`2480×1560`) | Chi tiết FastAPI Serving Gateway, 6 cụm UI QuantVision, 15 view `serving.*`, `<1s` Rollback, Watchdog, làn 5m Redpanda & 5 job CI. | [SVG](c4-suite/02b-system-architecture-layer-3-serving-web-ops.svg) · [PNG](c4-suite/02b-system-architecture-layer-3-serving-web-ops.png) |
+| **03** | **Medallion & WAP Table Lineage** (`2560×1760`) | 7 cột theo vết 50+ bảng/view, khóa chính `PK`, số dòng thực tế và 5 cổng kiểm định từ API đến UI. | [SVG](c4-suite/03-medallion-and-wap-table-lineage.svg) · [PNG](c4-suite/03-medallion-and-wap-table-lineage.png) |
+| **04** | **Deployment & Runtime Topology** (`2640×1656`) | Bố cục cụm Docker Data/Batch (trái) ↔ Storage Spine `LAKE_URI` (giữa) ↔ cụm `ns:*` Serving/UI/AI-ML/CI/Ops (phải) với white-box pipeline ngang. | [SVG](c4-suite/04-deployment-and-runtime-topology.svg) · [PNG](c4-suite/04-deployment-and-runtime-topology.png) |
+| **05** | **WAP Sequence, Fault Recovery & ERD** | Sơ đồ tuần tự `flock` + advisory lock + cô lập lỗi + Rollback `<1s`, cùng Star Schema Gold/Ops và ERD `state.* ↔ serving.*`. | [05-wap-sequence-and-erd.md](c4-suite/05-wap-sequence-and-erd.md) |
 
-## 3. Sơ đồ Zoom-in bằng Mermaid (Hiển thị trực tiếp trên GitHub)
+> Xem trang tổng hợp hiển thị trực tiếp cả bộ tại [c4-suite/README.md](c4-suite/README.md).
 
-### 3.1. Luồng dữ liệu: External APIs → Raw / Bronze → Silver → Gold + Ops → Serving
+### Bản lưu trữ sơ đồ trước đó (`04–10`, mốc thiết kế 26/12)
+
+| # | Sơ đồ | Góc nhìn kiến trúc (lưu trữ) | SVG / PNG |
+|---|---|---|---|
+| **04** | **Platform Overview (v1)** (`2240×2360`) | Bản overview v1 trước khi tách bộ `c4-suite`. | [SVG](04-overview.svg) · [PNG](04-overview.png) |
+| **05** | **System Diagram (v1)** (`2240×1380`) | Bản 25 luồng cơ bản. | [SVG](05-system-diagram.svg) · [PNG](05-system-diagram.png) |
+| **06** | **Deployment Topology (v1)** (`2240×1380`) | Bản đối chiếu Local → Cloud v1. | [SVG](06-deployment-topology.svg) · [PNG](06-deployment-topology.png) |
+| **07** | **CI/CD, WAP & Fault Recovery (v1)** (`2240×1420`) | Bản 4 cổng CI & 4 luồng hồi phục v1. | [SVG](07-ci-cd-recovery.svg) · [PNG](07-ci-cd-recovery.png) |
+| **10** | **System Diagram Deep-Dive (7 Layers)** (`2600×2160`) | Bản 7 tầng vật lý v1. | [SVG](10-system-diagram-detailed.svg) · [PNG](10-system-diagram-detailed.png) |
+
+> Các hình 04–10 giữ nguyên mốc thiết kế 26/12 để không gãy liên kết cũ. Dùng bộ [`c4-suite/`](c4-suite/README.md), [kiến trúc hiện tại](../architecture.md) và [nhật ký](../../HISTORY.md) cho bản mới nhất.
+
+## 2. Trạng thái triển khai
+
+| Phần hệ thống | Đã có trong repo | Nơi đối chiếu |
+|---|---|---|
+| Nguồn | Binance, OKX, DefiLlama bulk và lịch sử theo ngày | [Luồng nạp](../ingestion_design.md) |
+| DuckDB | 4 view Bronze, 6 model Silver, 11 model Gold kể cả lịch sử có điều kiện, 2 model Ops | [Model và grain](../dbt_medallion_design.md) |
+| Điều phối | 5 DAG. Hai batch dùng Cosmos, 2 task lịch sử Daily chạy riêng | [DAG và lịch](../airflow_orchestration_design.md) |
+| Công bố | PostgreSQL, 3 nhóm phiên bản, 14 view nghiệp vụ | [Write–Audit–Publish](../dbt_medallion_design.md#thiết-kế-công-bố-một-phiên-bản) |
+| Người đọc | [QuantVision](../../web/README.md) và [Streamlit](../../dashboard/README.md) có Serving và preview | [Hợp đồng truy vấn](../../dashboard/data.py) |
+
+## 3. Các sơ đồ chi tiết
+
+### 3.1. Từ hai nguồn DeFi đến bảng điểm và trang phân tích
 
 ```mermaid
 flowchart LR
-    BN["Binance Spot API<br/>1h + 1d · 50 symbols"] -->|closed UTC bars| ING["Python Ingestion CLI<br/>schema · UTC · dedup"]
-    OKX["OKX Spot API<br/>1d · 47 symbols"] -->|cross-exchange QA| ING
-    DL["DefiLlama Bulk + Host Snap<br/>TVL · Fees · Revenue (39)"] -->|daily snapshot| ING
-    UNI[("dim_asset_universe.csv<br/>50 assets · 5 sectors")] -.->|seed + SCD2| SLV
-
-    subgraph LAKE["Local Lake & DuckDB (2026-12-26)"]
-        RAW[("Raw Archive<br/>JSONL.gz + SHA-256")] --> BRZ[("Bronze Parquet + Views<br/>68,491 rows · 798 files")]
-        BRZ -->|"Layer A Freshness + dbt"| SLV[("Silver Views (6)<br/>stg_* · dim_asset · spine")]
-        SLV -->|"dbt build · 21/21 exact"| GLD[("Gold Marts (10)<br/>facts · features · screener")]
-        SLV -->|"Layer B (+tag:ops)"| OPS[("Ops & Audit<br/>200 freshness · main_audit")]
-    end
-
-    ING --> RAW
-    ING --> BRZ
-    OPS -->|"RO inspect / SHA-256"| WD["Watchdog & Maintenance<br/>mode=ro / backup · net=none"]
-    GLD -.->|"Chặng 2 WAP swap"| PG[("PostgreSQL serving<br/>owner RW vs reader RO")]
-    PG -.->|"SELECT-only"| BI(["QuantVision & Streamlit"])
+    BULK["Bulk hoặc bản chụp chờ"] --> BRZ["Raw và Bronze"] --> STG["stg_protocol_fundamental"]
+    STG --> FACT["fact_protocol_fundamental"]
+    FACT --> SCORE["Screener theo ngày chốt"]
+    FACT --> SNAP["Bản chụp"]
+    HIST["API lịch sử"] --> INPUT["119 ngày"] --> H90["fact_defillama_history"]
+    H90 --> UI["Lịch sử DeFi · 90 ngày"]
 ```
 
-### 3.2. Cổng kiểm định 2-Layer Freshness, dbt & WAP (Fail-Closed Publish)
+Sơ đồ chỉ quan hệ dữ liệu. Các đầu ra đi qua Daily và Serving trước khi xuất hiện trên bản web dùng PostgreSQL.
+
+### 3.2. Khi nào người dùng thấy bản mới?
 
 ```mermaid
-flowchart LR
-    BRZ[("Bronze Views")] --> FA["Layer A: dbt source freshness<br/>(sources.yml)"]
-    FA --> SLV["dbt build Silver & Gold<br/>(387 tests + 10 unit)"]
-    SLV --> FB["Layer B: ops_symbol_freshness<br/>(200 series -> main_audit)"]
-    FB --> HSH["2-Pass Bit-Exact Check<br/>(21/21 DuckDB tables)"]
-    HSH --> GATE{"0 error tests &<br/>parity match?"}
-    GATE -.->|"pass (Chặng 2)"| PUB["Single-TX release_id swap → PG serving"]
-    GATE -.->|fail| BLK["Block publish · keep previous release"]
+flowchart TD
+    A["Audit Bronze và freshness nguồn"] --> B["Cosmos và test dbt"]
+    B -->|Hourly| H["Làm mới Ops"]
+    B -->|Daily| D["Nạp và kiểm lịch sử DeFi"]
+    H --> W["Publisher"]
+    D --> W
+    W --> C{"Ghi ứng viên và audit đạt?"}
+    C -->|Có| P["Đổi con trỏ trong transaction"]
+    C -->|Không| K["Giữ bản đang đọc"]
+    P --> V[("Bản Serving hiện hành")]
+    K --> V
+    V --> R["Reader của dashboard"]
+    M["Watchdog theo lịch riêng"] -.->|Kiểm serving_releases| V
 ```
+
+Nếu một bước bắt buộc trước publisher lỗi, pipeline dừng và các view tiếp tục đọc phiên bản cũ. Watchdog đọc trạng thái đã lưu theo lịch riêng, không phải task nối sau publisher.
+
 
 ### 3.3. Chỉnh sửa sơ đồ
 
