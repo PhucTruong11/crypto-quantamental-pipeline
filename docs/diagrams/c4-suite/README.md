@@ -32,6 +32,8 @@ flowchart TD
 | **04** | **Deployment & Runtime Topology** | **C4 Deployment + White-Box Pipeline Topology (Trái – Giữa – Phải):** Cụm **WSL2 Docker Data & Batch** bên trái (mở bung chuỗi bước ngang của Medallion 3 tầng, WAP, Replay 0-HTTP, Backup SHA-256 & Streaming 5m) ↔ **Storage Spine (`LAKE_URI`)** ở giữa ↔ Cụm **Serving, Web UI, AI/ML Harness, 5-job CI & Observability (`ns:*`)** bên phải. | `2640 × 1656` | [SVG](04-deployment-and-runtime-topology.svg) · [PNG](04-deployment-and-runtime-topology.png) |
 | **05** | **WAP Sequence, Fault Recovery & ERD** | **Timeline Sequence + Star Schema / Release Pointer ERD:** Luồng tuần tự `flock` + advisory lock + cô lập lỗi giữa chừng + Rollback `<1s`, cùng sơ đồ quan hệ JOIN của 13 Gold/Ops marts và 14 bảng `state.serving_*` ↔ 15 view `serving.*`. | Mermaid | [05-wap-sequence-and-erd.md](05-wap-sequence-and-erd.md) |
 
+> **Lưu ý đồng bộ Phase 3 & AI/ML (27/12/2026):** Khối Phase 3 trên các poster minh họa hướng mở rộng managed (`GCS/R2`, `BigQuery`, `Neon`); quyết định triển khai 3–6 tháng hiện hành ưu tiên **1 VM Oracle Cloud (OCI Always Free), dự phòng AWS Lightsail** giữ nguyên DuckDB, Parquet và PostgreSQL — xem [docs/deployment.md](../../deployment.md#4-cloud-staging--phase-3-dự-kiến), [docs/ai_ml_harness.md](../../ai_ml_harness.md) và [tasks/roadmap.md](../../../tasks/roadmap.md).
+
 ---
 
 ## Xem trực tiếp 6 Poster

@@ -1,59 +1,72 @@
-# Lộ trình triển khai tiếp theo (sau PR #32 · 25/12/2026)
+# Roadmap QuantVision · từ batch local đến vận hành và nghiên cứu
 
 [Kế hoạch kiểm chứng Gold](plan.md) · [Checklist sau PR #30](todo.md) · [Kế hoạch Airflow & Web](airflow-web/plan.md) · [Kế hoạch DAG & Cẩm nang Airflow](airflow-web/dag-plan-and-guide.md) · [Airflow mẫu](airflow-web/airflow-example.md)
 
-Tài liệu này chốt thứ tự triển khai từ hiện trạng `main` (`74ab15a`) tới vận hành tự động hoàn chỉnh, nhằm tránh viết DAG Airflow trước khi có lớp giám sát độ mới (`ops`) và lớp công bố Serving an toàn (`WAP`).
+**Quyết định ngày 27/12/2026, sau PR #39.** Thử Oracle Cloud Infrastructure (OCI) trước để duy trì thu thập 24/7 với mục tiêu 0 USD tiền hạ tầng. AWS Lightsail là phương án thay thế có ngân sách. Chỉ một nơi được ghi dữ liệu chính. Xem [chi phí và tiêu chí chọn host](../docs/deployment.md#4-cloud-staging--phase-3-dự-kiến).
 
-> Phần hiện trạng dưới đây là baseline lập kế hoạch ngày 24–25/12. Kết quả vận hành ngày 26/12 được ghi trong [HISTORY.md](../HISTORY.md), gồm Cosmos Daily/Hourly, Ops và lần rebuild 405 mục. Đối chiếu ngày ghi trước khi dùng số liệu hoặc trạng thái scheduler trong tài liệu này.
+**Việc tiếp theo** là đo dung lượng và kiểm chứng phục hồi trên bản sao, đồng thời thử luật Radar bằng fixture. Xem [kế hoạch S1–S4](phase2-streaming-plan.md) và [hai nhánh Harness](../docs/ai_ml_harness.md). Mốc tuần/tháng dưới đây tính từ lúc bắt đầu, có thể thay đổi theo kết quả thử. Tài liệu không xác nhận lịch đang mở hay cloud đã chạy.
 
-## Theo dõi hai cảnh báo dữ liệu ngày 26/12/2026
+## Theo dõi hai cảnh báo dữ liệu (đã đối soát 27/12/2026)
 
-Hai cảnh báo vẫn mở sau nghiệm thu. Giữ severity `warn`, các giá trị nguồn và bằng chứng audit. Không tăng ngưỡng hoặc điền dữ liệu để làm xanh kiểm thử.
+Hai cảnh báo vẫn mở theo chủ đích (`severity=warn`) để minh bạch dữ liệu — **đã đối soát bằng chứng Raw & kho pending** tại [báo cáo rà soát 27/12](../docs/reports/data-quality-warnings-review-2026-12-27.md). Không tăng ngưỡng hoặc điền dữ liệu để làm xanh kiểm thử.
 
-| Cảnh báo | Nơi kiểm tra | Cách xử lý và điều kiện hoàn tất |
+| Cảnh báo | Nơi kiểm tra | Kết luận đối soát (27/12/2026) & hướng giữ tiếp |
 |---|---|---|
-| 14 cặp giá ngày Binance/OKX lệch trên 1% trong 17.935 cặp đối chiếu | `main_audit.assert_binance_okx_close_diff`, test [giá liên sàn](../dbt/tests/assert_binance_okx_close_diff.sql) | Ưu tiên `review_window = 'RECENT'`, hiện có METIS ngày 24/12 lệch 1,034%. Kiểm đúng spot, base/quote, mapping và cùng nến ngày UTC đã đóng. Đối chiếu Raw của cả hai nguồn và công thức `abs(Binance - OKX) / Binance`. Nếu lỗi mapping/ingestion, sửa nguyên nhân, thử cô lập rồi nạp lại đúng mã/ngày được phê duyệt, rebuild và đối soát. Nếu cả hai giá nguồn đúng, ghi nhận chênh lệch thị trường kèm bằng chứng, giữ Binance làm nguồn tính lợi suất. Cảnh báo lịch sử có thể còn tồn tại sau khi đã giải trình. |
-| 18 ngày thiếu snapshot DefiLlama thực thu, gồm 06–11/12, 13–23/12 và 25/12 | `main_audit.assert_defillama_snapshot_gaps`, test [khoảng trống snapshot](../dbt/tests/assert_defillama_snapshot_gaps.sql) | Tìm bản thu ngày tương ứng trong Raw hoặc pending archive. Chỉ replay khi có provenance và thời điểm thu hợp lệ. Nếu không có bản thu, giữ khoảng trống và NULL, kiểm lịch Daily, retry và watchdog để tránh phát sinh thêm. Lịch sử hồi cứu `fact_defillama_history` dùng cho nghiên cứu, giữ thời điểm tải và trạng thái thiếu, không biến thành snapshot đã biết trong quá khứ. Hoàn tất khi từng khoảng trống được khôi phục từ bản thu hợp lệ hoặc ghi rõ không thể phục hồi và giới hạn sử dụng. |
-
-Đây là hướng xử lý tiếp theo, chưa thực hiện sửa hoặc nạp lại hai nguồn trong đợt đóng gói commit này. Trước khi triển khai Serving, cần chốt quy tắc chấp nhận cảnh báo và hiển thị độ phủ cho người dùng. Bài toán cần dữ liệu point-in-time phải giới hạn theo thời điểm thực sự quan sát được.
+| `15 / 17.982` cặp giá ngày Binance/OKX lệch `> 1%` (`12` METIS, `2` TRX, `1` ZK; gồm `RECENT`: METIS `26/12` `5,731%` và `24/12` `1,034%`) | `main_audit.assert_binance_okx_close_diff`, test [giá liên sàn](../dbt/tests/assert_binance_okx_close_diff.sql) | **Đã xác nhận không có lỗi mapping/UTC/ingestion:** Raw SHA-256 hai sàn khớp 100%, rollup 24 nến `1h` Binance khớp tuyệt đối `1d`, thanh khoản `METIS-USDT` trên OKX mỏng hơn `8×–15×` quanh mốc đóng `00:00 UTC`. Giữ Binance làm nguồn chính và giữ cảnh báo minh bạch. |
+| `18` ngày thiếu snapshot DefiLlama thực thu (`06–11/12`, `13–23/12`, `25/12`) | `main_audit.assert_defillama_snapshot_gaps`, test [khoảng trống snapshot](../dbt/tests/assert_defillama_snapshot_gaps.sql) | **Đã kiểm kê kho Raw (`32` tệp / `5` ngày thu thực) & pending (`0` tệp chờ nhập):** không tồn tại bản thu hợp lệ cho 18 ngày đã tắt máy. Giữ `NULL`/gap, tách riêng khỏi `fact_defillama_history` 90 ngày, phòng ngừa gap mới qua [defillama_task.ps1](../scripts/defillama_task.ps1) hoặc Cloud 24/7. |
 
 ---
 
-## 1. Hiện trạng thực tế trên `main` (đồng bộ sau PR #35 · 26/12/2026)
+## 1. Hiện trạng local sau PR #39 và phần đang bổ sung ngày 27/12/2026
 
 | Thành phần | Trạng thái | Ghi chú thực tế |
 |---|---|---|
-| **Ingestion** ([src/ingestion/](../src/ingestion/)) | Đã triển khai & nghiệm thu | Binance `1h`/`1d`, OKX `1d`, DefiLlama + [defillama_snapshot.py](../src/ingestion/defillama_snapshot.py) + cho phép `revenue_*` âm cho L2. Mốc chốt `26/12/2026 07:00 UTC`: `108.350` nến 1h (90 ngày), `19.300` nến 1d Binance, `17.935` nến 1d OKX, `200` snapshot DeFi + `4.500` dòng lịch sử hồi cứu tách riêng. |
-| **dbt Bronze / Silver / Gold / Ops** ([dbt/models/](../dbt/models/)) | Đã triển khai & nghiệm thu | Đủ Bronze, Silver, Gold (`fact_defillama_history`), Ops (`ops_symbol_freshness`, `ops_quality_summary`), Freshness 2 lớp (`bronze/sources.yml`, `assert_no_stale_active_symbols`). Rebuild chốt sổ đạt `403/405` mục, `2` cảnh báo `main_audit`, `0` lỗi. |
-| **Airflow DAGs + Cosmos** ([infra/dags/](../infra/dags/)) | Đã triển khai & nối WAP publish | Đủ 5 DAG (`platform_check`, `batch_hourly` gồm `refresh_ops_hourly` + `publish_hourly`, `batch_daily` với 23 Cosmos nodes + `publish_daily`, `watchdog --check-serving`, `maintenance`) dùng `BudgetDockerOperator`; đã kiểm chứng offline contract + chạy live trên `airflow-platform` (hiện đang dừng sạch). |
-| **UI Serving & Preview** ([dashboard/](../dashboard/), [web/](../web/)) | Đã nối hợp đồng Serving đầy đủ | Streamlit & QuantVision React/FastAPI đã khớp toàn bộ view `serving.*` (gồm `pipeline_health`, `feature_orderflow_daily`, `fact_defillama_history`) và kiểm chứng E2E qua `crypto_quant_reader` trên PostgreSQL 16 cô lập. |
-| **CI Silver/Gold & Idempotency** ([tests/integration/](../tests/integration/)) | Còn thiếu phần dbt Silver/Gold | Đã có `test_dbt_bronze.py`, `test_phase1a_pipeline.py` và `test_serving_wap_postgres.py` trên CI; còn thiếu `test_dbt_silver.py`, `test_dbt_gold_and_freshness.py` và `scripts/check_idempotency.py`. |
-| **Serving Loader (WAP)** ([src/load/](../src/load/), [sql/serving/](../sql/serving/)) | Đã triển khai & kiểm chứng cô lập | Đủ DDL `sql/serving/` (backing tables trong `state`, 15 views `serving.*`, `SELECT`-only cho `crypto_quant_reader`), CLI WAP `src/load/cli.py` (`migrate`/`publish`/`rollback`/`status`), kiểm chứng lỗi giữa chừng, retry, stale/collision, rollback và đối soát trên PostgreSQL 16 cô lập; chưa chạy publish vào `warehouse-laplaptech` thật khi Docker platform đang tắt. |
-| **Streaming Radar 5m** ([src/streaming/](../src/streaming/)) | Chưa có (`.gitkeep`) | Phase 2 (Binance WebSocket 5m → Redpanda → Detector → `serving.realtime_alerts`). |
+| **Ingestion** ([src/ingestion/](../src/ingestion/)) | Đã triển khai & nghiệm thu | Binance `1h`/`1d`, OKX `1d`, DefiLlama bulk + [defillama_snapshot.py](../src/ingestion/defillama_snapshot.py) + lịch sử hồi cứu 90 ngày [defillama_history.py](../src/ingestion/defillama_history.py) (PR #38) + `revenue_*` âm cho L2. |
+| **dbt Bronze / Silver / Gold / Ops** ([dbt/models/](../dbt/models/)) | Đã triển khai & nghiệm thu | Đủ Bronze (4), Silver (6 + SCD2), Gold (11 gồm `fact_defillama_history`), Ops (2) & Freshness 2 lớp (`403/405` PASS, `2` cảnh báo minh bạch `main_audit`, `0` lỗi). |
+| **Airflow DAGs + Cosmos** ([infra/dags/](../infra/dags/)) | Đã triển khai & nghiệm thu (PR #37–#38) | Đủ 5 DAG (`platform_check`, `batch_hourly` + `publish_hourly`, `batch_daily` 23 Cosmos nodes + `ingest/dbt_defillama_history` + `publish_daily`, `watchdog --check-serving`, `maintenance`) dùng `BudgetDockerOperator`. |
+| **UI Serving & Preview** ([dashboard/](../dashboard/), [web/](../web/)) | Đã triển khai & merge (PR #36) | Streamlit & QuantVision React 19/FastAPI đọc trọn 15 view `serving.*` qua `crypto_quant_reader` (`:3001`) hoặc preview Parquet (`:3000`). |
+| **CI Silver/Gold & Idempotency** ([tests/integration/](../tests/integration/), [scripts/check_idempotency.py](../scripts/check_idempotency.py)) | Đã bổ sung | Đủ `test_dbt_bronze.py`, `test_dbt_silver.py`, `test_dbt_gold_and_freshness.py`, `test_freshness_ops.py`, `test_serving_wap_postgres.py` và `scripts/check_idempotency.py` (2 full + 1 incremental + phát hiện tráo `invocation_id`/node). |
+| **Serving Loader (WAP)** ([src/load/](../src/load/), [sql/serving/](../sql/serving/)) | Đã triển khai & vận hành local | Đủ DDL `sql/serving/`, CLI WAP `migrate`/`publish`/`rollback`/`status`, kiểm chứng cô lập PG 16 và đã publish thật vào `warehouse-laplaptech` (`daily-20261227T040000Z-d27feb7a9d23`). |
+| **Bộ sơ đồ C4 & Tài liệu** ([docs/diagrams/c4-suite/](../docs/diagrams/c4-suite/README.md)) | Đã hoàn thiện (PR #39) | Đủ 6 poster C4 SVG/PNG (`01`, `02`, `02a`, `02b`, `03`, `04`) + `05-wap-sequence-and-erd.md` gắn vào `README.md`. |
+| **Streaming Radar 5m** ([tasks/phase2-streaming-plan.md](phase2-streaming-plan.md)) | Đã chốt kế hoạch (`src/streaming/` chưa code) | Phase 2 (Binance WS 5m → Redpanda → Detector → `serving.realtime_alerts` + DLQ + outbox webhook). |
 
 ---
 
 ## 2. Thứ tự thực hiện và phụ thuộc
 
+Các mã P0–P7 dưới đây là thứ tự công việc. Trong [yêu cầu ban đầu](../docs/requirements.md), Phase 1 là batch, Phase 2 là streaming, Phase 3 là cloud. S1–S4 chỉ các bước của Radar.
+
+| Mốc dự kiến | Bàn giao | Điều kiện chuyển bước |
+|---|---|---|
+| P0 · Tuần 1 | Đối soát cùng cutoff UTC, đo dung lượng, thử restore, bắt đầu lưu phiên bản để [replay](plan.md) | Khôi phục riêng lake, state và Serving, so khóa, checksum, watermark và con trỏ. Ghi rõ khoảng nào thiếu bằng chứng lịch sử |
+| P1 · Tuần 2–3 | [Radar 5m](phase2-streaming-plan.md) từ fixture đến thử trên dữ liệu thật có giới hạn | Replay không nhân đôi khóa hoặc yêu cầu gửi. Đứt mạng bù được nến đóng. Đối soát cả nến không phát tín hiệu |
+| P2 · Tuần 4–5 | [Staging và chuyển host](../docs/deployment.md) trên OCI, dự toán AWS song song | Đo 24–48 giờ, phục hồi thành công, chốt ngân sách và quyền mở lịch. Nếu Radar chưa đạt, chỉ đưa batch và web lên trước |
+| P3 · Tháng 2 | Copilot đọc Serving, bộ câu hỏi có đáp án chuẩn | Đạt kiểm quyền, nguồn, độ chính xác và hạn mức chi phí. Nếu chưa đạt, giữ truy vấn mẫu nội bộ |
+| P4 · Tháng 2–3 | Research Lab, báo cáo độ phủ và giá trị dự báo của từng nhân tố | Thêm bản sửa tương lai không đổi kết quả quá khứ. Chốt tập mã, thời điểm khả dụng và baseline trước khi mở tập test |
+| P5 · Tháng 3–4 | Thử dự báo 24h qua nhiều cửa sổ thời gian | Tái lập được từng lần thử và so với baseline ngoài mẫu sau phí. Kết quả yếu vẫn lưu báo cáo |
+| P6 · Tháng 4–5 | Chạy dự báo song song để quan sát, theo dõi dữ liệu và sai số | Chỉ đưa model đạt tiêu chí đã chốt sang chạy thử. Thử quay về bản trước và tắt dự báo độc lập với dashboard |
+| P7 · Tháng 5–6 | So sánh Radar 1m/5m/15m, mở rộng Copilot theo lỗi đo được | Đo độ trễ, cảnh báo sai và chi phí trên cùng tập sự kiện. Giữ 5m và một agent nếu phương án mới không cải thiện |
+
 ```mermaid
 flowchart LR
-    S1["Chặng 1<br/>Freshness 2 lớp, Ops<br/>& CI Silver/Gold"]
-    S2["Chặng 2<br/>Serving DDL & Loader<br/>Write–Audit–Publish"]
-    S3["Chặng 3<br/>4 Airflow DAGs<br/>trên Shared Platform"]
-    S4["Chặng 4 (Phase 2)<br/>Streaming Radar 5m<br/>& Redpanda"]
-    P0["Song song<br/>Chụp DefiLlama hằng ngày<br/>& đồng bộ README"]
-
-    S1 --> S2 --> S3 --> S4
-    S1 -.-> P0
+    A["P0 · Phục hồi và phiên bản"] --> B["P1 · Radar 5m"]
+    A --> C["P2 · Staging batch và web"]
+    B -.->|Chỉ bật nếu đạt S4| C
+    C --> D["P3 · Copilot đọc Serving"]
+    A -->|Replay đúng thời điểm| E["P4 · Nghiên cứu nhân tố"]
+    E --> F["P5 · Backtest"] --> G["P6 · Chạy thử model"]
+    C --> G
+    B --> H["P7 · Đánh giá mở rộng"]
+    D --> H
 ```
 
-**Nguyên tắc:** Không kích hoạt lịch Airflow, không bật Windows Task Scheduler, không ghi PostgreSQL `serving` thật trước khi đạt các điểm dừng kiểm chứng trên bản sao/fixture cô lập.
+P3 có thể thử bằng fixture ngay khi hợp đồng Serving ổn định. P4–P5 cần bằng chứng dữ liệu đã có tại thời điểm ra quyết định. Cloud giúp tích lũy bằng chứng từ ngày bắt đầu chạy. Các khoảng thiếu trước đó vẫn phải được công bố.
 
----
+## 3. Các chặng nền tảng và việc còn mở
 
-## 3. Chi tiết từng chặng
+Các chặng 1–3 ghi lại kế hoạch và bằng chứng local. Đối chiếu [HISTORY](../HISTORY.md), trạng thái Git và CI đúng phiên bản trước khi phát hành. Các tệp test đang bổ sung trong workspace cần được kiểm lại trên commit phát hành.
 
-### Chặng 1 · Freshness 2 lớp, Ops Models & CI Silver/Gold *(Ưu tiên làm ngay)*
+### Chặng 1 · Freshness 2 lớp, Ops Models & CI Silver/Gold
 
 **Mục tiêu:** Khóa hồi quy tự động cho Silver/Gold trên CI, phát hiện mã bị đứng ngầm (*Silent Stale*) trước khi tự động hóa, và cấp bảng thật cho màn hình **Data Quality & Operations** của QuantVision / Streamlit.
 
@@ -64,11 +77,11 @@ flowchart LR
   - `dbt/tests/assert_no_stale_active_symbols.sql`: Layer B bắt mã active đứng ngầm.
   - `scripts/check_idempotency.py`: tự động hóa kiểm 2 lượt full + 1 lượt incremental khớp từng khóa/bảng (phục vụ mục A1–A3 trong [todo.md](todo.md)).
   - `tests/integration/test_dbt_silver.py`, `tests/integration/test_dbt_gold_and_freshness.py` và cập nhật [.github/workflows/ci.yml](../.github/workflows/ci.yml).
-- **Tiêu chí nghiệm thu (DoD):**
-  - [ ] `dbt build --target smoke` vẫn cô lập sạch (`PASS=1`).
-  - [ ] Fixture động chứng minh bắt được **1 mã stale ngầm** dù toàn bảng vẫn có mã mới.
-  - [ ] `check_idempotency.py` xác nhận `0` dòng lệch giữa 2 lượt full và kiểm soát sai số số thực trên lượt incremental.
-  - [ ] CI GitHub Actions chạy đủ `Bronze + Silver + Gold + Ops + Unit Tests` offline 100% xanh.
+- **Tiêu chí nghiệm thu (DoD — đã hoàn tất):**
+  - [x] `dbt build --target smoke` vẫn cô lập sạch (`PASS=1`).
+  - [x] Fixture động chứng minh bắt được **1 mã stale ngầm** dù toàn bảng vẫn có mã mới (`test_freshness_ops.py` & `test_dbt_gold_and_freshness.py`).
+  - [x] `scripts/check_idempotency.py` xác nhận `0` dòng lệch giữa 2 lượt full và kiểm soát sai số số thực (`<= 1e-9`) trên lượt incremental, đồng thời phát hiện lệch/thiếu/tráo `invocation_id`.
+  - [ ] Xác nhận GitHub Actions chạy đủ Bronze, Silver, Gold, Ops và unit test trên commit chứa các fixture vừa bổ sung. Kết quả local và CI từ commit cũ được ghi riêng.
 
 ---
 
@@ -92,11 +105,13 @@ flowchart LR
 
 **Mục tiêu:** Bọc luồng **Ingest → Audit Bronze → dbt → WAP Publish** đã ổn định ở Chặng 1–2 thành 4 DAG mỏng chạy qua `BudgetDockerOperator` trong giới hạn `platform_memory` dùng chung với LapLapTech.
 
-- **Phạm vi file (4 file khung đã tạo sẵn trong `infra/dags/`):**
-  1. [crypto_quant_batch_hourly.py](../infra/dags/crypto_quant_batch_hourly.py) (`5 * * * *` UTC, `paused`): cố định cutoff giờ UTC → `cli hourly` → `audit` → `dbt build --select +tag:hourly` → WAP publish giờ (`asset_baseline_7d`, `fact_price_1h`, `feature_orderflow_1h`).
-  2. [crypto_quant_batch_daily.py](../infra/dags/crypto_quant_batch_daily.py) (`15 0 * * *` UTC, `paused`): `defillama_snapshot import-pending` → `cli daily` → kiểm đủ đầu vào 1h → `dbt build --select +tag:daily tag:ops` → WAP publish ngày (`screener_score`, `insight_sector`, `ops_*`).
-  3. [crypto_quant_watchdog.py](../infra/dags/crypto_quant_watchdog.py) (`30 * * * *` UTC, `paused`): đọc trạng thái run, `ops_symbol_freshness`, `main_audit` và tuổi release Serving; cảnh báo sự cố một lần (không tự sửa watermark).
-  4. [crypto_quant_maintenance.py](../infra/dags/crypto_quant_maintenance.py) (`0 2 * * *` UTC, `paused`): kiểm dung lượng, backup và diễn tập khôi phục trên bản sao, nhường writer lock cho lượt `02:05 UTC`.
+Bốn DAG có lịch và một [DAG kiểm tra thủ công](../infra/dags/crypto_quant_platform_check.py). Lịch dưới đây là cấu hình UTC. Trạng thái thực tế phụ thuộc scheduler và pause từng DAG.
+
+1. [Hourly](../infra/dags/crypto_quant_batch_hourly.py) · `5 * * * *` · Nạp nến đóng, audit, freshness, Cosmos, test, làm mới Ops rồi công bố Hourly.
+2. [Daily](../infra/dags/crypto_quant_batch_daily.py) · `15 0 * * *` · Nhập snapshot chờ, nạp ngày, audit, freshness, Cosmos và test, nạp và kiểm lịch sử DeFi rồi công bố Daily.
+3. [Watchdog](../infra/dags/crypto_quant_watchdog.py) · `30 * * * *` · Kiểm Ops và tuổi bản công bố qua reader, không sửa watermark.
+4. [Maintenance](../infra/dags/crypto_quant_maintenance.py) · `0 2 * * *` · Kiểm dung lượng, sao lưu catalog và kiểm kê. Cần thử phục hồi cả database và lake trước khi lên cloud.
+
 - **Ràng buộc bắt buộc (theo [airflow-example.md](airflow-web/airflow-example.md) & [airflow-web/todo.md](airflow-web/todo.md)):**
   - Mọi operator dùng `BudgetDockerOperator`, `log_opts_max_size="10m"`, `log_opts_max_file="3"`, `TZ="UTC"`, `template_ext = ()`, `do_xcom_push=False`.
   - Đăng ký stage ngân sách trong `resources.json` của `airflow-platform` trước khi chạy thật; giữ `is_paused_upon_creation=True`, `catchup=False`, `max_active_runs=1`.
@@ -106,10 +121,12 @@ flowchart LR
 
 ### Chặng 4 (Phase 2) · Streaming Radar nến 5 phút & Redpanda
 
+> Kế hoạch triển khai chi tiết (cây thư mục, hợp đồng DDL/RBAC, luồng vận hành, 4 lát cắt S1–S4 & DoD): [tasks/phase2-streaming-plan.md](phase2-streaming-plan.md) · [Thiết kế Kafka/Redpanda](../docs/kafka_streaming_design.md).
+
 **Mục tiêu:** Phát hiện bất thường giá/khối lượng ngay khi nến 5 phút đóng, đối chiếu trực tiếp với `asset_baseline_7d` do nhánh Batch công bố ở Chặng 2–3.
 
 - **Phạm vi file:**
-  - `src/streaming/`: Binance WebSocket 5m consumer (chỉ lấy nến đã đóng) → Redpanda topic → Detector tính z-score so với `asset_baseline_7d` → upsert `serving.realtime_alerts` theo khóa `(symbol, bar_ts, signal_type)` + đẩy bản ghi lỗi sang DLQ trước khi commit offset.
+  - `src/streaming/` dự kiến nhận nến đóng 5m → Redpanda → kiểm baseline và bốn luật RVOL → ghi `state.realtime_alerts` theo khóa `(symbol, bar_ts, alert_type)` cùng outbox. Dashboard đọc view `serving.realtime_alerts`. Lỗi dữ liệu cần xác nhận ghi DLQ trước khi commit offset.
   - Bật nguồn dữ liệu thật cho màn hình Radar 5 phút trên Dashboard (đảm bảo trần RAM không vượt ngân sách `airflow-platform` khi bật Redpanda `768 MiB`).
 - **Tiêu chí nghiệm thu (DoD):**
   - [ ] Replay cùng sự kiện 5 phút không sinh cảnh báo trùng.
@@ -117,8 +134,9 @@ flowchart LR
 
 ---
 
-## 4. Việc vận hành & tài liệu làm song song
+## 4. Việc vận hành & mở rộng còn mở
 
-- [ ] **Chụp DefiLlama hằng ngày:** Nếu cần `screener_score` có nhóm `RANKED` (`FRESH`, tuổi ≤ 1 ngày) trong lúc Docker/Airflow tắt, chạy [defillama_snapshot.py](../src/ingestion/defillama_snapshot.py) mỗi ngày UTC (xem bản mẫu [scripts/defillama_task.ps1](../scripts/defillama_task.ps1) và [docs/ingestion_design.md](../docs/ingestion_design.md#chụp-defillama-khi-docker-tắt)). Về dài hạn, đưa tác vụ chụp `00:15 UTC` lên host luôn bật để tránh gap khi tắt máy cá nhân.
-- [ ] **Đồng bộ [README.md](../README.md):** Cập nhật bảng số liệu trang chủ từ mốc `12/12` (`53.177` dòng) lên mốc `24/12` (`68.491` dòng, Gold 10 bảng + `fundamental_freshness` + `main_audit`) và gắn liên kết tới lộ trình này khi chốt PR kế tiếp.
-- [ ] **Hoàn thiện mục C trong [tasks/plan.md](plan.md):** Chốt chế độ replay `point_in_time` (tách khỏi replay theo ngày sự kiện) nếu mở rộng sang backtest lịch sử.
+- [ ] **Chụp DefiLlama hằng ngày / lên host 24/7:** duy trì [defillama_snapshot.py](../src/ingestion/defillama_snapshot.py) qua [scripts/defillama_task.ps1](../scripts/defillama_task.ps1) khi chạy local hoặc đưa lên Phase 3 Cloud để không phát sinh thêm khoảng trống snapshot mới.
+- [ ] **Nghiệm thu chạy tự động 24–48h & đo SLA/p95:** bật lịch thật 4 DAG trên Docker để đo p95 `/api/dashboard`, thời gian từng task và mức RAM thực tế trên trần `8,192 MiB`.
+- [x] **Đồng bộ [README.md](../README.md) & Bộ sơ đồ C4:** đã hoàn tất trong PR #39 (`6dfa5c5`).
+- [ ] **Hoàn thiện mục C trong [tasks/plan.md](plan.md)** trước khi đánh giá lịch sử theo thời điểm hoặc backtest. Copilot tra cứu bản Serving hiện hành có thể thử độc lập.

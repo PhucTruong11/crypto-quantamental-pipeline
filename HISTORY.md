@@ -12,6 +12,14 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-27 — Rà soát 2 cảnh báo `main_audit`, bổ sung CI Silver/Gold/Idempotency & dọn tài liệu
+
+**Đã đối soát chỉ đọc (0 HTTP, không sửa lake/state/Serving) và khóa kiểm thử hồi quy CI.** Chi tiết bằng chứng trong [báo cáo rà soát cảnh báo 27/12](docs/reports/data-quality-warnings-review-2026-12-27.md).
+
+- **Lệch giá Binance/OKX (`assert_binance_okx_close_diff`)** · Hiện ghi nhận `15 / 17.982` cặp (`0,083%`) vượt `1%` (`12` `METIS`, `2` `TRX`, `1` `ZK`), gồm 2 cặp `RECENT` của `METIS` ngày `26/12` (`5,731%`: Binance `1.710` vs OKX `1.808`) và `24/12` (`1,034%`: Binance `1.740` vs OKX `1.758`). Kiểm tra trực tiếp Raw `.jsonl.gz` (`SHA-256` khớp 100%) và rollup 24 nến `1h` Binance khớp từng chữ số; chênh lệch do sổ lệnh `METIS-USDT` trên OKX mỏng hơn `8×–15×` quanh mốc đóng `00:00 UTC`. Giữ Binance làm nguồn chính và giữ cảnh báo minh bạch (`severity=warn`).
+- **Khoảng trống snapshot DefiLlama (`assert_defillama_snapshot_gaps`)** · Xác nhận 5 ngày thu thực (`05, 12, 24, 26, 27/12`, `32` tệp Raw, `250` dòng) và `0` bản chụp chờ nhập cho `18` ngày thiếu (`06–11`, `13–23`, `25/12`). Giữ nguyên `NULL`/gap, không chép ngược `fact_defillama_history` vào `fact_protocol_fundamental`.
+- **Kiểm thử hồi quy CI & Idempotency** · Bổ sung [test_dbt_silver.py](tests/integration/test_dbt_silver.py), [test_dbt_gold_and_freshness.py](tests/integration/test_dbt_gold_and_freshness.py) và [scripts/check_idempotency.py](scripts/check_idempotency.py) (đối chiếu 2 lượt full-refresh + 1 lượt incremental và phát hiện tráo/thiếu/lệch `invocation_id` trên manifest). Đồng bộ [tasks/roadmap.md](tasks/roadmap.md), [tasks/todo.md](tasks/todo.md) và lập kế hoạch [tasks/phase2-streaming-plan.md](tasks/phase2-streaming-plan.md).
+
 ## 2026-12-27 — Lịch sử DefiLlama 90 ngày trong DAG Daily
 
 **Đã triển khai và kiểm chứng trên Docker local.** [Daily](infra/dags/crypto_quant_batch_daily.py) chạy `ingest_defillama_history` sau `dbt_daily_tests`, rồi `dbt_defillama_history` trước `publish_daily`. Lượt này chạy riêng ba task đó bằng Airflow, giữ scheduler tắt và các DAG Crypto tạm dừng. Cron Daily vẫn là 00:15 UTC.
@@ -96,7 +104,7 @@ Bằng chứng trên máy nằm trong `.local/catchup-20261212/` gồm `reconcil
 
 ## 2026-12-12 — Bù 72 giờ nến và đối soát Raw → Bronze → dbt
 
-**Đạt kiểm tra kỹ thuật, còn một chênh giá mới cần xem xét.** [Sơ đồ thực chạy (Excalidraw)](docs/diagrams/excalidraw/08-raw-bronze-2026-12-12.excalidraw). CLI Docker chạy tuần tự trên lake `.local/phase1a/2026-12-05/lake`, PostgreSQL `crypto_quant_dev`, prefix `p1a50_`. Scheduler chung tắt. Ba lượt `backfill` bắt đầu ngay sau nến cuối từng chuỗi và dừng đúng ba ngày sau đó.
+**Đạt kiểm tra kỹ thuật, còn một chênh giá mới cần xem xét.** *(Sơ đồ Excalidraw cũ của mốc 12/12 đã gỡ; xem [thư viện sơ đồ hiện hành](docs/diagrams/c4-suite/README.md)).* CLI Docker chạy tuần tự trên lake `.local/phase1a/2026-12-05/lake`, PostgreSQL `crypto_quant_dev`, prefix `p1a50_`. Scheduler chung tắt. Ba lượt `backfill` bắt đầu ngay sau nến cuối từng chuỗi và dừng đúng ba ngày sau đó.
 
 | Dataset | Khoảng UTC tháng 12/2026, không gồm mốc cuối | Mã | Trước | Thêm | Sau | Run ID |
 |---|---|---:|---:|---:|---:|---|

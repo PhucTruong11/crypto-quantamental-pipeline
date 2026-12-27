@@ -89,16 +89,53 @@ Các bằng chứng hạ tầng và dữ liệu có ngày riêng trong [HISTORY.
 
 ## 4. Cloud staging — Phase 3 dự kiến
 
-| Lớp | Hướng triển khai trong phạm vi project | Kiểm chứng trước promote |
-|---|---|---|
-| Compute | Runtime image của project trên VPS/VM; kiểm API truy cập được tại region chọn | Cùng image/dependency versions và giới hạn tài nguyên đo được |
-| Lake | Chọn một adapter R2/S3-compatible hoặc GCS cho `LAKE_URI` | Raw checksum, quy tắc publish object và replay khớp local |
-| Transform | `dbt-bigquery` là target dự kiến; hiện profile repo mới có DuckDB | Kiểm dialect, precision và dữ liệu đối soát giữa hai engine |
-| State/Serving | PostgreSQL riêng cho môi trường, owner/reader riêng | Kiểm identity, quyền và khả năng restore state |
-| Dashboard | Streamlit đọc Serving/Gold đã publish | Freshness/completeness hiển thị đúng, reader không ghi được |
-| Secrets/CI | Credentials theo môi trường, CI offline và phát hành image đã kiểm chứng | Không đưa dữ liệu thật hoặc secret vào Git/image |
+**Ưu tiên Oracle Cloud Infrastructure (OCI).** Mục tiêu là chạy 50 mã trong 3–6 tháng với chi phí hạ tầng bằng 0 USD nếu đủ điều kiện. Dùng một VM Linux, Docker Compose, Parquet trên volume bền vững, DuckDB và PostgreSQL. Phương án B là AWS Lightsail với cùng ứng dụng. Chọn một nhà cung cấp cho mỗi lần triển khai. Đây là [P2 trong roadmap](../tasks/roadmap.md), chưa có môi trường cloud hay workflow CD trong repo.
 
-Adapter cloud, target dbt production và workflow deploy chưa tồn tại trong repo. Lựa chọn dịch vụ, region, ngân sách và quyền triển khai cần được chốt ở phase cloud; tài liệu này không provision tài nguyên hoặc cam kết free tier.
+### So sánh cùng khối lượng công việc
+
+Mốc tham khảo 27/12/2026, USD. Kiểm lại giá, quota, kiến trúc CPU và quyền sử dụng ở region thực trước khi tạo tài nguyên. Tính VM chạy cả tháng, chưa trừ credit AWS, chưa cộng thuế, tên miền, lưu lượng vượt mức, backup tính phí hoặc API LLM.
+
+| Phương án | CPU · RAM · đĩa | 1 tháng | 3 tháng | 6 tháng | 12 tháng |
+|---|---|---:|---:|---:|---:|
+| OCI A1 Always Free | 2 OCPU ARM · 12 GB · 200 GB tổng boot và data | 0* | 0* | 0* | 0* |
+| Lightsail Linux IPv4 | 2 vCPU · 8 GB · 160 GB SSD | 44 | 132 | 264 | 528 |
+| Lightsail Linux IPv4 | 4 vCPU · 16 GB · 320 GB SSD | 84 | 252 | 504 | 1.008 |
+
+**Điều kiện cho 0 USD trên OCI.** Theo [Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), A1 được 1.500 OCPU-giờ và 9.000 GB-giờ/tháng. Một VM 2 OCPU, 12 GB chạy 31 ngày dùng 1.488 OCPU-giờ và 8.928 GB-giờ. Phần dư rất ít. Không dự toán thêm VM staging chạy song song cả tháng. Dùng môi trường thử tách dữ liệu theo từng đợt, trong home region. Kiểm tra quota còn lại của cả tài khoản. [Free Tier không có SLA](https://www.oracle.com/cloud/free/faq/), có thể hết chỗ và VM ít hoạt động có thể bị thu hồi.
+
+**Điều kiện cho AWS.** [Giá Lightsail](https://aws.amazon.com/lightsail/pricing/) áp dụng cho gói Linux có IPv4. [AWS Free Tier](https://aws.amazon.com/free/) dành cho khách mới đủ điều kiện, 100 USD ban đầu và tối đa 100 USD bổ sung. [Free Plan](https://aws.amazon.com/free/free-tier-faqs/) hết khi hết credit hoặc sau 6 tháng, tùy mốc sớm hơn. Khi đó tài khoản bị tạm ngưng nếu chưa nâng cấp. Ngay cả khi đủ 200 USD và dùng trọn cho gói 44 USD, sáu tháng vẫn thiếu 64 USD. Trước khi hết credit phải sao lưu ra ngoài và quyết định tiếp tục trả phí hay trở về local.
+
+### Thành phần tối thiểu và phương án thay thế
+
+| Thành phần | A · OCI ưu tiên | B · AWS dự phòng |
+|---|---|---|
+| Máy và mạng | A1 Flex, VCN, subnet và quy tắc mạng. Thử ARM64 cho cả image lẫn thư viện native | Lightsail Linux, kiểm kiến trúc image, firewall và IP. Thử 8 GB trước nếu đáp ứng tải, chỉ nâng 16 GB khi duyệt chi phí |
+| Lưu trữ | Gợi ý 50 GB boot + 150 GB data, tối đa 5 volume backup trong hạn mức. Tài khoản Always Free-only sau trial có 20 GB Object Storage tổng cộng | Đĩa gói VM, dự toán snapshot và bản sao S3 hoặc tải về máy riêng trước khi bật |
+| Dịch vụ | PostgreSQL 16, Airflow + Cosmos, runtime Python/dbt, web-serving. Redpanda và worker sau nghiệm thu Radar | Giữ Compose và hợp đồng dữ liệu. Chưa cần RDS, MWAA, MSK hay Redshift |
+| Lối vào | Chỉ mở web HTTPS qua reverse proxy có kiểm soát truy cập nếu cần public. Giới hạn SSH theo nguồn | Cùng chính sách. Giữ UI Airflow, DB, broker, Docker socket và công cụ quản trị trong mạng riêng |
+
+**Khi nào chuyển sang AWS?** Nếu OCI hết chỗ, image ARM không qua kiểm thử, API nguồn không khả dụng hợp lệ tại region hoặc VM không đạt tải sau tối ưu, thử cùng bộ kiểm trên AWS với ngân sách được duyệt. Nếu trần chi vẫn là 0 USD và không đủ quota, giữ local và báo phần thời gian không thu được dữ liệu. Không tự bật dịch vụ trả phí.
+
+### Khối lượng dữ liệu và giới hạn tài nguyên
+
+[Dự toán batch cũ](../tasks/airflow-web/storage.md) là 61,24 MB/ngày. [Daily lưu thêm lịch sử DeFi theo ngày chốt](../src/ingestion/defillama_history.py). Hai thư mục ngày 26 và 27/12/2026 lần lượt chiếm 39,51 và 43,73 MB. Giữ mọi phiên bản theo mẫu lớn hơn cho ra khoảng **105 MB/ngày**, tăng 9,45 GB trong 90 ngày, 18,9 GB trong 180 ngày và 38,3 GB trong 365 ngày. Cửa sổ hiển thị 90 ngày không giới hạn dung lượng Raw.
+
+- Số trên chưa gồm dung lượng ban đầu, PostgreSQL, OS, image, log, streaming, backup và chỗ trống khi rebuild. Đo riêng từng nhóm ít nhất 7 ngày, gồm cả retry. Dự báo lại theo tốc độ thực và số ngày còn lại.
+- Đề xuất cảnh báo đĩa ở 70%, rà retention ở 85%, hoãn backfill và rebuild lớn ở 95%. Xoay log, giới hạn broker, kiểm checksum và khả năng replay trước mọi đề xuất giảm bản lưu. Giữ bằng chứng Raw, manifest và thời điểm nhận.
+- Chạy từng tác vụ nặng, giữ khóa writer và pool. Đo RAM đỉnh, CPU, độ trễ Hourly khi Daily chạy, tuổi release và p95 API cả khi bật Radar. Nếu thiếu tài nguyên, dừng workload thử nghiệm và UI phụ trước. Huấn luyện model trên máy nghiên cứu.
+
+### Kiểm chứng và chuyển nơi chạy
+
+1. **Chuẩn bị bản phát hành.** Kiểm image theo CPU đích, pin digest và phiên bản manifest Cosmos. Tách cấu hình Linux khỏi [wrapper local](../platform.ps1). Đóng gói riêng operator, registry tài nguyên, pool và mount của Crypto. Tách metadata Airflow khỏi state/Serving. Không sao chép dự án dùng chung, mật khẩu local hoặc dữ liệu thật vào image.
+2. **Staging cô lập.** Thử kết nối REST, WebSocket và khả năng truy cập hợp lệ từng nguồn từ region đã chọn. Dùng database, volume, credential riêng và lịch tắt. Kiểm import đủ 5 DAG, chạy fixture, thử reader bị từ chối ghi và kiểm cách khởi động lại sau sự cố. Chưa bật webhook.
+3. **Đối soát.** Phát lại cùng đầu vào và cutoff UTC trên hai môi trường. So song phương tập khóa, giá trị, NULL, checksum Raw, watermark, 14 view dữ liệu và metadata release theo scope. ID phát sinh riêng có thể khác. Thử lỗi giữa publish và retry. Bản reader thấy phải nguyên vẹn. [Radar S4](../tasks/phase2-streaming-plan.md) có tiêu chí riêng.
+4. **Chạy thử 24–48 giờ khi được phép.** Tách hẳn đích thử khỏi đích chính. Ghi số kỳ dự kiến/thực nhận, gap, cảnh báo đã giải trình, p95 và chi phí. Yêu cầu không OOM, không trùng khóa, không mất kỳ không giải thích được và không còn lỗi audit chặn publish. Chỉ chuyển khi đã diễn tập phục hồi. Giữ `platform_check` thủ công.
+5. **Chuyển quyền ghi.** Ghi lại trạng thái lịch trước chuyển. Chờ hết task và khóa ghi, tạm ngưng riêng writer Crypto tại nguồn theo phạm vi duyệt. Đồng bộ phần chênh cuối, xác minh lại cutoff rồi chuyển web và bật từng lịch đã duyệt trên đích. Chỉ một nơi gửi thông báo. Theo dõi cả kỳ Hourly và Daily đầu tiên.
+6. **Quay lại.** Nếu đích lỗi, chặn writer đích và giữ bằng chứng. Dùng release sạch gần nhất để phục vụ đọc. Đồng bộ các kỳ phát sinh về nguồn, xác minh lại khóa và watermark trước khi khôi phục writer và lịch cũ. Không cho hai scheduler cùng ghi một đích.
+
+Mục tiêu phục hồi đề xuất cho bản thử là mất tối đa một ngày dữ liệu khi mất VM và phục hồi trong 4 giờ. Lưu bản sao nhất quán ngoài VM mỗi ngày, gồm Raw, manifest, danh mục, DB nghiệp vụ, metadata cần thiết và phiên bản image. Thử restore trên đích cách ly, đo thời gian và đối soát. [Maintenance hiện tại](../src/ops/maintenance.py) chưa đủ để chứng minh có thể phục hồi toàn hệ thống. Nếu bản sao vượt quota, dùng bản sao mã hóa trên máy riêng hoặc xin ngân sách trước khi chuyển.
+
+BigQuery, GCS hoặc adapter S3 cho lake là lựa chọn nghiên cứu sau này nếu thời gian truy vấn hoặc tải đồng thời vượt khả năng VM. Chưa có target dbt production hay adapter cloud trong repo.
 
 ## 5. Gate production
 
@@ -138,6 +175,8 @@ Khi test thất bại, giữ nguyên commit đầu vào và xác định lớp s
 Cần đo riêng **RPO** (mức mất dữ liệu tối đa chấp nhận được, quy theo thời gian) và **RTO** (thời gian mục tiêu để phục hồi dịch vụ). Ví dụ giả lập, sự cố lúc 11h, bản khôi phục có dữ liệu đến 10h30, reader hoạt động lại lúc 11h20. Cửa sổ có nguy cơ mất là 30 phút, thời gian khôi phục quan sát được là 20 phút. Đây là phép tính minh họa, chưa phải cam kết vận hành của dự án.
 
 ## Ví dụ chuyển một partition lên cloud
+
+Chỉ dùng phép thử này khi đánh giá object storage làm lake. Giai đoạn VM đầu tiên giữ nguyên filesystem trên volume.
 
 1. Chọn một ngày đóng có cả Binance, OKX và snapshot DeFi, lưu manifest đầu vào cùng version code. Chạy lại cùng dữ liệu ở hai môi trường.
 2. Thay thao tác đổi tên file local bằng quy trình ghi object có phiên bản, kiểm xong mới chuyển manifest được phép đọc. Thử ngắt trước khi chuyển manifest. Reader phải tiếp tục thấy bản cũ.

@@ -1,6 +1,6 @@
 # Kafka và Redpanda · Thiết kế cảnh báo nến 5 phút
 
-[Mục lục](README.md) · [Docker](docker-local.md#profile-streaming-và-ram) · [Gold](dbt/gold-plan.md)
+[Mục lục](README.md) · [Kế hoạch triển khai Phase 2](../tasks/phase2-streaming-plan.md) · [Docker](docker-local.md#profile-streaming-và-ram) · [Baseline Gold](../dbt/models/gold/asset_baseline_7d.sql)
 
 **Đã có** cấu hình broker, [khởi tạo topic](../infra/topics.ps1), [baseline 7 ngày](../dbt/models/gold/asset_baseline_7d.sql) do Hourly công bố và phần hiển thị Radar. **Đang thiết kế** producer, consumer, bảng cảnh báo và gửi thông báo. Các bước bên dưới mô tả kiến trúc đích. Giao diện chỉ hiện cảnh báo nếu có nguồn `serving.realtime_alerts`.
 
@@ -21,7 +21,9 @@
 
 ## 2. Kiến trúc Mini-Lambda Pattern (Kết hợp Batch Gold + Realtime Stream)
 
-Điểm "ăn tiền" nhất về mặt tư duy Data Engineering của Phase 2 là **Mini-Lambda Pattern**: tầng Streaming **không** tự lưu và tính lại lịch sử 7 ngày trong bộ nhớ (vừa nặng vừa khó phục hồi khi restart), mà **join trực tiếp sự kiện realtime `5m` với bảng nền `asset_baseline_7d` do tầng Batch `1h` tính sẵn mỗi giờ**.
+Batch Hourly tính mức tham chiếu 7 ngày. Worker chạy liên tục, nhận cập nhật WebSocket và chỉ đánh giá khi nến 5 phút đóng. Airflow không cần tạo một DAG run mỗi 5 phút. Với 50 mã hoạt động đủ ngày UTC, dự kiến 50 × 288 = **14.400 khóa nến/ngày**. Số cảnh báo có thể bằng 0.
+
+Ví dụ nến BTCUSDT mở 08:00, đóng lúc 08:05 UTC. Ghép baseline đã công bố và không chứa nến đó. Nếu đủ điều kiện, detector ghi cảnh báo và yêu cầu gửi trong cùng giao dịch. Web Serving [tự tải lại sau 60 giây](../web/frontend/src/main.tsx) khi đang hoạt động. Đo riêng thời gian từ đóng nến đến ghi DB, đến webhook và đến lúc người xem thấy trên web.
 
 ```mermaid
 ---
@@ -36,7 +38,8 @@ sequenceDiagram
     participant P as ws-producer (Python)
     participant RP as Redpanda / Kafka
     participant D as anomaly-detector (Consumer Group)
-    participant TG as Telegram / Discord + Tab 2 UI
+    participant N as Outbox notifier
+    participant TG as Telegram hoặc Discord
 
     BATCH->>PG: Công bố asset_baseline_7d cùng bản Hourly
     Note over WS,P: 1 kết nối multiplexed gộp 50 stream @kline_5m
@@ -48,10 +51,12 @@ sequenceDiagram
     alt Message hỏng schema / lỗi parse
         D->>RP: Đẩy vào topic dlq.kline_5m (kèm error headers)
     else Nến hợp lệ & vượt ngưỡng bất thường
-        D->>PG: Upsert serving.realtime_alerts (ON CONFLICT idempotent)
-        D->>TG: Gửi cảnh báo tức thời (có cooldown 15 phút/mã)
+        D->>PG: Ghi state.realtime_alerts và outbox trong một giao dịch
     end
-    D->>RP: Manual commit offset SAU KHI ghi DB / DLQ thành công
+    D->>RP: Commit liên tục sau khi xử lý hoặc DLQ xác nhận
+    N->>PG: Nhận yêu cầu đang chờ
+    N->>TG: Gửi theo cooldown 15 phút mỗi mã
+    N->>PG: Ghi nhận kết quả gửi
 ```
 
 ---
@@ -130,17 +135,17 @@ PRODUCER_CONFIG = {
 - `group.id = "anomaly-detector"`
 - `enable.auto.commit = False` (xác nhận sau khi xử lý thành công).
 - `auto.offset.reset = "latest"` (khi thiếu offset hợp lệ sẽ bắt đầu ở cuối, cần cơ chế bù nếu muốn đọc lịch sử).
-- **Trình tự dự kiến cho cảnh báo** `poll()` → validate Pydantic (`Decimal`) → đối chiếu cache `asset_baseline_7d` → ghi `serving.realtime_alerts` bằng `INSERT ... ON CONFLICT (symbol, bar_ts, alert_type) DO UPDATE` → gửi Telegram (chỉ khi dòng mới chèn và qua bộ lọc cooldown 15 phút) → **xác nhận vị trí đã xử lý liên tục trên từng partition**.
+- **Cảnh báo hợp lệ.** Kiểm schema, mapping và baseline, ghi `state.realtime_alerts` cùng outbox trong một transaction. Commit offset liên tục sau khi transaction thành công. Notifier gửi riêng. Nếu DB hoặc broker mất kết nối, tạm dừng partition bị ảnh hưởng và thử lại, giữ nguyên offset chưa xử lý.
 - Nếu message sai schema hoặc lỗi không phục hồi sau 3 lần thử → ghi nguyên payload + `error_reason` + `original_offset` vào **`dlq.kline_5m`** rồi mới commit offset để không làm kẹt (poison pill) cả partition.
 
 ### Hợp đồng giữa Gold và consumer
 
-Một message hợp lệ vẫn chưa đủ để phát cảnh báo. Cần nối đúng mã, đúng đơn vị và đúng phiên bản baseline. Các bước sau diễn giải [mẫu Gold mục 6.3](dbt/gold-plan.md#63-dbtmodelsgoldasset_baseline_7dsql).
+Đối chiếu với [SQL hiện hành](../dbt/models/gold/asset_baseline_7d.sql). Các điều kiện dưới đây dành cho detector dự kiến.
 
 1. **Chuẩn hóa mã.** Key phía broker trong ví dụ là `BTCUSDT`, mã nội bộ là `BTC`. Dùng mapping Binance của danh mục có hiệu lực. Không cắt cố định bốn ký tự của mọi instrument.
-2. **Chọn đúng thời điểm.** Ghi nhận mốc nến giờ `as_of_bar_ts`, thời gian công bố và phiên bản baseline. Chỉ dùng bản có sẵn tại thời điểm tính tín hiệu. Nếu phát lại quá khứ, lấy baseline tương ứng lịch sử thay vì bản mới nhất hôm nay.
-3. **Kiểm độ phủ.** Mẫu Gold nhìn lại 168 giờ. Có từ 120 giờ hợp lệ thì gắn `READY`, dưới đó là `WARMUP`. Đây là ngưỡng đề xuất. Cờ READY chưa đảm bảo nến cuối của từng mã còn mới vì mốc neo tính chung.
-4. **Kiểm công thức.** `avg_vol_5m_usd` trong bản thảo lấy trung bình quote volume giờ chia 12. Đây là **ước lượng theo giờ**, chưa đo phân phối volume 5 phút thực. Với BTCUSDT, giá trị gốc tính bằng USDT. Nếu chưa quy đổi, phải công bố rõ đơn vị trước khi sử dụng nhãn USD.
+2. **Chọn đúng thời điểm.** Dùng bản đã công bố tại lúc quyết định. Với `bar_ts` là giờ mở nến 5m và `as_of_bar_ts` là giờ mở nến 1h, yêu cầu `as_of_bar_ts + 1h ≤ bar_ts`. Đề xuất tuổi tính từ giờ mở baseline đến `bar_ts` tối đa 3 giờ. TTL cache 15 phút không thay thế kiểm tuổi. Thiếu phiên bản lịch sử phù hợp khi bù thì ghi thiếu bằng chứng, không lấy baseline tương lai.
+3. **Kiểm độ phủ.** Model hiện có gắn `READY` khi đủ 120 trong 168 giờ, còn lại là `WARMUP`. Mốc neo tính chung. Kiểm thêm nến hợp lệ gần nhất từng mã và dừng phát tín hiệu nếu không xác minh được độ mới.
+4. **Kiểm công thức.** `avg_vol_5m_usd` là trung bình quote volume giờ chia 12. Đây là ước lượng, với BTCUSDT đơn vị gốc là USDT. Không tính RVOL khi nền thiếu hoặc không dương.
 5. **Xử lý kết quả.** Nến hợp lệ không trúng luật vẫn được coi là xử lý xong. Với sự kiện thiếu baseline tạm thời, phân biệt trường hợp đang khởi tạo, dữ liệu đến muộn và mapping sai. Tránh kích hoạt tín hiệu bằng giá trị nền giả.
 
 | Điểm dừng | Khi consumer chạy lại | Cách nghiệm thu đề xuất |
@@ -162,31 +167,27 @@ So sánh nến `5m` vừa đóng với `asset_baseline_7d` (`avg_vol_5m_usd`, `a
 | `VOL_SPIKE` (Iceberg Absorption) | `rvol >= 3.5` **VÀ** `abs(ret_5m) < 0.6%` | 🟡 Watch | Thanh khoản nổ lớn nhưng giá bị ghìm chặt (hấp thụ lệnh lớn) |
 | `SELL_CLIMAX` | `rvol >= 3.0` **VÀ** `ret_5m <= -1.8%` **VÀ** `taker_buy_ratio <= 0.38` | 🔴 High | Bán tháo chủ động đột biến (cảnh báo rủi ro / rũ hàng) |
 
-### 5.3 Bảng Serving Realtime trên Postgres (`serving.realtime_alerts`)
+### 5.3 Hợp đồng ghi và đọc cảnh báo
 
-```sql
-CREATE TABLE IF NOT EXISTS serving.realtime_alerts (
-  symbol           text NOT NULL,
-  bar_ts           timestamptz NOT NULL,
-  alert_type       text NOT NULL,          -- VOL_BREAKOUT | STEALTH_ACCUM | VOL_SPIKE | SELL_CLIMAX
-  severity         text NOT NULL,          -- HIGH | WATCH
-  close_price      numeric(28, 10) NOT NULL,
-  ret_5m_pct       numeric(10, 4) NOT NULL,
-  quote_vol_5m     numeric(28, 10) NOT NULL,
-  rvol_vs_7d       numeric(10, 2) NOT NULL,
-  taker_buy_ratio  numeric(6, 4) NOT NULL,
-  detected_at      timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (symbol, bar_ts, alert_type)
-);
-CREATE INDEX IF NOT EXISTS idx_realtime_alerts_detected_at
-  ON serving.realtime_alerts (detected_at DESC);
-```
+Thiết kế theo [kế hoạch S1–S2](../tasks/phase2-streaming-plan.md). Chưa có migration cho Radar trong [sql/serving](../sql/serving/).
 
-Đây là DDL đề xuất. So độ chính xác `numeric(28,10)` với hợp đồng Bronze `DECIMAL(38,18)` trước khi triển khai. Kiểm giá cực nhỏ, giá trị bị làm tròn, đơn vị của `ret_5m_pct` và cờ cảnh báo khi baseline thiếu.
+| Đích dự kiến | Hợp đồng |
+|---|---|
+| `state.realtime_alerts` | Một dòng cho mỗi `(symbol, bar_ts, alert_type)`. Giữ giá và quote volume dạng `numeric(38,18)`, mốc phát hiện, phiên bản luật và tham chiếu Hourly. Dùng tỷ lệ dạng thập phân khi tính, `ret_5m_pct` theo điểm phần trăm khi hiển thị |
+| `state.alert_deliveries` | Khóa chống trùng bền vững theo sự kiện và kênh, kiểm cooldown cùng giao dịch. Replay sau 15 phút vẫn không tạo yêu cầu mới cho cùng cảnh báo |
+| `serving.realtime_alerts` | View chỉ đọc cho dashboard. [Truy vấn hiện có](../dashboard/data.py) lấy tối đa 100 dòng mới nhất gồm `symbol`, `bar_ts`, `alert_type`, `severity`, `close_price`, `rvol_vs_7d`, `detected_at` |
+
+Bốn luật là giả thuyết cần đo. Các tên như “gom” chỉ mô tả mẫu hình quan sát được, chưa xác nhận động cơ của người giao dịch.
 
 ## 6. Giám sát và phục hồi
 
 - **Consumer lag** đo khoảng cách giữa vị trí xử lý và cuối partition. Kiểm thêm thời điểm event cuối vì lag bằng 0 vẫn có thể do producer đã ngừng. Ngưỡng thử nghiệm là trên 50 message hoặc 15 phút không có sự kiện.
-- **Ngắt WebSocket** cần so mốc 5 phút cuối với giờ thực, phát hiện khoảng trống và quyết định bù. Batch 1h/1d vẫn có thể chạy độc lập nhưng không khôi phục được trình tự nến 5 phút đã mất.
+- **Ngắt WebSocket.** Theo dõi mốc nến đóng liên tục riêng từng cặp. Khi reconnect, lấy bù REST 5m từ kỳ kế tiếp đến biên đóng gần nhất, gộp với WS theo sàn, cặp, khung và giờ mở UTC. Nếu hai payload cùng khóa khác giá trị, lưu bằng chứng và đối soát trước khi dùng. Không phát thông báo cũ khi replay. Offset của broker và watermark giờ/ngày không thay được mốc này.
 - **Broker local** có một replica. Nếu mất volume, cần nguồn phục hồi khác. Thời gian giữ message có thể ngắn hơn dự kiến khi chạm giới hạn dung lượng.
 - **Thử nghiệm trước khi bật** gồm duplicate, timeout DB, DLQ chưa xác nhận, crash giữa ghi DB và commit, baseline cũ và khởi động lại sau thời gian retention. Xem [profile streaming và RAM](docker-local.md#profile-streaming-và-ram) trước khi dùng broker.
+
+## 7. Mở rộng sau khi 5m ổn định
+
+[P7](../tasks/roadmap.md) thử nến đóng 1m làm cảnh báo sớm, 5m xác nhận, 15m kiểm tính liên tục. Với 50 mã, 1m có 72.000 khóa/ngày, gấp 5 lần 5m. Giữ 1h và 1d làm bối cảnh. Dùng một nguồn 1m nếu tái tạo đúng OHLCV và volume mua cho 5m/15m, đủ 5 hoặc 15 kỳ liên tiếp theo biên UTC. Thiếu kỳ thì bù hoặc đánh dấu thiếu. So từng khóa với nến chuẩn của sàn trước khi thay nguồn.
+
+Nếu cần nghiên cứu, thiết kế lưu nến đóng riêng trong Parquet trước khi hết retention broker. Đo dung lượng và tránh tranh khóa với batch. Khi đủ lịch sử, thử baseline trực tiếp từ nến 5m đã có trước thời điểm quyết định. So với bản chia 12 trên cùng cửa sổ, cùng định nghĩa tín hiệu sai và chi phí xử lý. Giữ bản 5m ban đầu nếu kết quả chưa thuyết phục.
