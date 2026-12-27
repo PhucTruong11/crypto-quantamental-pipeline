@@ -15,6 +15,8 @@ actual as (
 select e.symbol, e.metric_date, a.symbol as observed
 from expected e full join actual a using (symbol, metric_date)
 where e.symbol is null or a.symbol is null or a.n <> 1
+   or (select max(bar_date) from {{ ref('fact_price_daily') }})
+      is distinct from date '{{ end }}' - 1
    or a.tvl_usd < 0 or a.fees_usd < 0
    or (a._ingested_at is not null and a._ingested_at::date <= a.metric_date)
    {% for k in ['tvl', 'fees', 'revenue'] %}
