@@ -12,6 +12,15 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-27 — Lịch sử DefiLlama 90 ngày trong DAG Daily
+
+**Đã triển khai và kiểm chứng trên Docker local.** [Daily](infra/dags/crypto_quant_batch_daily.py) chạy `ingest_defillama_history` sau `dbt_daily_tests`, rồi `dbt_defillama_history` trước `publish_daily`. Lượt này chạy riêng ba task đó bằng Airflow, giữ scheduler tắt và các DAG Crypto tạm dừng. Cron Daily vẫn là 00:15 UTC.
+
+- **Nguồn và kỳ dữ liệu** · [Bước nạp](src/ingestion/defillama_history.py) thu 117 phản hồi DefiLlama cho TVL, phí và doanh thu bằng USD. Đã kiểm checksum 236 tệp theo `.local/phase1a/2026-12-05/lake/history/defillama/2026-12-27/manifest.json`. Đầu vào có 5.950 khóa `(symbol, metric_date)` trong 119 ngày, gồm 29 ngày để tính tổng trượt. Cả 5.900 khóa giao với bản trước giữ nguyên.
+- **Gold và Serving** · [Kiểm tra dbt](dbt/tests/assert_defillama_history.sql) đạt. Đã đối chiếu 18.000 tổng trượt 7 và 30 ngày. Bản Daily `daily-20261227T040000Z-d27feb7a9d23` có 4.500 khóa duy nhất trong khoảng UTC `[2026-09-28, 2026-12-27)`, giữ nguyên 4.450 dòng cũ và thêm 50 dòng ngày 26/12. Có 3.510 khóa có ít nhất một chỉ số và 3.321 khóa đủ cả ba. Hourly và Ops giữ nguyên phiên bản.
+- **Độ phủ** · Ngày 26/12 có 37 mã đủ ba chỉ số, ONDO thiếu TVL, METIS thiếu doanh thu và 11 mã chưa ánh xạ. Giữ NULL cho chỉ số thiếu. Lịch sử hồi cứu tách riêng với 250 dòng snapshot thực thu trong 5 ngày, vẫn còn 18 ngày thiếu snapshot. Khi chuyển ngày, các dòng cũ có cùng ánh xạ được giữ nguyên nên dữ liệu nguồn cập nhật muộn chưa tự thay thế giá trị đã lưu.
+- **Kiểm chứng** · 142 kiểm thử Python đạt, 4 bỏ qua. Chạy lại 13 kiểm thử liên quan khi rà soát, tất cả đạt. Đối chiếu khóa và các cột chung của 14 view Serving với Gold và Ops, không phát hiện sai khác. QuantVision hiển thị 90 ngày và số liệu ngày đầu, ngày cuối khớp API. Xem [quy trình chạy lại](docs/airflow_orchestration_design.md#lịch-sử-defillama-trong-daily).
+
 ## 2026-12-26 — Chốt sổ lúc 14:55 giờ Việt Nam
 
 **Đã kiểm chứng đến 07:00 UTC, không bao gồm nến mở lúc 07:00.** Lượt Hourly 07:05 đã nạp đủ 50 mã. Không gọi lại API nguồn, không ghi lại snapshot DeFi và không thay đổi watermark. DAG thủ công `crypto_quant_close_20261226` chạy qua Docker từ 07:53:47 đến 07:55:33 UTC. Ba bước audit Bronze, kiểm độ mới và dựng lại Gold đều đạt ngay lần đầu. Đã tạm dừng và đưa DAG này ra khỏi thư mục quét, giữ nguyên lịch hiện hữu.

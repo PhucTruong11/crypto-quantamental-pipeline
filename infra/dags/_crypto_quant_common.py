@@ -25,11 +25,12 @@ HOURLY_CUTOFF = (
     "{% else %}{{ (data_interval_end or logical_date or dag_run.run_after)"
     ".in_timezone('UTC').start_of('hour').strftime('%Y-%m-%dT%H:00:00Z') }}{% endif %}"
 )
-DAILY_CUTOFF = (
-    "{% if params.cutoff_utc %}{{ params.cutoff_utc }}"
+DAILY_DATE = (
+    "{% if params.cutoff_utc %}{{ params.cutoff_utc[:10] }}"
     "{% else %}{{ (data_interval_end or logical_date or dag_run.run_after)"
-    ".in_timezone('UTC').start_of('day').strftime('%Y-%m-%dT00:00:00Z') }}{% endif %}"
+    ".in_timezone('UTC').strftime('%Y-%m-%d') }}{% endif %}"
 )
+DAILY_CUTOFF = DAILY_DATE + "T00:00:00Z"
 
 
 def docker_task(
@@ -44,7 +45,7 @@ def docker_task(
     extra_env=None,
     **kwargs,
 ):
-    """Create a BudgetDockerOperator with least-privilege mounts (rw | dbt | publish | ro | backup)."""
+    """Create a BudgetDockerOperator with least-privilege mounts."""
     for forbidden in ("mem_limit", "cpus", "pool", "pool_slots"):
         if forbidden in kwargs:
             raise ValueError(f"{forbidden} is managed by resources.json")
@@ -55,6 +56,8 @@ def docker_task(
             Mount("/data/lake", LAKE_HOST, type="bind"),
             Mount("/data/duckdb", DUCKDB_HOST, type="bind"),
         ]
+    elif mode == "history":
+        mounts.append(Mount("/data/lake", LAKE_HOST, type="bind"))
     elif mode == "dbt":
         # dbt only reads Parquet lake and writes DuckDB; no database credentials are mounted.
         mounts += [

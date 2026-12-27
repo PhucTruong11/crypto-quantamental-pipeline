@@ -84,14 +84,20 @@ flowchart TD
 
 ## Bốn DAG theo lịch
 
-Tên thật có tiền tố `crypto_quant_`. Kiểm tra trạng thái pause và scheduler trên Airflow trước khi vận hành. Hai batch kết thúc ở DuckDB, chưa có bước publish sang Serving.
+Tên thật có tiền tố `crypto_quant_`. Kiểm tra trạng thái pause và scheduler trên Airflow trước khi vận hành. Hai batch công bố sang Serving sau khi các bước kiểm tra đạt.
 
 | Luồng | Cron UTC | Trình tự và giới hạn |
 |---|---|---|
-| [batch_hourly](../infra/dags/crypto_quant_batch_hourly.py) | `5 * * * *` | Binance 1h → audit → freshness 1h → Cosmos `+tag:hourly` → `dbt_hourly_tests` → `refresh_ops_hourly` |
-| [batch_daily](../infra/dags/crypto_quant_batch_daily.py) | `15 0 * * *` | Nhập snapshot chờ → Binance, OKX và DeFi → audit → freshness → Cosmos `+tag:daily +tag:ops` → `dbt_daily_tests` |
+| [batch_hourly](../infra/dags/crypto_quant_batch_hourly.py) | `5 * * * *` | Binance 1h → audit → freshness 1h → Cosmos `+tag:hourly` → `dbt_hourly_tests` → `refresh_ops_hourly` → `publish_hourly` |
+| [batch_daily](../infra/dags/crypto_quant_batch_daily.py) | `15 0 * * *` | Nhập snapshot chờ → Binance, OKX và DeFi → audit → freshness → Cosmos `+tag:daily +tag:ops` → `dbt_daily_tests` → `ingest_defillama_history` → `dbt_defillama_history` → `publish_daily` |
 | `watchdog` | `30 * * * *` | Đọc bảng Ops và audit trên DuckDB. Kiểm độ trễ từng mã và tuổi lần đánh giá. |
 | `maintenance` | `0 2 * * *` | Kiểm dung lượng, backup và khả năng khôi phục dữ liệu Crypto. Giữ nguyên metadata Airflow dùng chung |
+
+### Lịch sử DefiLlama trong Daily
+
+Với ngày chốt D theo UTC, [bước nạp lịch sử](../src/ingestion/defillama_history.py) lưu 119 ngày tại `history/defillama/D` trong lake. 29 ngày đầu dùng để tính tổng trượt. Serving hiển thị từ D−90 đến D−1. Dữ liệu hồi cứu tách riêng với snapshot thực thu. Chỉ số thiếu giữ nguyên NULL.
+
+Khi chạy lại cùng D, task kiểm tra checksum và danh sách mã rồi dùng lại bản đã lưu. Khi chuyển sang ngày kế tiếp, task giữ các dòng trùng ngày nếu ánh xạ không đổi. Model lịch sử nằm ngoài manifest Cosmos tĩnh. Bước dbt riêng [kiểm tra](../dbt/tests/assert_defillama_history.sql) khóa mã/ngày và ngày cuối của bảng giá trước khi cho phép công bố Daily.
 
 ### Đọc graph Cosmos và xử lý tranh chấp DuckDB
 

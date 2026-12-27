@@ -305,7 +305,9 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
             ("audit_bronze", "freshness_daily"),
             ("freshness_daily", "dbt_daily"),
             ("dbt_daily", "dbt_daily_tests"),
-            ("dbt_daily_tests", "publish_daily"),
+            ("dbt_daily_tests", "ingest_defillama_history"),
+            ("ingest_defillama_history", "dbt_defillama_history"),
+            ("dbt_defillama_history", "publish_daily"),
         ],
         "crypto_quant_watchdog": [],
         "crypto_quant_maintenance": [],
@@ -404,6 +406,15 @@ def test_least_privilege_mounts_and_network_isolation(monkeypatch):
     def mount_map(task):
         return {m.target: m.read_only for m in task.kwargs["mounts"]}
 
+    daily = dags["crypto_quant_batch_daily"].tasks
+    history = daily["ingest_defillama_history"]
+    assert mount_map(history) == {"/run/crypto/settings.env": True, "/data/lake": False}
+    assert history.resource_stage == "ingest"
+    build = daily["dbt_defillama_history"]
+    assert mount_map(build) == {"/run/crypto/settings.env": True, "/data/lake": True, "/data/duckdb": False}
+    assert build.kwargs["network_mode"] == "none"
+    assert "assert_defillama_history" in build.kwargs["command"]
+
     for dag_id, task_id, expected_net in [
         ("crypto_quant_batch_hourly", "audit_bronze", "none"),
         ("crypto_quant_batch_hourly", "freshness_hourly", "none"),
@@ -486,6 +497,14 @@ def test_cutoff_jinja_templates_handle_scheduled_manual_and_override(monkeypatch
     assert hourly_tpl.render(**ctx_override) == "2026-12-24T04:00:00Z"
 
     dags, _, _ = _load_dags(monkeypatch)
+    daily = dags["crypto_quant_batch_daily"].tasks
+    capture = daily["ingest_defillama_history"].kwargs["command"]
+    build = daily["dbt_defillama_history"].kwargs["command"]
+    for ctx in (ctx_manual, ctx_sched, ctx_override):
+        end = env.from_string(capture[capture.index("--end") + 1]).render(**ctx)
+        assert end == "2026-12-24"
+        assert json.loads(env.from_string(build[-1]).render(**ctx))["defillama_history_end"] == end
+        assert env.from_string(common.DAILY_CUTOFF).render(**ctx) == end + "T00:00:00Z"
     freshness_cmd = dags["crypto_quant_batch_daily"].tasks["freshness_daily"].kwargs["command"]
     daily_vars_tpl = env.from_string(freshness_cmd[freshness_cmd.index("--vars") + 1])
     on_time_run = types.SimpleNamespace(
