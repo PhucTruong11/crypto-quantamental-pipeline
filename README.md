@@ -8,20 +8,19 @@ Hướng phân tích **quantamental** kết hợp đặc điểm định lượn
 
 ## Tiến độ
 
-Ingestion đã ghi Raw và Bronze Parquet cho danh mục 50 mã, có watermark, replay 0-HTTP và lịch sử thay đổi danh mục. Trên DuckDB, **cả tầng Bronze lẫn tầng Silver** (4 Bronze views, Seed 50 mã, SCD2 Snapshot `snap_dim_asset`, 4 bảng Silver incremental Receipt Guard, `dim_asset`, `dim_time_spine_1h`, 3 generic test offline và 8 singular test) đã triển khai và kiểm chứng `PASS=174 WARN=0 ERROR=0` qua 2 lượt build trên lake `12/12/2026`.
+Ingestion đã ghi Raw và Bronze Parquet cho danh mục 50 mã, có watermark PostgreSQL, replay 0-HTTP và lịch sử thay đổi danh mục. Trên DuckDB, toàn bộ tầng **Bronze, Silver, Gold và Ops** (4 Bronze views, Seed 50 mã, SCD2 Snapshot `snap_dim_asset`, 6 bảng Silver, 11 bảng Gold gồm `fact_defillama_history` hồi cứu 90 ngày, 2 bảng `ops_*` và Freshness 2 lớp) đã triển khai và kiểm chứng **403/405 mục đạt, 2 cảnh báo (`main_audit`), 0 lỗi** tại mốc chốt `26/12/2026 07:00 UTC`. 5 DAG Airflow (`crypto_quant_*`, gồm Cosmos `DbtTaskGroup` 23 node cho daily) đã vận hành và nghiệm thu trên shared `airflow-platform`.
 
-Gold đã có dữ liệu trên máy phát triển. [Dashboard Streamlit](dashboard/README.md) hỗ trợ xem thử trên bản sao Parquet do người dùng tạo từ catalog Gold. Bản xem thử không đi kèm dữ liệu trong Git. Cần nghiệm thu freshness và công bố PostgreSQL Serving trước khi đưa vào vận hành.
+[Dashboard Streamlit](dashboard/README.md) và [QuantVision](web/README.md) (React + FastAPI với 20 màn hình thị trường, phân tích Quant và hệ thống, hỗ trợ tiếng Việt/English, bố cục kéo thả và sơ đồ luồng dữ liệu tương tác) đã hỗ trợ cả bản xem thử cục bộ (`preview`) lẫn **PostgreSQL Serving (Write–Audit–Publish)** qua `crypto_quant_reader` ([sql/serving/](sql/serving/), [src/load/](src/load/), đã kiểm chứng E2E trên PostgreSQL 16 cô lập và nối `publish_hourly`/`publish_daily` vào DAG Airflow). Bản xem thử không đi kèm dữ liệu trong Git.
 
-[QuantVision](web/README.md) là web dashboard React và FastAPI với 20 màn hình thị trường, phân tích Quant và hệ thống. Web có giao diện kính, tùy chọn tiếng Việt và English, bố cục kéo thả và sơ đồ luồng dữ liệu tương tác. Cả hai dashboard chỉ đọc dữ liệu. Sơ đồ minh họa thiết kế, trạng thái vận hành chỉ hiển thị khi nguồn cung cấp bằng chứng tương ứng.
+| Dữ liệu đã kiểm | Số mã | 05/12 | 12/12 | 26/12 (07:00 UTC) |
+|---|---:|---:|---:|---:|
+| Binance spot USDT, nến giờ (`1h`) | 50 | 8.400 | 17.200 | 108.350 |
+| Binance spot USDT, nến ngày (`1d`) | 50 | 18.250 | 18.600 | 19.300 |
+| OKX spot USDT, nến ngày UTC (`1Dutc`) | 47 | 16.948 | 17.277 | 17.935 |
+| DefiLlama, snapshot theo ngày nhận | 50 | 50 | 100 | 200 |
+| DefiLlama, lịch sử hồi cứu 90 ngày (tách riêng) | 50 | — | — | 4.500 |
 
-| Dữ liệu đã kiểm | Số mã | Số dòng (05/12) | Số dòng (12/12) |
-|---|---:|---:|---:|
-| Binance spot USDT, nến giờ | 50 | 8.400 | 17.200 |
-| Binance spot USDT, nến ngày | 50 | 18.250 | 18.600 |
-| OKX spot USDT, nến ngày UTC | 47 | 16.948 | 17.277 |
-| DefiLlama, snapshot theo ngày nhận | 50 | 50 | 100 |
-
-OKX có 47 mapping và lịch sử TAO bắt đầu từ ngày niêm yết (12/17.277 cặp giá đóng cửa lệch > 1% giữa hai sàn). Các metric DefiLlama thiếu vẫn giữ NULL kèm lý do. [Nghiệm thu 05/12](docs/reports/phase-1a-acceptance-2026-12-05.md) · [Nhật ký catch-up 12/12](HISTORY.md)
+OKX có 47 mapping và lịch sử TAO bắt đầu từ ngày niêm yết (`14/17.935` cặp giá đóng cửa lệch > 1% giữa hai sàn, lưu trong `main_audit`). Các metric DefiLlama thiếu giữ NULL kèm lý do; 200 snapshot thực thu được tách riêng với `fact_defillama_history` để chống look-ahead. [Nghiệm thu 05/12](docs/reports/phase-1a-acceptance-2026-12-05.md) · [Nhật ký chốt sổ 26/12](HISTORY.md) · [Lộ trình tiếp theo](tasks/roadmap.md)
 
 ## Insight mà project hướng tới
 
@@ -41,9 +40,9 @@ Danh mục dự kiến gồm Layer1, Layer2, DeFi, Infrastructure và Payments/M
 
 [![Crypto & DeFi Quantamental Platform: overview — toàn cảnh 3 lớp Data Platform (DP1–DP4 và làn streaming 5 phút), Analytics/UI & Replay, Observability/Cloud Promotion và 7 trụ cột hạ tầng dùng chung.](docs/diagrams/04-overview.png)](docs/diagrams/04-overview.svg)
 
-Sơ đồ mô tả **kiến trúc đích hoàn chỉnh** kèm nhãn phân biệt phần đã nghiệm thu (`Phase 1A + Bronze + Silver`) với các phase kế tiếp (`Gold/Freshness/Serving`, `Phase 2` streaming 5 phút và `Phase 3` Cloud).
+Sơ đồ mô tả **kiến trúc đích hoàn chỉnh** kèm nhãn phân biệt phần đã nghiệm thu (`Phase 1A + Bronze/Silver/Gold/Ops + Airflow/Cosmos`) với các phase kế tiếp (`Serving WAP`, `Phase 2` streaming 5 phút và `Phase 3` Cloud).
 
-[Mở Overview dạng vector](docs/diagrams/04-overview.svg) · [System diagram (25 luồng)](docs/diagrams/05-system-diagram.svg) · [Deployment Local → Cloud](docs/diagrams/06-deployment-topology.svg) · [CI/CD, WAP & Fault Recovery](docs/diagrams/07-ci-cd-recovery.svg) · [Lộ trình Bronze → Silver/Gold](docs/diagrams/09-current-bronze-and-silver-gold-plan.svg) · [Tất cả sơ đồ](docs/diagrams/README.md)
+[Mở Overview dạng vector](docs/diagrams/04-overview.svg) · [System diagram (25 luồng)](docs/diagrams/05-system-diagram.svg) · [System diagram chi tiết](docs/diagrams/10-system-diagram-detailed.svg) · [Deployment Local → Cloud](docs/diagrams/06-deployment-topology.svg) · [CI/CD, WAP & Fault Recovery](docs/diagrams/07-ci-cd-recovery.svg) · [Tất cả sơ đồ](docs/diagrams/README.md)
 
 | Phân vùng | Trách nhiệm và ranh giới |
 |---|---|

@@ -15,6 +15,7 @@ with DAG(
     max_active_tasks=1,
     params={
         "max_lag_hours": Param(3, type="integer", minimum=1),
+        "max_daily_release_lag_hours": Param(30, type="integer", minimum=1),
         "as_of_utc": Param(
             "",
             type="string",
@@ -30,10 +31,12 @@ with DAG(
         [
             "python", "-m", "src.ops.watchdog",
             "--max-lag-hours", "{{ params.max_lag_hours }}",
+            "--max-daily-release-lag-hours", "{{ params.max_daily_release_lag_hours }}",
             "--as-of", "{{ params.as_of_utc }}",
+            "--check-serving",
         ],
         mode="ro",
-        network="none",
+        network="laplaptech-lab",
         timeout_minutes=5,
         retries=0,
     )

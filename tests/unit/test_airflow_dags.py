@@ -297,6 +297,7 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
             ("freshness_hourly", "dbt_hourly"),
             ("dbt_hourly", "dbt_hourly_tests"),
             ("dbt_hourly_tests", "refresh_ops_hourly"),
+            ("refresh_ops_hourly", "publish_hourly"),
         ],
         "crypto_quant_batch_daily": [
             ("import_pending_defi", "ingest_daily"),
@@ -304,6 +305,7 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
             ("audit_bronze", "freshness_daily"),
             ("freshness_daily", "dbt_daily"),
             ("dbt_daily", "dbt_daily_tests"),
+            ("dbt_daily_tests", "publish_daily"),
         ],
         "crypto_quant_watchdog": [],
         "crypto_quant_maintenance": [],
@@ -387,7 +389,7 @@ def test_duckdb_access_is_serialized_across_dags(monkeypatch):
             cmd = task.kwargs["command"]
             if task.task_id.startswith(("dbt_", "refresh_ops_")):
                 flag = "--exclusive"
-            elif task.task_id in {"verify_storage_and_backup", "check_pipeline_health"}:
+            elif task.task_id in {"verify_storage_and_backup", "check_pipeline_health", "publish_hourly", "publish_daily"}:
                 flag = "--shared"
             else:
                 assert cmd[0] != "flock"
@@ -402,12 +404,12 @@ def test_least_privilege_mounts_and_network_isolation(monkeypatch):
     def mount_map(task):
         return {m.target: m.read_only for m in task.kwargs["mounts"]}
 
-    for dag_id, task_id in [
-        ("crypto_quant_batch_hourly", "audit_bronze"),
-        ("crypto_quant_batch_hourly", "freshness_hourly"),
-        ("crypto_quant_batch_daily", "audit_bronze"),
-        ("crypto_quant_batch_daily", "freshness_daily"),
-        ("crypto_quant_watchdog", "check_pipeline_health"),
+    for dag_id, task_id, expected_net in [
+        ("crypto_quant_batch_hourly", "audit_bronze", "none"),
+        ("crypto_quant_batch_hourly", "freshness_hourly", "none"),
+        ("crypto_quant_batch_daily", "audit_bronze", "none"),
+        ("crypto_quant_batch_daily", "freshness_daily", "none"),
+        ("crypto_quant_watchdog", "check_pipeline_health", "laplaptech-lab"),
     ]:
         task = dags[dag_id].tasks[task_id]
         mounts = mount_map(task)
@@ -415,9 +417,27 @@ def test_least_privilege_mounts_and_network_isolation(monkeypatch):
         assert mounts["/run/crypto/reader.env"] is True
         assert mounts["/data/lake"] is True
         assert mounts["/data/duckdb"] is True
-        assert task.kwargs["network_mode"] == "none"
+        assert task.kwargs["network_mode"] == expected_net
         if task_id.startswith("freshness_"):
             assert task.kwargs["environment"]["DUCKDB_PATH"] == ":memory:"
+        if task_id == "check_pipeline_health":
+            assert "--check-serving" in task.kwargs["command"]
+
+    for dag_id, task_id, scope in [
+        ("crypto_quant_batch_hourly", "publish_hourly", "hourly"),
+        ("crypto_quant_batch_daily", "publish_daily", "daily"),
+    ]:
+        pub = dags[dag_id].tasks[task_id]
+        pub_mounts = mount_map(pub)
+        assert pub.resource_stage == "publish"
+        assert pub_mounts["/run/crypto/owner.env"] is True
+        assert "/run/crypto/reader.env" not in pub_mounts
+        assert "/data/lake" not in pub_mounts
+        assert pub_mounts["/data/duckdb"] is True
+        assert pub.kwargs["network_mode"] == "laplaptech-lab"
+        cmd = pub.kwargs["command"]
+        assert "src.load.cli" in cmd and "publish" in cmd
+        assert cmd[cmd.index("--scope") + 1] == scope
 
     refresh_ops = dags["crypto_quant_batch_hourly"].tasks["refresh_ops_hourly"]
     refresh_mounts = mount_map(refresh_ops)

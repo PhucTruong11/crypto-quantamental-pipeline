@@ -91,7 +91,18 @@ with DAG(
         retries=0,
     )
     dbt_daily, dbt_tests = cosmos_dbt("dbt_daily", ["+tag:daily", "+tag:ops"], DBT_VARS)
-    # [Chặng 2] Nối thêm publish_daily (stage="publish", python -m src.load.cli publish --scope daily)
-    # sau khi hoàn thiện sql/serving/ và WAP loader.
+    publish = docker_task(
+        "publish_daily",
+        "publish",
+        [
+            "python", "-m", "src.load.cli", "publish",
+            "--scope", "daily",
+            "--as-of", DAILY_AS_OF,
+            "--state-table-prefix", STATE_PREFIX,
+        ],
+        mode="publish",
+        network="laplaptech-lab",
+        retries=1,
+    )
 
-    import_pending >> ingest >> audit >> freshness >> dbt_daily >> dbt_tests
+    import_pending >> ingest >> audit >> freshness >> dbt_daily >> dbt_tests >> publish

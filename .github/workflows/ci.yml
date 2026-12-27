@@ -80,6 +80,14 @@ jobs:
             -e PGPASSWORD=ci-owner-only \
             -e LAKE_URI=file:///data/lake -e KAFKA_BOOTSTRAP=unused-ci \
             crypto-quant-runtime:ci
+      - name: Verify Serving DDL migration inside runtime image
+        run: |
+          docker run --rm --network host \
+            --memory 1g --memory-swap 1g --cpus 1 --pids-limit 256 \
+            -e PGHOST=127.0.0.1 -e PGPORT=5432 \
+            -e PGDATABASE=crypto_quant_dev -e PGUSER=crypto_quant_owner \
+            -e PGPASSWORD=ci-owner-only \
+            crypto-quant-runtime:ci python -m src.load.cli migrate
       - name: Check reader access and denied writes
         run: |
           docker run --rm --network host \
@@ -90,6 +98,16 @@ jobs:
             -e PGDATABASE=crypto_quant_dev -e PGUSER=crypto_quant_owner \
             -e PGPASSWORD=ci-owner-only \
             crypto-quant-runtime:ci python /ci/check_reader_permissions.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Run Serving WAP integration tests against disposable PostgreSQL
+        env:
+          CRYPTO_QUANT_TEST_PGHOST: "127.0.0.1"
+          CRYPTO_QUANT_TEST_PGPORT: "5432"
+        run: |
+          python -m pip install -r requirements-ci.txt -r web/backend/requirements.txt httpx==0.28.1
+          python -m pytest -q tests/integration/test_serving_wap_postgres.py
 
   secrets:
     name: Secrets

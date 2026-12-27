@@ -19,16 +19,16 @@ Hai cảnh báo vẫn mở sau nghiệm thu. Giữ severity `warn`, các giá tr
 
 ---
 
-## 1. Hiện trạng thực tế trên `main`
+## 1. Hiện trạng thực tế trên `main` (đồng bộ sau PR #35 · 26/12/2026)
 
 | Thành phần | Trạng thái | Ghi chú thực tế |
 |---|---|---|
-| **Ingestion** ([src/ingestion/](../src/ingestion/)) | Đã triển khai | Binance `1h`/`1d`, OKX `1d`, DefiLlama + [defillama_snapshot.py](../src/ingestion/defillama_snapshot.py) (chụp ngoài Docker + replay 0-HTTP). Lake hiện có `68.491` dòng Bronze (mốc `24/12/2026 04:00 UTC`). |
-| **dbt Bronze / Silver / Gold** ([dbt/models/](../dbt/models/)) | Đã triển khai | 20 model, 1 seed, 1 snapshot, 347 data test, 10 unit test (đã vá biên replay `< utc_date(reference_utc())`, beta BTC đủ cặp, `fundamental_freshness`, `main_audit`). |
-| **UI Preview** ([dashboard/](../dashboard/), [web/](../web/)) | Đã merge (PR #32) | Streamlit & QuantVision React/FastAPI đã chạy ở chế độ đọc bản sao cục bộ; chưa đọc PostgreSQL `serving` chính thức. |
-| **Ops & Freshness** ([dbt/models/ops/](../dbt/models/ops/)) | Chưa có (`.gitkeep`) | Chưa có `ops_symbol_freshness`, `ops_quality_summary`, `bronze/sources.yml`, integration test Silver/Gold trên CI. |
-| **Serving Loader (WAP)** ([src/load/](../src/load/), [sql/serving/](../sql/serving/)) | Chưa có (`.gitkeep`) | Chưa có DDL versioned theo `release_id`, loader DuckDB → PostgreSQL và giao dịch chuyển phiên bản cho `crypto_quant_reader`. |
-| **Airflow DAGs** ([infra/dags/](../infra/dags/)) | Đã tạo 4 file khung trống | Hiện mới có [crypto_quant_platform_check.py](../infra/dags/crypto_quant_platform_check.py); 4 DAG nghiệp vụ đang là file `0` byte, scheduler chung giữ tắt. |
+| **Ingestion** ([src/ingestion/](../src/ingestion/)) | Đã triển khai & nghiệm thu | Binance `1h`/`1d`, OKX `1d`, DefiLlama + [defillama_snapshot.py](../src/ingestion/defillama_snapshot.py) + cho phép `revenue_*` âm cho L2. Mốc chốt `26/12/2026 07:00 UTC`: `108.350` nến 1h (90 ngày), `19.300` nến 1d Binance, `17.935` nến 1d OKX, `200` snapshot DeFi + `4.500` dòng lịch sử hồi cứu tách riêng. |
+| **dbt Bronze / Silver / Gold / Ops** ([dbt/models/](../dbt/models/)) | Đã triển khai & nghiệm thu | Đủ Bronze, Silver, Gold (`fact_defillama_history`), Ops (`ops_symbol_freshness`, `ops_quality_summary`), Freshness 2 lớp (`bronze/sources.yml`, `assert_no_stale_active_symbols`). Rebuild chốt sổ đạt `403/405` mục, `2` cảnh báo `main_audit`, `0` lỗi. |
+| **Airflow DAGs + Cosmos** ([infra/dags/](../infra/dags/)) | Đã triển khai & nối WAP publish | Đủ 5 DAG (`platform_check`, `batch_hourly` gồm `refresh_ops_hourly` + `publish_hourly`, `batch_daily` với 23 Cosmos nodes + `publish_daily`, `watchdog --check-serving`, `maintenance`) dùng `BudgetDockerOperator`; đã kiểm chứng offline contract + chạy live trên `airflow-platform` (hiện đang dừng sạch). |
+| **UI Serving & Preview** ([dashboard/](../dashboard/), [web/](../web/)) | Đã nối hợp đồng Serving đầy đủ | Streamlit & QuantVision React/FastAPI đã khớp toàn bộ view `serving.*` (gồm `pipeline_health`, `feature_orderflow_daily`, `fact_defillama_history`) và kiểm chứng E2E qua `crypto_quant_reader` trên PostgreSQL 16 cô lập. |
+| **CI Silver/Gold & Idempotency** ([tests/integration/](../tests/integration/)) | Còn thiếu phần dbt Silver/Gold | Đã có `test_dbt_bronze.py`, `test_phase1a_pipeline.py` và `test_serving_wap_postgres.py` trên CI; còn thiếu `test_dbt_silver.py`, `test_dbt_gold_and_freshness.py` và `scripts/check_idempotency.py`. |
+| **Serving Loader (WAP)** ([src/load/](../src/load/), [sql/serving/](../sql/serving/)) | Đã triển khai & kiểm chứng cô lập | Đủ DDL `sql/serving/` (backing tables trong `state`, 15 views `serving.*`, `SELECT`-only cho `crypto_quant_reader`), CLI WAP `src/load/cli.py` (`migrate`/`publish`/`rollback`/`status`), kiểm chứng lỗi giữa chừng, retry, stale/collision, rollback và đối soát trên PostgreSQL 16 cô lập; chưa chạy publish vào `warehouse-laplaptech` thật khi Docker platform đang tắt. |
 | **Streaming Radar 5m** ([src/streaming/](../src/streaming/)) | Chưa có (`.gitkeep`) | Phase 2 (Binance WebSocket 5m → Redpanda → Detector → `serving.realtime_alerts`). |
 
 ---
@@ -80,11 +80,11 @@ flowchart LR
   - `sql/serving/`: migration DDL cho bảng dữ liệu theo `release_id`, bảng con trỏ `serving_releases`, các view phiên bản hiện hành (`serving.v_*` / `serving.pipeline_health`) và `ALTER DEFAULT PRIVILEGES` cấp `SELECT` cho `crypto_quant_reader`.
   - `src/load/`: CLI xuất Gold + Ops từ DuckDB → bảng staging PostgreSQL → kiểm đếm dòng/khóa/checksum → cập nhật `release_id` hiện hành trong **1 transaction**, chặn lượt cũ ghi đè lượt mới, hỗ trợ rollback về `release_id` trước đó.
   - Nối lớp đọc của [infra/runtime/ui.py](../infra/runtime/ui.py) / [web/](../web/) sang `serving` bằng đúng credential `crypto_quant_reader` (không chạm `owner.env`, `state` hay `airflow_meta`).
-- **Tiêu chí nghiệm thu (DoD):**
-  - [ ] Giả lập lỗi giữa bảng giá và bảng `screener_score`: reader vẫn thấy trọn vẹn cả hai bảng của `release_id` cũ.
-  - [ ] Retry cùng `release_id` không nhân đôi khóa; gửi `release_id` cũ hơn bị từ chối.
-  - [ ] Test quyền chứng minh `crypto_quant_reader` đọc được toàn bộ view `serving`, bị từ chối `INSERT`/`UPDATE`/`DELETE` và bị từ chối đọc schema `state`.
-  - [ ] Rollback về release trước hoạt động chỉ qua cập nhật con trỏ, không cần chạy lại ingestion.
+- **Tiêu chí nghiệm thu (DoD — đã kiểm chứng trên PostgreSQL 16 cô lập & container E2E):**
+  - [x] Giả lập lỗi giữa bảng giá và bảng `screener_score`: reader vẫn thấy trọn vẹn cả hai bảng của `release_id` cũ (`test_serving_wap_postgres.py`).
+  - [x] Retry cùng `release_id` không nhân đôi khóa; gửi `release_id` cũ hơn bị từ chối (`StaleReleaseError`), đổi payload cùng `release_id` đã công bố bị chặn (`ReleaseCollisionError`).
+  - [x] Test quyền chứng minh `crypto_quant_reader` đọc được toàn bộ 15 view `serving`, bị từ chối `INSERT`/`UPDATE`/`DELETE`/`CREATE` và bị từ chối đọc schema `state`.
+  - [x] Rollback về release trước hoạt động chỉ qua cập nhật con trỏ (`rollback_scope`), không cần chạy lại ingestion hay dbt.
 
 ---
 
