@@ -77,7 +77,18 @@ with DAG(
         network="none",
         retries=0,
     )
-    # [Chặng 2] Nối thêm publish_hourly (stage="publish", python -m src.load.cli publish --scope hourly)
-    # sau khi hoàn thiện sql/serving/ và WAP loader.
+    publish = docker_task(
+        "publish_hourly",
+        "publish",
+        [
+            "python", "-m", "src.load.cli", "publish",
+            "--scope", "hourly",
+            "--as-of", HOURLY_CUTOFF,
+            "--state-table-prefix", STATE_PREFIX,
+        ],
+        mode="publish",
+        network="laplaptech-lab",
+        retries=1,
+    )
 
-    ingest >> audit >> freshness >> dbt_hourly >> dbt_tests >> refresh_ops
+    ingest >> audit >> freshness >> dbt_hourly >> dbt_tests >> refresh_ops >> publish

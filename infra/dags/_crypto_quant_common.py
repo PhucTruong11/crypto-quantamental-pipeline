@@ -44,7 +44,7 @@ def docker_task(
     extra_env=None,
     **kwargs,
 ):
-    """Create a BudgetDockerOperator with least-privilege mounts (rw | dbt | ro | backup)."""
+    """Create a BudgetDockerOperator with least-privilege mounts (rw | dbt | publish | ro | backup)."""
     for forbidden in ("mem_limit", "cpus", "pool", "pool_slots"):
         if forbidden in kwargs:
             raise ValueError(f"{forbidden} is managed by resources.json")
@@ -60,6 +60,12 @@ def docker_task(
         mounts += [
             Mount("/data/lake", LAKE_HOST, type="bind", read_only=True),
             Mount("/data/duckdb", DUCKDB_HOST, type="bind"),
+        ]
+    elif mode == "publish":
+        # WAP publisher reads DuckDB read-only and writes PostgreSQL Serving via owner credentials.
+        mounts += [
+            Mount("/run/crypto/owner.env", f"{ROOT}/.local/owner.env", type="bind", read_only=True),
+            Mount("/data/duckdb", DUCKDB_HOST, type="bind", read_only=True),
         ]
     elif mode == "ro":
         mounts += [
@@ -88,7 +94,7 @@ def docker_task(
     }
     # Lock the shared directory, including on read-only mounts. Keep the fd across
     # exec so the kernel releases it even if the runtime is killed.
-    if mode == "dbt" or stage == "ops":
+    if mode == "dbt" or stage in {"ops", "publish"}:
         lock = "--exclusive" if mode == "dbt" else "--shared"
         command = ["flock", "--no-fork", lock, "--timeout", "120", "/data/duckdb", *command]
 

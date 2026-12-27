@@ -113,6 +113,40 @@ def test_watchdog_missing_db_returns_degraded(tmp_path):
     assert "missing_duckdb_file" in report["issues"]
 
 
+@pytest.mark.parametrize("state", ["missing_db", "missing_ops", "empty_summary", "healthy"])
+def test_watchdog_checks_serving_even_when_local_ops_unavailable(tmp_path, monkeypatch, state):
+    db_path = tmp_path / "gold.duckdb"
+    if state == "missing_ops":
+        with duckdb.connect(str(db_path)):
+            pass
+    elif state != "missing_db":
+        _seed_ops_db(db_path)
+        if state == "empty_summary":
+            with duckdb.connect(str(db_path)) as conn:
+                conn.execute("DELETE FROM main_ops.ops_quality_summary")
+    calls = []
+
+    def serving(conn, **kwargs):
+        calls.append(conn)
+        return {"status": "degraded", "issues": ["missing_serving_release=hourly"]}
+
+    monkeypatch.setattr(watchdog, "inspect_serving_health", serving)
+    report = watchdog.inspect_health(
+        db_path, as_of_utc=datetime(2026, 12, 24, 5, tzinfo=UTC), serving_conn="reader"
+    )
+    assert calls == ["reader"]
+    assert report["serving"]["status"] == "degraded"
+    assert "missing_serving_release=hourly" in report["issues"]
+
+
+@pytest.mark.parametrize("flag", ["--max-lag-hours", "--max-daily-release-lag-hours", "--max-hourly-release-lag-hours"])
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_watchdog_rejects_nonfinite_thresholds(flag, value):
+    with pytest.raises(SystemExit) as exc:
+        watchdog.main([f"{flag}={value}"])
+    assert exc.value.code == 2
+
+
 def test_maintenance_backup_verify_restore_and_tamper_detection(tmp_path, capsys):
     lake = tmp_path / "lake"
     (lake / "bronze" / "binance_ohlcv_1h" / "dt=2026-12-24").mkdir(parents=True)

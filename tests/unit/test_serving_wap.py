@@ -1,0 +1,440 @@
+"""Offline unit tests for Serving WAP extraction, checksum precision, and watchdog checks."""
+from __future__ import annotations
+
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from dashboard.data import display_value
+from src.load.wap import (
+    AuditFailedError,
+    _default_release_id,
+    _validate_release_id,
+    extract_scope_payload,
+)
+from src.ops.watchdog import inspect_serving_health
+
+
+def seed_fixture_gold_duckdb(
+    db_path: Path,
+    *,
+    day: date = date(2026, 12, 24),
+    btc_close: Decimal = Decimal("95000.123456789012345678"),
+    zk_revenue_30d: Decimal = Decimal("-144.500000000000000000"),
+    screener_day: date | None = None,
+    fundamental_snapshot_dt: date | None = None,
+    hourly_as_of: datetime = datetime(2026, 12, 24, 23, 0, tzinfo=UTC),
+    ops_evaluated_at: datetime = datetime(2026, 12, 25, 0, 15, tzinfo=UTC),
+    include_defi_history: bool = True,
+    corrupt_nan: bool = False,
+) -> None:
+    """Create a complete, hand-verifiable Gold + Ops DuckDB fixture."""
+    sc_day = screener_day or day
+    fund_dt = fundamental_snapshot_dt or day
+    day_bar_ts = datetime(day.year, day.month, day.day, 0, 0, tzinfo=UTC)
+    day_close_ts = datetime(day.year, day.month, day.day, 23, 59, 59, 999000, tzinfo=UTC)
+    ingested_ts = ops_evaluated_at
+
+    if db_path.exists():
+        db_path.unlink()
+
+    with duckdb.connect(str(db_path)) as con:
+        con.execute("SET TimeZone='UTC'")
+        con.execute("CREATE SCHEMA main_gold")
+        con.execute("CREATE SCHEMA main_ops")
+
+        # 1. fact_price_1h + feature_orderflow_1h (24 hours for BTC and ZK on `day`)
+        con.execute(
+            """
+            CREATE TABLE main_gold.fact_price_1h (
+                symbol VARCHAR, sector VARCHAR, bar_ts TIMESTAMPTZ, close_time TIMESTAMPTZ,
+                bar_date DATE, open DECIMAL(38,18), high DECIMAL(38,18), low DECIMAL(38,18),
+                close DECIMAL(38,18), volume DECIMAL(38,18), quote_asset_volume DECIMAL(38,18),
+                number_of_trades BIGINT, prev_close_1h DECIMAL(38,18), pct_return_1h DOUBLE,
+                _ingested_at TIMESTAMPTZ
+            )
+            """
+        )
+        con.execute(
+            """
+            CREATE TABLE main_gold.feature_orderflow_1h (
+                symbol VARCHAR, sector VARCHAR, bar_ts TIMESTAMPTZ, bar_date DATE,
+                session_bucket VARCHAR, is_missing BOOLEAN, quote_asset_volume DECIMAL(38,18),
+                number_of_trades BIGINT, pct_return_1h DOUBLE, taker_buy_ratio DOUBLE,
+                taker_sell_quote_vol DECIMAL(38,18), net_taker_flow_usd DECIMAL(38,18),
+                avg_trade_size_usd DOUBLE, vol_zscore_24h DOUBLE, _ingested_at TIMESTAMPTZ
+            )
+            """
+        )
+        start_h = hourly_as_of - timedelta(hours=23)
+        for sym, sec, px in [("BTC", "Layer1", btc_close), ("ZK", "Layer2", Decimal("0.250000000000000000"))]:
+            for offset in range(24):
+                bts = start_h + timedelta(hours=offset)
+                cts = bts + timedelta(minutes=59, seconds=59, microseconds=999000)
+                bucket = "Asia" if bts.hour < 8 else ("Europe" if bts.hour < 16 else "US")
+                con.execute(
+                    "INSERT INTO main_gold.fact_price_1h VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    [sym, sec, bts, cts, bts.date(), px, px, px, px, Decimal("10"), Decimal("1000"), 100, px, 0.0, ingested_ts],
+                )
+                # Make hour 0 of ZK missing and hour 1 of BTC exactly 0.0 net flow to test 0 vs NULL!
+                is_miss = (sym == "ZK" and offset == 0)
+                net_flow = None if is_miss else (Decimal("0") if (sym == "BTC" and offset == 1) else Decimal("50"))
+                vol = None if is_miss else Decimal("1000")
+                trades = None if is_miss else 100
+                z_val = float("nan") if (corrupt_nan and sym == "BTC" and offset == 0) else 0.5
+                con.execute(
+                    "INSERT INTO main_gold.feature_orderflow_1h VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    [
+                        sym, sec, bts, bts.date(), bucket, is_miss, vol, trades,
+                        None if is_miss else 0.0, None if is_miss else 0.525,
+                        None if is_miss else Decimal("475"), net_flow,
+                        None if is_miss else 10.0, None if is_miss else z_val,
+                        None if is_miss else ingested_ts,
+                    ],
+                )
+
+        con.execute(
+            """
+            CREATE TABLE main_gold.asset_baseline_7d (
+                symbol VARCHAR, sector VARCHAR, as_of_bar_ts TIMESTAMPTZ, bars_available_7d INTEGER,
+                baseline_status VARCHAR, avg_vol_5m_usd DOUBLE, std_vol_5m_usd DOUBLE,
+                avg_taker_buy_7d DOUBLE, std_taker_buy_7d DOUBLE, hourly_ret_std_7d DOUBLE,
+                avg_trade_size_7d DOUBLE
+            )
+            """
+        )
+        for sym, sec in [("BTC", "Layer1"), ("ZK", "Layer2")]:
+            con.execute(
+                "INSERT INTO main_gold.asset_baseline_7d VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                [sym, sec, hourly_as_of, 168, "READY", 83.33, 5.0, 0.525, 0.01, 0.005, 10.0],
+            )
+
+        # 2. Daily tables
+        con.execute(
+            """
+            CREATE TABLE main_gold.fact_price_daily (
+                symbol VARCHAR, sector VARCHAR, bar_date DATE, bar_ts TIMESTAMPTZ,
+                close_time TIMESTAMPTZ, open DECIMAL(38,18), high DECIMAL(38,18),
+                low DECIMAL(38,18), close DECIMAL(38,18), volume DECIMAL(38,18),
+                quote_asset_volume DECIMAL(38,18), number_of_trades BIGINT,
+                taker_buy_ratio DOUBLE, pct_return_1d DOUBLE, okx_close DECIMAL(38,18),
+                okx_close_diff_pct DOUBLE, has_okx_reconciliation BOOLEAN, _ingested_at TIMESTAMPTZ
+            )
+            """
+        )
+        con.execute(
+            "INSERT INTO main_gold.fact_price_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                "BTC", "Layer1", day, day_bar_ts, day_close_ts,
+                btc_close, btc_close, btc_close, btc_close,
+                Decimal("100"), Decimal("9500000"), 5000, 0.55, 0.01,
+                btc_close, 0.0, True, ingested_ts,
+            ],
+        )
+        con.execute(
+            "INSERT INTO main_gold.fact_price_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                "ZK", "Layer2", day, day_bar_ts, day_close_ts,
+                Decimal("0.25"), Decimal("0.26"), Decimal("0.24"), Decimal("0.25"),
+                Decimal("1000"), Decimal("250"), 200, 0.48, -0.02,
+                Decimal("0.255"), 0.02, True, ingested_ts,
+            ],
+        )
+
+        con.execute(
+            """
+            CREATE TABLE main_gold.feature_technical_daily (
+                symbol VARCHAR, sector VARCHAR, bar_date DATE, close DECIMAL(38,18),
+                ret_1d DOUBLE, ret_7d DOUBLE, ret_30d DOUBLE, ma_7 DOUBLE, ma_30 DOUBLE,
+                dist_from_ma30_pct DOUBLE, vol_30d_ann DOUBLE, quote_vol_30d_avg DOUBLE,
+                drawdown_90d DOUBLE, bars_history_count INTEGER
+            )
+            """
+        )
+        for sym, sec, px in [("BTC", "Layer1", btc_close), ("ZK", "Layer2", Decimal("0.25"))]:
+            con.execute(
+                "INSERT INTO main_gold.feature_technical_daily VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                [sym, sec, day, px, 0.01, 0.03, 0.1, float(px), float(px), 0.0, 0.4, 1000.0, -0.05, 90],
+            )
+
+        con.execute(
+            """
+            CREATE TABLE main_gold.fact_protocol_fundamental (
+                symbol VARCHAR, snapshot_dt DATE, sector VARCHAR,
+                tvl_usd DECIMAL(38,18), tvl_status VARCHAR,
+                fees_24h_usd DECIMAL(38,18), fees_24h_status VARCHAR,
+                fees_7d_usd DECIMAL(38,18), fees_7d_status VARCHAR,
+                fees_30d_usd DECIMAL(38,18), fees_30d_status VARCHAR,
+                revenue_24h_usd DECIMAL(38,18), revenue_24h_status VARCHAR,
+                revenue_7d_usd DECIMAL(38,18), revenue_7d_status VARCHAR,
+                revenue_30d_usd DECIMAL(38,18), revenue_30d_status VARCHAR,
+                fee_tvl_ann DOUBLE, rev_tvl_ann DOUBLE, rev_to_fee_ratio DOUBLE,
+                ps_fees_ann DOUBLE, ps_rev_ann DOUBLE,
+                fundamental_coverage_ratio DOUBLE, fundamental_tier VARCHAR, _ingested_at TIMESTAMPTZ
+            )
+            """
+        )
+        con.execute(
+            "INSERT INTO main_gold.fact_protocol_fundamental VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                "BTC", fund_dt, "Layer1", None, "unmapped",
+                None, "unmapped", None, "unmapped", None, "unmapped",
+                None, "unmapped", None, "unmapped", None, "unmapped",
+                None, None, None, None, None, 0.0, "NON_DEFI_OR_UNMAPPED", ingested_ts,
+            ],
+        )
+        con.execute(
+            "INSERT INTO main_gold.fact_protocol_fundamental VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                "ZK", fund_dt, "Layer2", Decimal("50000000"), "ok",
+                Decimal("0"), "ok", Decimal("100"), "ok", Decimal("3000"), "ok",
+                Decimal("-50"), "ok", Decimal("-100"), "ok", zk_revenue_30d, "ok",
+                0.00073, -0.000035, -0.048, None, None, 1.0, "FULL", ingested_ts,
+            ],
+        )
+
+        con.execute(
+            """
+            CREATE TABLE main_gold.fact_sector_correlation (
+                symbol VARCHAR, sector VARCHAR, as_of_dt DATE, pair_days_30d INTEGER,
+                corr_vs_btc_30d DOUBLE, beta_vs_btc_30d DOUBLE, ret_30d DOUBLE,
+                btc_ret_30d DOUBLE, residual_return_30d DOUBLE
+            )
+            """
+        )
+        con.execute("INSERT INTO main_gold.fact_sector_correlation VALUES ('BTC','Layer1',?,30,1.0,1.0,0.1,0.1,0.0)", [sc_day])
+        con.execute("INSERT INTO main_gold.fact_sector_correlation VALUES ('ZK','Layer2',?,30,0.8,1.2,0.05,0.1,-0.07)", [sc_day])
+
+        con.execute(
+            """
+            CREATE TABLE main_gold.fact_sector_corr_matrix (
+                sector_a VARCHAR, sector_b VARCHAR, as_of_dt DATE,
+                pair_days_30d INTEGER, sector_corr_30d DOUBLE
+            )
+            """
+        )
+        con.execute("INSERT INTO main_gold.fact_sector_corr_matrix VALUES ('Layer1','Layer1',?,30,1.0)", [sc_day])
+        con.execute("INSERT INTO main_gold.fact_sector_corr_matrix VALUES ('Layer1','Layer2',?,30,0.8)", [sc_day])
+        con.execute("INSERT INTO main_gold.fact_sector_corr_matrix VALUES ('Layer2','Layer1',?,30,0.8)", [sc_day])
+        con.execute("INSERT INTO main_gold.fact_sector_corr_matrix VALUES ('Layer2','Layer2',?,30,1.0)", [sc_day])
+
+        con.execute(
+            """
+            CREATE TABLE main_gold.screener_score (
+                symbol VARCHAR, sector VARCHAR, is_active BOOLEAN, as_of_dt DATE, close DECIMAL(38,18),
+                ret_7d DOUBLE, ret_30d DOUBLE, vol_30d_ann DOUBLE, quote_vol_30d_avg DOUBLE,
+                avg_taker_buy_7d DOUBLE, beta_vs_btc_30d DOUBLE, residual_return_30d DOUBLE,
+                fundamental_snapshot_dt DATE, fundamental_age_days INTEGER, fundamental_freshness VARCHAR,
+                tvl_usd DECIMAL(38,18), fees_30d_usd DECIMAL(38,18), revenue_30d_usd DECIMAL(38,18),
+                fee_tvl_ann DOUBLE, fundamental_tier VARCHAR,
+                rank_momentum DOUBLE, rank_taker_flow DOUBLE, rank_liquidity DOUBLE,
+                rank_low_vol DOUBLE, rank_fees DOUBLE, rank_fee_tvl DOUBLE,
+                factors_available INTEGER, data_completeness DOUBLE,
+                composite_score_weighted DOUBLE, strict_fundamental_score DOUBLE,
+                ranking_status VARCHAR, sector_rank INTEGER
+            )
+            """
+        )
+        con.execute(
+            "INSERT INTO main_gold.screener_score VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                "BTC", "Layer1", True, sc_day, btc_close, 0.03, 0.1, 0.4, 9500000.0, 0.55, 1.0, 0.0,
+                None, None, "NOT_APPLICABLE", None, None, None, None, "NON_DEFI_OR_UNMAPPED",
+                1.0, 1.0, 1.0, 1.0, None, None, 4, 4 / 6, 1.0, None, "PARTIAL", 1,
+            ],
+        )
+        con.execute(
+            "INSERT INTO main_gold.screener_score VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [
+                "ZK", "Layer2", True, sc_day, Decimal("0.25"), -0.01, 0.05, 0.6, 250.0, 0.48, 1.2, -0.07,
+                fund_dt, 0, "FRESH", Decimal("50000000"), Decimal("3000"), zk_revenue_30d, 0.00073, "FULL",
+                0.5, 0.5, 0.5, 0.5, 1.0, 1.0, 6, 1.0, 0.65, 0.65, "RANKED", 1,
+            ],
+        )
+
+        con.execute(
+            """
+            CREATE TABLE main_gold.insight_sector (
+                sector VARCHAR, as_of_dt DATE, asset_count INTEGER, ranked_count INTEGER,
+                partial_count INTEGER, not_rankable_count INTEGER, tvl_reporting_assets INTEGER,
+                fees_reporting_assets INTEGER, total_tvl_usd DECIMAL(38,18),
+                total_fees_30d_usd DECIMAL(38,18), total_revenue_30d_usd DECIMAL(38,18),
+                sector_fee_tvl_ann DOUBLE, avg_ret_7d DOUBLE, avg_ret_30d DOUBLE,
+                avg_residual_return_30d DOUBLE, avg_beta_vs_btc_30d DOUBLE, avg_taker_buy_7d DOUBLE,
+                asia_avg_taker_buy_7d DOUBLE, europe_avg_taker_buy_7d DOUBLE, us_avg_taker_buy_7d DOUBLE,
+                asia_quote_vol_share_7d DOUBLE, europe_quote_vol_share_7d DOUBLE, us_quote_vol_share_7d DOUBLE
+            )
+            """
+        )
+        con.execute(
+            "INSERT INTO main_gold.insight_sector VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ["Layer1", sc_day, 1, 0, 1, 0, 0, 0, None, None, None, None, 0.03, 0.1, 0.0, 1.0, 0.55, 0.55, 0.55, 0.55, 0.33, 0.33, 0.34],
+        )
+        con.execute(
+            "INSERT INTO main_gold.insight_sector VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ["Layer2", sc_day, 1, 1, 0, 0, 1, 1, Decimal("50000000"), Decimal("3000"), zk_revenue_30d, 0.00073, -0.01, 0.05, -0.07, 1.2, 0.48, 0.48, 0.48, 0.48, 0.33, 0.33, 0.34],
+        )
+
+        if include_defi_history:
+            con.execute(
+                """
+                CREATE TABLE main_gold.fact_defillama_history (
+                    symbol VARCHAR, metric_date DATE, chain_name VARCHAR, tvl_slug VARCHAR,
+                    fees_slug VARCHAR, _ingested_at TIMESTAMPTZ,
+                    tvl_usd DECIMAL(38,18), tvl_status VARCHAR,
+                    fees_usd DECIMAL(38,18), fees_status VARCHAR,
+                    revenue_usd DECIMAL(38,18), revenue_status VARCHAR,
+                    fees_7d_usd DECIMAL(38,18), fees_30d_usd DECIMAL(38,18),
+                    revenue_7d_usd DECIMAL(38,18), revenue_30d_usd DECIMAL(38,18)
+                )
+                """
+            )
+            con.execute(
+                "INSERT INTO main_gold.fact_defillama_history VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                [
+                    "ZK", day, "zkSync Era", "zksync-era", "zksync-era", ingested_ts,
+                    Decimal("50000000"), "ok", Decimal("0"), "ok", Decimal("-50"), "ok",
+                    Decimal("100"), Decimal("3000"), Decimal("-100"), zk_revenue_30d,
+                ],
+            )
+
+        # 3. Ops tables
+        con.execute(
+            """
+            CREATE TABLE main_ops.ops_symbol_freshness (
+                symbol VARCHAR, sector VARCHAR, dataset VARCHAR, is_configured BOOLEAN,
+                latest_ts TIMESTAMPTZ, latest_ingested_at TIMESTAMPTZ, lag_hours INTEGER,
+                freshness_status VARCHAR, evaluated_at_utc TIMESTAMPTZ
+            )
+            """
+        )
+        con.execute(
+            "INSERT INTO main_ops.ops_symbol_freshness VALUES ('BTC','Layer1','binance_ohlcv_1h',TRUE,?,?,1,'FRESH',?)",
+            [hourly_as_of, ingested_ts, ops_evaluated_at],
+        )
+        con.execute(
+            "INSERT INTO main_ops.ops_symbol_freshness VALUES ('ZK','Layer2','binance_ohlcv_1h',TRUE,?,?,1,'FRESH',?)",
+            [hourly_as_of, ingested_ts, ops_evaluated_at],
+        )
+
+        con.execute(
+            """
+            CREATE TABLE main_ops.ops_quality_summary (
+                as_of_dt DATE, evaluated_at_utc TIMESTAMPTZ, total_assets INTEGER,
+                ranked_assets INTEGER, partial_assets INTEGER, stale_fundamental_assets INTEGER,
+                fresh_series INTEGER, warn_series INTEGER, stale_series INTEGER,
+                not_configured_series INTEGER, okx_outliers_total INTEGER, pipeline_status VARCHAR
+            )
+            """
+        )
+        con.execute(
+            "INSERT INTO main_ops.ops_quality_summary VALUES (?,?,2,1,1,0,2,0,0,0,1,'HEALTHY')",
+            [sc_day, ops_evaluated_at],
+        )
+
+
+def test_decimal_precision_changes_checksum_even_when_float_equal(tmp_path):
+    # Two decimals that collapse to the exact same IEEE 754 float64 value.
+    d1 = Decimal("95000.0000000000000001")
+    d2 = Decimal("95000.0000000000000002")
+    assert float(d1) == float(d2)
+
+    p1, p2 = tmp_path / "g1.duckdb", tmp_path / "g2.duckdb"
+    seed_fixture_gold_duckdb(p1, btc_close=d1)
+    seed_fixture_gold_duckdb(p2, btc_close=d2)
+
+    pay1 = extract_scope_payload(p1, "daily", as_of_utc="2026-12-25T00:00:00Z")
+    pay2 = extract_scope_payload(p2, "daily", as_of_utc="2026-12-25T00:00:00Z")
+
+    assert pay1.checksum_sha256 != pay2.checksum_sha256
+    assert pay1.tables["fact_price_daily"].control_sums["close"] == d1 + Decimal("0.25")
+    assert pay2.tables["fact_price_daily"].control_sums["close"] == d2 + Decimal("0.25")
+    assert _default_release_id(pay1) != _default_release_id(pay2)
+
+
+def test_extraction_preserves_signed_revenue_zero_vs_null_and_rejects_nan(tmp_path):
+    db_ok = tmp_path / "ok.duckdb"
+    seed_fixture_gold_duckdb(db_ok)
+    daily = extract_scope_payload(db_ok, "daily", as_of_utc="2026-12-25T00:00:00Z")
+    assert daily.tables["insight_sector"].control_sums["total_revenue_30d_usd"] == Decimal("-144.500000000000000000")
+    assert daily.tables["feature_orderflow_daily"].row_count == 2
+    btc_daily = next(r for r in daily.tables["feature_orderflow_daily"].rows if r[0] == "BTC")
+    zk_daily = next(r for r in daily.tables["feature_orderflow_daily"].rows if r[0] == "ZK")
+    assert btc_daily[2] == 24 and btc_daily[3][1] == 0.0 and btc_daily[4] == Decimal("1150")
+    assert zk_daily[2] == 23 and zk_daily[3][0] is None and zk_daily[4] is None
+
+    # Ops extraction keeps watermark_utc=None when no state watermark exists (never fakes from latest_bar_utc)
+    ops = extract_scope_payload(
+        db_ok,
+        "ops",
+        watermarks={("binance_ohlcv_1h", "BTC"): (datetime(2026, 12, 24, 23, 0, tzinfo=UTC), "active")},
+    )
+    rows_by_sym = {r[1]: r for r in ops.tables["pipeline_health"].rows}
+    assert rows_by_sym["BTC"][4] == datetime(2026, 12, 24, 23, 0, tzinfo=UTC)
+    assert rows_by_sym["ZK"][4] is None
+    assert rows_by_sym["ZK"][5] == datetime(2026, 12, 24, 23, 0, tzinfo=UTC)
+
+    db_nan = tmp_path / "nan.duckdb"
+    seed_fixture_gold_duckdb(db_nan, corrupt_nan=True)
+    with pytest.raises(AuditFailedError, match="Non-finite float"):
+        extract_scope_payload(db_nan, "hourly")
+
+
+def test_release_id_validation_and_display_value_lists():
+    assert _validate_release_id("daily-20261225T000000Z-abcdef123456")
+    for bad in ("", "../etc", "bad space", "drop;table", "-leading-dash"):
+        with pytest.raises(ValueError, match="Invalid release_id"):
+            _validate_release_id(bad)
+
+    sanitized = display_value([Decimal("1.25"), 0.0, None, float("nan"), float("inf")])
+    assert sanitized == [1.25, 0.0, None, None, None]
+
+
+def test_watchdog_serving_health_checks_active_lag_and_failures():
+    class FakeCursor:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def fetchone(self):
+            return self._rows[0]
+
+        def fetchall(self):
+            return self._rows
+
+    class FakePG:
+        def __init__(self, active_rows, failed_rows=()):
+            self.active_rows = active_rows
+            self.failed_rows = failed_rows
+
+        def execute(self, sql, params=None):
+            if "to_regclass" in sql:
+                return FakeCursor([(True,)])
+            if "is_current = true" in sql:
+                return FakeCursor(self.active_rows)
+            return FakeCursor(self.failed_rows)
+
+    now = datetime(2026, 12, 25, 2, 30, tzinfo=UTC)
+    pg_ok = FakePG(
+        active_rows=[
+            ("daily", "daily-1", datetime(2026, 12, 25, 0, 0, tzinfo=UTC), now, "PUBLISHED", {"screener_score": 50}),
+            ("hourly", "hourly-1", datetime(2026, 12, 25, 2, 0, tzinfo=UTC), now, "PUBLISHED", {"asset_baseline_7d": 50}),
+        ],
+    )
+    res_ok = inspect_serving_health(pg_ok, as_of_utc=now, max_hourly_lag_hours=3.0, max_daily_lag_hours=30.0)
+    assert res_ok["status"] == "healthy" and res_ok["issues"] == []
+    assert res_ok["active_releases"]["hourly"]["age_hours"] == 0.5
+
+    pg_stale = FakePG(
+        active_rows=[
+            ("hourly", "hourly-old", datetime(2026, 12, 24, 20, 0, tzinfo=UTC), now, "PUBLISHED", {}),
+        ],
+        failed_rows=[("daily", "daily-bad", now, "AuditFailedError: mixed dates", now)],
+    )
+    res_bad = inspect_serving_health(pg_stale, as_of_utc=now, max_hourly_lag_hours=3.0, max_daily_lag_hours=30.0)
+    assert res_bad["status"] == "degraded"
+    assert "missing_serving_release=daily" in res_bad["issues"]
+    assert any("serving_hourly_age_hours=6.5>3.0" in i for i in res_bad["issues"])
+    assert res_bad["recent_failures"][0]["release_id"] == "daily-bad"
