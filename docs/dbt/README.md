@@ -1,6 +1,6 @@
 # dbt và DuckDB · Tự viết một model từ Parquet đến Silver
 
-[Mục lục](../README.md) · [Chọn grain, dim, fact và kiểm chất lượng](../dbt_medallion_design.md) · [Thiết kế Gold](gold-plan.md)
+[Mục lục](../README.md) · [Chọn grain, dim, fact và kiểm chất lượng](../dbt_medallion_design.md) · [Model Gold hiện tại](../../dbt/models/gold/) · [Thiết kế Gold ban đầu](gold-plan.md)
 
 **Bài thực hành** — Với mỗi nến BTCUSDT đã đóng, phần giá trị giao dịch do bên mua chủ động chiếm bao nhiêu? Mở song song [Bronze](../../dbt/models/bronze/brz_ohlcv_1h.sql), [Silver](../../dbt/models/silver/stg_ohlcv_1h.sql) và [YAML Silver](../../dbt/models/silver/schema.yml). Các số dưới đây là ví dụ để tính tay. Các đoạn rút gọn chỉ minh họa từng bước.
 

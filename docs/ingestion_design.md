@@ -364,9 +364,29 @@ Kiểm tra mẫu ngày 26/12/2026 qua [API công khai](https://api-docs.defillam
 | TVL protocol | `/protocol/{slug}` | `aave` và `uniswap` đủ 275/275 ngày mỗi cửa sổ. |
 | Phí và doanh thu | `/summary/fees/{slug}?dataType=dailyFees` hoặc `dailyRevenue` | `ethereum`, `aave`, `uniswap` đủ 275/275 ngày cho cả hai chỉ số mỗi cửa sổ. `metis` có phí, doanh thu trả HTTP 400. |
 
-Danh mục có 24 chain, 15 protocol và 11 mã chưa mapping. Chưa xác minh hết 39 mã có cấu hình, xung đột khi có nhiều giá trị cùng ngày hoặc mức tương đương với số liệu bulk. AAVE và UNI cần kiểm từng nhánh con để tránh cộng lại tổng của parent.
+Mẫu khảo sát trên dùng 24 chain, 15 protocol và 11 mã chưa ánh xạ. Chuỗi hồi cứu có thể khác số liệu bulk, đặc biệt khi giao thức có nhiều nhánh con. Kiểm tra phạm vi của parent và child trước khi cộng.
 
-CLI backfill hiện chỉ áp dụng cho nến. Khi bổ sung lịch sử DeFi, lưu riêng ngày sự kiện và thời điểm quan sát thực tế. Giữ nguyên snapshot và thời gian nhận của dữ liệu gốc. Chuỗi phí theo ngày UTC có thể khác tổng 24 giờ tại thời điểm gọi API. Để tính 30 ngày, lấy thêm 29 ngày trước cửa sổ và kiểm đủ ngày đóng. Giữ NULL nếu chưa đủ dữ liệu. Không coi dữ liệu hồi tố là thông tin đã biết ở ngày sự kiện khi backtest.
+## Lịch sử DefiLlama theo ngày UTC
+
+Có hai cách thu thập độc lập. [Luồng snapshot](../src/ingestion/defillama_snapshot.py) giữ những gì hệ thống đã thấy. [Luồng lịch sử](../src/ingestion/defillama_history.py) hỏi lại nhà cung cấp về các ngày đã qua. Lệnh `backfill` nến không xử lý lịch sử DeFi.
+
+| Thuộc tính | Bản chụp thực thu | Lịch sử hồi cứu |
+|---|---|---|
+| Đầu vào | Bốn phản hồi bulk hoặc bản chụp host được nhập sau | TVL chain hoặc protocol, phí và doanh thu theo ngày |
+| Khóa | `symbol, snapshot_dt` theo ngày nhận UTC | `symbol, metric_date` theo ngày chỉ số UTC |
+| Đường ghi | Raw → Bronze `defillama_daily` → Silver → `fact_protocol_fundamental` | `history/defillama/<D>/history.parquet` → `fact_defillama_history` |
+| Mốc cập nhật | Theo luồng ingestion, có state và watermark | Thư mục theo ngày chốt D, không tăng watermark snapshot |
+| Dùng cho | Điểm cơ bản khi đủ mới và đúng thời điểm | Phân tích lịch sử, độ phủ, tổng 7 và 30 ngày |
+
+**Một lần Daily với ngày chốt D**
+
+1. Chỉ lấy ngày đã đóng trong `[D−119, D)`. Mã dùng `chain_name` hoặc `tvl_slug` cho TVL, `fees_slug` cho phí và doanh thu. Kiểm trùng ngày và biên UTC. Giữ riêng thời điểm nhận `_ingested_at`.
+2. Ghi phản hồi nén, metadata và checksum vào vùng tạm. Một metric có thể là `ok`, `unmapped`, `unavailable`, `empty` hoặc `missing`. Giá trị 0 hợp lệ khác với NULL. Nếu ngày cuối không có quan sát nào cho một trong ba loại chỉ số, task dừng trước khi đưa thư mục mới vào sử dụng.
+3. Nếu có bản D−1, giữ hàng trùng ngày và thời điểm nhận khi ánh xạ không đổi, kể cả giá trị thiếu. Dữ liệu bổ sung muộn có thể cần đối soát riêng. Khi thư mục D đã tồn tại, kiểm manifest và seed rồi dùng lại. Sai checksum làm task dừng. Không ghi đè bản lỗi.
+4. [Model lịch sử](../dbt/models/gold/fact_defillama_history.sql) dùng 29 ngày đầu làm đầu vào cho tổng trượt. Thiếu một ngày có số liệu trong cửa sổ thì tổng tương ứng giữ NULL. [Test dbt](../dbt/tests/assert_defillama_history.sql) kiểm đủ một dòng mỗi mã đang hoạt động mỗi ngày trong `[D−90, D)` và ngày giá cuối bằng D−1.
+
+Ví dụ D là 27/12/2026. 50 mã tạo 5.950 dòng đầu vào và 4.500 dòng đầu ra từ 28/09 đến hết 26/12. Đếm khóa riêng với số hàng có đủ chỉ số. [Kiểm thử](../tests/unit/test_defillama_history.py) mô phỏng lỗi HTTP, chạy lại, chuyển ngày và tệp hỏng.
+
 
 ## Chụp DefiLlama khi Docker tắt
 

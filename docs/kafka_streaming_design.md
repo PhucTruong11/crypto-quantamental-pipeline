@@ -2,7 +2,7 @@
 
 [Mục lục](README.md) · [Docker](docker-local.md#profile-streaming-và-ram) · [Gold](dbt/gold-plan.md)
 
-**Đã có** cấu hình broker và [khởi tạo topic](../infra/topics.ps1). **Đang thiết kế** producer, consumer, baseline, bảng cảnh báo và gửi thông báo. Tên file Python phía dưới là vị trí dự kiến, các thông số là đề xuất để thử nghiệm.
+**Đã có** cấu hình broker, [khởi tạo topic](../infra/topics.ps1), [baseline 7 ngày](../dbt/models/gold/asset_baseline_7d.sql) do Hourly công bố và phần hiển thị Radar. **Đang thiết kế** producer, consumer, bảng cảnh báo và gửi thông báo. Các bước bên dưới mô tả kiến trúc đích. Giao diện chỉ hiện cảnh báo nếu có nguồn `serving.realtime_alerts`.
 
 ## 1. Từ nến BTC đến offset
 
@@ -38,7 +38,7 @@ sequenceDiagram
     participant D as anomaly-detector (Consumer Group)
     participant TG as Telegram / Discord + Tab 2 UI
 
-    BATCH->>PG: Upsert asset_baseline_7d mỗi giờ
+    BATCH->>PG: Công bố asset_baseline_7d cùng bản Hourly
     Note over WS,P: 1 kết nối multiplexed gộp 50 stream @kline_5m
     WS->>P: Stream tick kline_5m liên tục
     P->>P: Chỉ nhận khi k.x == true (nến 5m ĐÃ ĐÓNG)

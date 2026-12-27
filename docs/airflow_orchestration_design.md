@@ -39,7 +39,7 @@ Có hai đồ thị. `ref` mô tả **model cần dữ liệu từ model nào**.
 | Ingestion | `run_id` và `(run_id, symbol, dataset)` | Với BTC, dataset nào đã được merge, có gap hay task lỗi? |
 | dbt | Lần gọi dbt và `unique_id` trong artifact | Model nào được chọn, test nào cảnh báo hoặc chặn? |
 
-Trong DAG kiểm tra hiện tại, task gọi `check.py` và dbt smoke. Nó không tạo một lượt ingestion. Khi viết DAG nghiệp vụ, nên lưu ánh xạ từ lần thử Airflow đến `run_id` ingestion, đường dẫn report và thư mục artifact dbt. Retry có thể tạo run mới. Nếu chỉ dùng tên DAG làm khóa, sẽ khó xác định lần nào tạo dữ liệu đang xem.
+DAG kiểm tra chỉ gọi `check.py` và dbt smoke. Khi điều tra batch, ghi lại DAG run, task và số lần thử, `run_id` của ingestion, mốc UTC và `release_id` trong Serving. Các mã này thuộc các hệ thống khác nhau.
 
 ### Mổ xẻ task verify_runtime
 
@@ -53,7 +53,7 @@ Trong DAG kiểm tra hiện tại, task gọi `check.py` và dbt smoke. Nó khô
 
 ### Khoảng lịch, cutoff và thời điểm chạy thật
 
-Ví dụ thiết kế hourly, công việc dự định chạy lúc 09:05 UTC nhưng đến 09:22 mới có tài nguyên. Nếu lần thử thứ hai bắt đầu 10:07, lấy giờ hệ thống lần nữa có thể đưa nến 09h vào cùng công việc. Để có thể so hai lần thử, tính một cutoff cho lượt lịch, lưu lại rồi truyền nhất quán.
+Ví dụ Hourly, công việc dự định chạy lúc 09:05 UTC nhưng đến 09:22 mới có tài nguyên. Nếu lần thử thứ hai bắt đầu 10:07, lấy giờ hệ thống lần nữa có thể đưa nến 09h vào cùng công việc. Để có thể so hai lần thử, tính một cutoff cho lượt lịch, lưu lại rồi truyền nhất quán.
 
 | Thời điểm minh họa | Giá trị | Ý nghĩa |
 |---|---|---|
@@ -76,11 +76,11 @@ flowchart TD
     B -->|Có| G{"Silver và test đạt?"}
     G -->|Không| H["Kiểm artifact rồi chạy lại transform cần thiết"]
     G -->|Có| I{"Đủ điều kiện công bố?"}
-    I -->|Có| J["Chuyển phiên bản dự kiến"]
+    I -->|Có| J["Publisher kiểm ứng viên và chuyển phiên bản"]
     I -->|Không| K["Giữ bản cũ và ghi ngoại lệ"]
 ```
 
-Đây là cây quyết định cho việc thiết kế DAG. Chỉ retry khi lỗi có khả năng tự hết. Lỗi schema, sai danh tính hoặc dữ liệu mâu thuẫn cần được điều tra trước. Tránh retry cả lượt chỉ để sửa một lỗi SQL khi Raw và Bronze vẫn hợp lệ.
+Chỉ retry khi lỗi có khả năng tự hết. Lỗi schema, sai danh tính hoặc dữ liệu mâu thuẫn cần được điều tra trước. Tránh retry cả lượt chỉ để sửa một lỗi SQL khi Raw và Bronze vẫn hợp lệ.
 
 ## Bốn DAG theo lịch
 
@@ -90,8 +90,21 @@ Tên thật có tiền tố `crypto_quant_`. Kiểm tra trạng thái pause và 
 |---|---|---|
 | [batch_hourly](../infra/dags/crypto_quant_batch_hourly.py) | `5 * * * *` | Binance 1h → audit → freshness 1h → Cosmos `+tag:hourly` → `dbt_hourly_tests` → `refresh_ops_hourly` → `publish_hourly` |
 | [batch_daily](../infra/dags/crypto_quant_batch_daily.py) | `15 0 * * *` | Nhập snapshot chờ → Binance, OKX và DeFi → audit → freshness → Cosmos `+tag:daily +tag:ops` → `dbt_daily_tests` → `ingest_defillama_history` → `dbt_defillama_history` → `publish_daily` |
-| `watchdog` | `30 * * * *` | Đọc bảng Ops và audit trên DuckDB. Kiểm độ trễ từng mã và tuổi lần đánh giá. |
-| `maintenance` | `0 2 * * *` | Kiểm dung lượng, backup và khả năng khôi phục dữ liệu Crypto. Giữ nguyên metadata Airflow dùng chung |
+| [watchdog](../infra/dags/crypto_quant_watchdog.py) | `30 * * * *` | Kiểm Ops trong DuckDB và bản Hourly, Daily đang công bố qua reader PostgreSQL |
+| [maintenance](../infra/dags/crypto_quant_maintenance.py) | `0 2 * * *` | Kiểm dung lượng, sao lưu catalog và thông tin kiểm kê, xác minh bản sao. Không dọn metadata Airflow dùng chung |
+
+### Cách đọc lịch và mốc dữ liệu
+
+Cả hai batch dùng `CronDataIntervalTimetable` theo UTC, `catchup=False` và tối đa một lượt hoạt động mỗi DAG. `cutoff_utc` là biên phải loại trừ của cửa sổ. Khi không truyền, các [mẫu thời gian](../infra/dags/_crypto_quant_common.py) ưu tiên `data_interval_end`, sau đó mới đến `logical_date` hoặc `run_after`. Daily chốt về đầu ngày. Hourly chốt về đầu giờ.
+
+Với Daily, `as_of_utc` là mốc tham chiếu cho dbt và publisher. Nếu chỉ truyền `cutoff_utc`, mốc này bằng cutoff. Khi chạy theo lịch và bắt đầu cùng ngày UTC, DAG lấy đầu giờ bắt đầu. Nếu bắt đầu khác ngày, DAG giữ đầu ngày của kỳ xử lý. Ví dụ lượt 00:15 bắt đầu lúc 04:12 có thể đánh giá Ops lúc 04:00 trong khi giá ngày vẫn dừng ở hôm qua.
+
+**Vì sao Daily nhiều task hơn?** Hourly dựng `+tag:hourly` rồi làm mới Ops. Daily dựng `+tag:daily` và `+tag:ops`. Cosmos lấy cả các model đầu vào, gồm dữ liệu giờ cho điểm dòng tiền. Hai task lịch sử chạy ngoài nhóm Cosmos. Hai DAG không chờ nhau bằng cảm biến. Kiểm [độ mới nguồn và từng mã](dbt_medallion_design.md#hai-lớp-kiểm-tra-độ-mới) khi một DAG chạy muộn.
+
+### Watchdog và phạm vi khôi phục
+
+- [Watchdog](../src/ops/watchdog.py) đọc `ops_quality_summary`, các chuỗi stale và tuổi lần đánh giá. Với tham số mặc định, mốc đánh giá và bản Hourly được phép trễ tối đa 3 giờ, Daily 30 giờ. Tuổi bản công bố tính từ `as_of_utc`, nên vừa publish lại dữ liệu cũ vẫn có thể bị cảnh báo. Kiểm tra này không tự chạy bù.
+- [Maintenance](../src/ops/maintenance.py) sao chép file DuckDB, định danh lake và marker snapshot nếu có, lập kiểm kê Bronze, kiểm checksum và thử mở bản sao. Mặc định giữ 7 bản gần nhất. Kiểm kê không chứa toàn bộ Parquet. Muốn phục hồi đầy đủ còn cần lake và PostgreSQL được sao lưu riêng.
 
 ### Lịch sử DefiLlama trong Daily
 
@@ -113,8 +126,8 @@ Khi chạy lại cùng D, task kiểm tra checksum và danh sách mã rồi dùn
 
 Giả sử mốc BTC là 07h và đến 11:05 mới chạy lại. Với cutoff 11h và lookback 3h, Python lấy [04h, 11h). Nếu lịch sử liên tục đến 07h thì 08h, 09h và 10h là ba khóa cần thêm. API có thể cần phân trang. Kiểm ba khóa, số dòng thay đổi, độ trễ còn lại và mốc mới 10h trước khi công bố.
 
-- **Catchup** quyết định có tạo các lượt lịch đã bỏ lỡ hay không. Với hourly, đề xuất `catchup=False` và để từng watermark quyết định phạm vi lấy bù.
-- **Backfill** chủ động chọn khoảng cần xử lý. Nếu dùng catchup cho daily, tách riêng nến lịch sử khỏi bước lấy snapshot hiện tại. Gọi lại DefiLlama hôm nay không khôi phục TVL của ngày máy tắt.
+- **Catchup** quyết định có tạo các lượt lịch đã bỏ lỡ hay không. Hourly dùng `catchup=False` và để từng watermark quyết định phạm vi lấy bù.
+- **Backfill** chọn rõ khoảng cần xử lý. Nến, snapshot và lịch sử DeFi có hợp đồng khác nhau. Dữ liệu hồi cứu lấy hôm nay không tái tạo được bản chụp hệ thống đã bỏ lỡ.
 - **Retry** thử lại task lỗi. Giữ cutoff của lần định chạy để tránh kéo thêm nến ngoài ý muốn. **Replay** đọc Raw đã lưu, có thể tái tạo quan sát cũ nếu archive đủ dữ liệu.
 - **Clear** làm task đủ điều kiện chạy lại. Các file hoặc transaction đã hoàn tất vẫn còn. Kiểm ảnh hưởng trước khi dùng.
 

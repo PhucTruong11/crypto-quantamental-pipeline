@@ -1,6 +1,26 @@
 # QuantVision · Crypto & DeFi
 
-Dashboard thứ hai của dự án, chạy độc lập với [Streamlit](../dashboard/README.md). Web chỉ đọc dữ liệu. Mở [Tổng quan](http://127.0.0.1:3000) sau khi khởi động.
+QuantVision là giao diện React dùng FastAPI, chạy độc lập với [Streamlit](../dashboard/README.md). Hai giao diện dùng chung [hợp đồng đọc](../dashboard/data.py). Chọn nguồn trước khi kiểm số liệu.
+
+## Đọc bản đã công bố
+
+**Serving** dùng dữ liệu PostgreSQL mà pipeline đã kiểm và công bố. Cần Docker, mạng `laplaptech-lab`, warehouse đang hoạt động, file reader riêng đã cấu hình và các view có dữ liệu. Khi có đủ tài nguyên theo [runbook](../docs/docker-local.md), chạy từ gốc repo để mở riêng dịch vụ web.
+
+```powershell
+docker compose -f web/compose.yaml --profile serving up -d --build --no-deps --wait web-serving
+docker compose -f web/compose.yaml --profile serving port web-serving 8000
+```
+
+Cổng mặc định là [3001](http://127.0.0.1:3001), có thể đổi bằng `CRYPTO_WEB_SERVING_PORT`. Các ví dụ cổng 3000 bên dưới dành cho preview. Khi cần dừng riêng dịch vụ, dùng `docker compose -f web/compose.yaml --profile serving stop web-serving`.
+
+| Cần kiểm | Mở trên Serving | Dữ liệu thực sự đọc |
+|---|---|---|
+| Ngày mới nhất và thiếu dữ liệu | [Chất lượng dữ liệu](http://127.0.0.1:3001/#health) | Ngày tiêu đề là ngày giá cuối. Số nến và số chênh lệch tính trên bảng giá. Đồ thị giá lấy tối đa 730 ngày |
+| DeFi | [Chỉ số DeFi](http://127.0.0.1:3001/#defi) | **Bản chụp** lấy tối đa 31 ngày quan sát gần nhất. **Lịch sử DeFi** lấy 90 ngày đến ngày giá cuối. Đổi nguồn rồi chọn ngày UTC |
+| Dòng tiền | [Nhịp dòng tiền](http://127.0.0.1:3001/#sessions) | `flow` lấy 168 giờ gần nhất. `hourly_days` dùng hồ sơ 24 ô mỗi ngày từ bản Daily |
+| Phiên bản dữ liệu | [API dashboard](http://127.0.0.1:3001/api/dashboard) | `preview=false` xác nhận Serving. `release` là ngày giá cuối. Để phân biệt hai bản cùng ngày, [đọc release_id](../docs/docker-local.md#kiểm-tra-bản-đã-công-bố) |
+
+Ví dụ, sau khi bổ sung ngày cuối của lịch sử DeFi, ngày giá trên tiêu đề có thể vẫn giữ nguyên. Kiểm tra ngày trong bộ chọn **Lịch sử DeFi** và số mã có dữ liệu trên từng thẻ. Nếu vẫn thấy bản cũ, kiểm tra nguồn và cache trước khi yêu cầu chạy lại pipeline.
 
 ## Chạy bản xem thử trên Windows
 
@@ -26,7 +46,7 @@ Khi phát triển, chạy Uvicorn ở cổng 8000 thay cho 3000. Từ terminal k
 
 ### Docker độc lập
 
-Dùng khi cổng 3000 đang trống và Docker đã chạy. Từ gốc repo, chạy `docker compose -f web/compose.yaml up --build -d --wait web`. Dừng bằng `docker compose -f web/compose.yaml stop web`. Compose này chỉ gắn thư mục preview dạng chỉ đọc, giới hạn 384 MiB và 0,5 CPU. Nó dùng project riêng `crypto-quant-web`, chưa đăng ký với platform dùng chung.
+Dùng khi cổng 3000 đang trống và Docker đã chạy. Từ gốc repo, chạy `docker compose -f web/compose.yaml up --build -d --wait web`. Dừng bằng `docker compose -f web/compose.yaml stop web`. Dịch vụ `web` này chỉ gắn thư mục preview dạng chỉ đọc, giới hạn 384 MiB và 0,5 CPU. Nó dùng project riêng `crypto-quant-web`, chưa đăng ký với platform dùng chung.
 
 ## Đọc dashboard
 

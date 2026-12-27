@@ -10,19 +10,19 @@ Repo của project là [PhucTruong11/crypto-quantamental-pipeline](https://githu
 
 ### Luồng làm việc
 
-Tạo nhánh công việc từ `develop`, mở pull request vào `develop`, rồi promote sang `main` bằng pull request sau khi đạt kiểm chứng của phase. Dùng mẫu PR để ghi mục đích, kết quả kiểm tra và ảnh hưởng dữ liệu. Hai mẫu issue hỗ trợ ghi lỗi dữ liệu và theo dõi đầu việc theo phase.
+Dùng nhánh `dev-<chủ-đề>` và mở PR vào nhánh tích hợp phù hợp. Ví dụ [PR #38](https://github.com/PhucTruong11/crypto-quantamental-pipeline/pull/38) vào thẳng `main`. Kiểm tra đúng SHA của PR, sau đó kiểm tra lại SHA merge trên nhánh đích. Ghi kết quả kiểm thử và phạm vi dữ liệu chịu ảnh hưởng.
 
 Workflow `CI` chạy khi có PR vào `main` hoặc `develop`, khi push vào hai nhánh này hoặc `ci/**`, và hỗ trợ chạy thủ công sau khi workflow có trên nhánh mặc định. Lượt mới trên cùng ref thay thế lượt đang chạy. Jobs dùng runner GitHub-hosted với quyền `contents: read`.
 
 | Check | Phạm vi kiểm chứng |
 |---|---|
 | `Python & dbt` | Ruff, compile Python, identity guard, test offline probe/export API và build lại bốn view Bronze cùng `platform_probe` trên DuckDB tạm. Kiểm Decimal, nến đóng, null/partial, checksum/replay và đọc Parquet fixture. |
-| `Docker runtime` | Build Dockerfile của project. Tạo PostgreSQL 16 riêng trong job với owner/reader fixture, chạy entrypoint hiện có dưới giới hạn 1 GiB / 1 CPU, kiểm rollback, dbt và Parquet. Thử reader đọc Serving và bị từ chối ghi hoặc đọc schema State. |
+| `Docker runtime` | Build image, tạo PostgreSQL 16 dùng một lần, kiểm runtime với lake tạm, migration Serving, quyền reader và [kiểm thử WAP](../tests/integration/test_serving_wap_postgres.py). |
 | `Secrets` | Gitleaks v8.30.1 quét toàn bộ lịch sử Git mà checkout tải về, che giá trị phát hiện trong log. |
 
 Target `smoke` kiểm `platform_probe`. [Test Bronze](../tests/integration/test_dbt_bronze.py) dùng target `dev`, lake Parquet fixture và file DuckDB riêng. [Test ingestion](../tests/integration/test_phase1a_pipeline.py) kiểm watermark, backfill, replay, fault recovery và đổi danh mục bằng nguồn offline. PostgreSQL trong job Docker kiểm runtime và quyền reader. Bằng chứng StateStore trên PostgreSQL thật thuộc [lượt nghiệm thu local](reports/phase-1a-acceptance-2026-12-05.md).
 
-Actions được pin theo SHA. Dependabot kiểm phiên bản Actions hằng tháng. DAG nghiệp vụ cần một lượt import và kiểm chứng riêng trên shared platform khi triển khai.
+[Workflow QuantVision](../.github/workflows/web.yml) chạy riêng khi thay đổi `web/**`, `dashboard/data.py`, `infra/runtime/db.py` hoặc chính workflow đó, và hỗ trợ chạy thủ công. PR chỉ thay DAG có thể chỉ hiện ba job trên. CI không kiểm trạng thái scheduler, đường dẫn lake hay dữ liệu thật trên máy vận hành.
 
 ### Chạy lại kiểm tra trên máy
 
@@ -41,7 +41,7 @@ Phần Docker/PostgreSQL chạy trên runner CI. File `tests/ci/postgres.sql` t�
 
 Description đề xuất bằng tiếng Anh để người xem GitHub hiểu phạm vi và trạng thái của project.
 
-> Crypto & DeFi quantamental lakehouse. Binance, OKX and DefiLlama ingestion with exact Raw/Bronze data, incremental watermarks and replay validation. Built with Python, dbt, DuckDB, PostgreSQL and Airflow; local ingestion validated, analytics in development.
+> Crypto & DeFi lakehouse for Binance, OKX and DefiLlama. Airflow and Cosmos orchestrate Python ingestion and dbt on DuckDB. PostgreSQL serves audited releases to QuantVision and Streamlit.
 
 Topics đề xuất là `data-engineering`, `crypto`, `defi`, `quantamental`, `lakehouse`, `python`, `dbt`, `duckdb`, `postgresql`, `apache-airflow` và `docker`. Thêm Website khi có dashboard public đã kiểm chứng.
 
@@ -57,7 +57,7 @@ Khi chuyển cloud, bổ sung workflow phát hành image đã kiểm chứng và
 | Điều phối | `infra/dags`, prefix `crypto_quant_`, overlay project | Airflow tại `D:/Dev/Project/airflow-platform` |
 | State/Serving | Database `crypto_quant_dev`; schema `state`, `serving`; owner/reader riêng | Server `warehouse-laplaptech:5432` trên `laplaptech-lab` |
 | Airflow metadata | Không ghi dữ liệu Crypto vào đây | Instance metadata riêng, database `airflow_meta` |
-| Lake/DuckDB | `.local/lake`, `.local/duckdb` | Không dùng file DuckDB của project khác |
+| Lake/DuckDB | [Mount theo môi trường](docker-local.md#xác-định-đúng-bộ-dữ-liệu) và file DuckDB của Crypto | Không dùng file DuckDB của project khác |
 | Service tùy chọn | Streamlit và Redpanda theo profile | Tài nguyên đăng ký trong resource registry chung |
 
 Không tạo thêm stack Airflow/PostgreSQL độc lập từ ví dụ Compose. [compose.yaml](../compose.yaml) khai báo runtime/UI/broker của Crypto; [platform.ps1](../platform.ps1) ghép đủ Compose và overlay của shared platform. Biến thực tế theo [.env.example](../.env.example); credentials thật ở `.env`, `.local/owner.env`, `.local/reader.env` ngoài Git.
@@ -69,10 +69,10 @@ Không tạo thêm stack Airflow/PostgreSQL độc lập từ ví dụ Compose. 
 | Runtime check | 1 GiB RAM, 1 CPU, 256 PID; lấy policy hiện hành từ platform |
 | DuckDB/dbt | Profile `crypto_quant`, target `dev` hoặc `smoke`, 1 thread |
 | Warehouse | `crypto_quant_dev`; owner ghi `state`/`serving`, reader chỉ đọc Serving |
-| Lake trong runtime | `/data/lake` từ `.local/lake`; DuckDB ở `/data/duckdb` |
-| UI tùy chọn | Streamlit host port `8502`, chỉ đọc Serving/Gold export |
+| Lake trong runtime | `/data/lake` từ `.local/phase1a/2026-12-05/lake` với DAG mặc định hoặc `.local/lake` với Compose công cụ |
+| UI tùy chọn | [QuantVision](../web/README.md) 3001 và [Streamlit](../dashboard/README.md) 8502 dùng Serving. Preview trên 3000 và 8503 |
 | Broker tùy chọn | Redpanda trên network dùng chung, volume riêng project |
-| Scheduler | Giữ tắt trong cửa sổ chạy CLI Phase 1A; DAG Crypto giữ paused |
+| Scheduler | Dùng chung toàn platform. Phân biệt trạng thái container, trạng thái pause từng DAG và lịch khai báo |
 
 Lệnh start/stop, kiểm identity, resource caps và kiểm chứng hạ tầng có tại [docker-local.md](docker-local.md). Trước khi thay shared services, đọc platform contract và kiểm drain toàn platform; không tự bật scheduler để thử riêng Crypto. Dọn Airflow metadata là việc quản trị platform, không phải task maintenance của project.
 
@@ -83,8 +83,9 @@ Các bằng chứng hạ tầng và dữ liệu có ngày riêng trong [HISTORY.
 1. [CLI ingestion](ingestion_design.md) đã đạt Raw/Bronze/watermark trên lake local.
 2. [Nghiệm thu 50 mã](reports/phase-1a-acceptance-2026-12-05.md) ghi lại đối soát, replay và phục hồi sau lỗi.
 3. [Bốn view Bronze](dbt/README.md#2-bronze-đọc-parquet-như-thế-nào) đã giữ nguyên dữ liệu từ Parquet, gồm Decimal và lý do NULL của DefiLlama.
-4. Kiểm chứng Silver trên cửa sổ mới, hoàn thiện Gold, WAP và Serving; dashboard đọc bản công bố bằng reader, không mở file `.duckdb` đang ghi.
-5. Chỉ đưa DAG nghiệp vụ vào shared platform sau khi import, resource policy và một run có kiểm soát đạt; giữ nguyên lịch các project khác.
+4. Silver, Gold, Ops và [WAP](dbt_medallion_design.md#thiết-kế-công-bố-một-phiên-bản) đã có mã thực thi. Xác nhận phiên bản bằng [truy vấn reader](docker-local.md#kiểm-tra-bản-đã-công-bố) rồi so ngày chốt trên giao diện với dữ liệu nguồn.
+5. Sau khi đổi DAG, kiểm import và task graph trên platform. Khi thay đổi code đóng gói, dựng lại image trước khi chạy. Một lượt kiểm thử riêng lẻ không xác nhận lịch định kỳ. Không thay trạng thái dự án khác.
+
 
 ## 4. Cloud staging — Phase 3 dự kiến
 
