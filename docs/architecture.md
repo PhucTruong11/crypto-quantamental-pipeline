@@ -215,4 +215,14 @@ Ví dụ minh họa lúc 09:05 UTC, mã BTC, Binance Spot, khung 1h. Các con s�
 | Mã có giá mới nhưng điểm cũ | So ngày chốt của Daily với mốc Hourly, số yếu tố hợp lệ, tuổi snapshot và thời điểm công bố từng scope. |
 | Dữ liệu mới nhưng bị báo trễ | So thời điểm nhận, mốc mở nến, thời điểm đánh giá Ops và tuổi bản công bố theo [hai lớp freshness](dbt_medallion_design.md#hai-lớp-kiểm-tra-độ-mới). |
 
+## Kiến trúc dự kiến sau batch
+
+[Roadmap](../tasks/roadmap.md) ưu tiên một máy chủ OCI, dự phòng AWS Lightsail. Các sơ đồ cũ có thể minh họa BigQuery, GCS và nhiều dịch vụ managed. [Quyết định triển khai hiện tại](deployment.md#4-cloud-staging--phase-3-dự-kiến) giữ DuckDB, Parquet và PostgreSQL trên VM trước. Chỉ một môi trường ghi dữ liệu chính.
+
+| Phần mở rộng | Đọc gì? | Ghi gì và khi nào dừng? |
+|---|---|---|
+| [Radar 5m](kafka_streaming_design.md) | Nến Binance đã đóng và baseline Hourly hợp lệ | Ghi cảnh báo và outbox riêng trong `state`, công bố view chỉ đọc. Dừng phát tín hiệu khi thiếu nền hoặc chưa xử lý xong khoảng trống |
+| [AI Copilot](ai_ml_harness.md) | Các view `serving` qua công cụ giới hạn quyền | Trả lời kèm nguồn. Từ chối số liệu không xác minh được. Không ghi vào pipeline |
+| [Nghiên cứu ML](ai_ml_harness.md) | Bản sao cô lập có thời gian khả dụng và danh mục lịch sử | Lưu kết quả thử nghiệm riêng. Chỉ đưa model lên VM khi đã qua kiểm ngoài mẫu và có phương án tắt độc lập |
+
 [Docker và PostgreSQL](docker-local.md) · [Airflow và Cosmos](airflow_orchestration_design.md) · [Kafka và Redpanda](kafka_streaming_design.md) · [GitHub CI và cloud](deployment.md)

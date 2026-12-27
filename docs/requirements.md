@@ -1,6 +1,6 @@
 # Crypto & DeFi Quantamental Pipeline: Yêu cầu chức năng, phi chức năng và khái niệm
 
-> Phiên bản tài liệu: 2.1 | Rà soát phạm vi: 2026-12-04 | Phạm vi: Crypto & DeFi Quantamental
+> Yêu cầu gốc v2.1 ngày 04/12/2026. Cập nhật phạm vi cloud và nghiên cứu ngày 27/12/2026. P1–P3 trong bảng yêu cầu là Phase 1–3, khác các mốc công việc P0–P7 trong [roadmap](../tasks/roadmap.md).
 > Đây là yêu cầu đích, khái niệm và quyết định của project. Tiến độ thực tế nằm trong [HISTORY.md](../HISTORY.md); nghiệm thu ingestion và giới hạn nguồn ở [báo cáo 50 mã](reports/phase-1a-acceptance-2026-12-05.md).
 > Xem thêm: [architecture.md](architecture.md) và [deployment.md](deployment.md).
 
@@ -13,7 +13,7 @@
 | `FR-xxx-nn` | Functional Requirement (yêu cầu chức năng), nhóm `xxx`, số thứ tự `nn` |
 | `NFR-xxx-nn` | Non-Functional Requirement (yêu cầu phi chức năng) |
 | Ưu tiên `M` / `S` / `C` | Must (bắt buộc) / Should (nên có) / Could (có thì tốt) |
-| Phase `P1` / `P2` / `P3` | P1: Batch `1h`/`1d` local; P2: radar WS + Kafka/Redpanda tùy chọn; P3: staging/production với object storage, BigQuery/PostgreSQL và Streamlit sau nghiệm thu local |
+| Phase `P1` / `P2` / `P3` | P1 · Batch local 1h/1d. P2 · Radar 5m tùy chọn. P3 · Thử trên OCI hoặc Lightsail sau khi nghiệm thu local |
 
 ---
 
@@ -60,13 +60,14 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
   - OKX `1d` (fallback và đối soát chéo giá).
   - DefiLlama Bulk Daily: `/protocols`, `/v2/chains`, `/overview/fees` cho fees và revenue — 3 loại endpoint, 4 request. Chỉ có TVL, fees và revenue; không có dataset stablecoin/yield riêng trong phạm vi hiện tại.
 - **1 Insight Realtime (Phase 2 tùy chọn):** Binance WebSocket `5m` đóng (`x=true`) → Kafka/Redpanda → Anomaly Detector đối chiếu `asset_baseline_7d` → bảng `realtime_alerts` + cảnh báo Telegram/Discord.
-- **Triển khai:** Local trên shared Airflow/Docker → staging và production dự kiến với object storage, BigQuery/PostgreSQL và Streamlit; xem [deployment](deployment.md).
+- **Triển khai dự kiến (Phase 3)** · Ưu tiên OCI, phương án thay thế AWS Lightsail. Dùng Docker, lake trên volume, dbt/DuckDB, PostgreSQL và QuantVision. Streamlit tùy chọn. Đọc [điều kiện chuyển môi trường](deployment.md).
+- **Sau MVP** · [AI/ML Harness](ai_ml_harness.md) gồm Copilot chỉ đọc với bộ câu hỏi chuẩn và thử nghiệm ML theo thời gian. Nghiên cứu cần kiểm replay tại từng mốc trước khi backtest.
 
 ### 3.2 Ngoài phạm vi
 
 - Đặt lệnh tự động, bot giao dịch, khuyến nghị đầu tư.
 - Dữ liệu tick-by-tick / sổ lệnh L2/L3 (orderbook depth) và phái sinh/funding rate (có thể mở rộng sau).
-- Spark, huấn luyện mô hình ML và hệ thống agent/LLM.
+- Spark, huấn luyện ML và agent/LLM nằm ngoài MVP batch. Hai nhánh Harness có tiêu chí nghiệm thu riêng.
 - Chạy Airflow/dbt mỗi 5 phút.
 - Đăng nhập đa người dùng / phân quyền phức tạp.
 
@@ -115,7 +116,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 | FR-STO-01 | Lưu Raw nguyên bản dạng `.jsonl.gz` kèm `body_sha256` và Bronze Parquet ZSTD partition theo `dt = date(bar_ts)` (không ghi theo ngày chạy máy, không partition theo `symbol`) | M | P1 | Replay được từ Raw; kéo bù vắt qua `00:00 UTC` vẫn rơi đúng thư mục `dt` của từng nến |
 | FR-STO-02 | Lưu bản ghi sai schema ở `_quarantine` kèm `dt` và lý do | M | P1 | Dọn tự động sau 90 ngày |
 | FR-STO-03 | Compaction cuối ngày gộp 24 file `1h` của ngày hôm trước thành 1 file Parquet ZSTD | M | P1 | Số dòng trước và sau compaction khớp tuyệt đối; ghi manifest |
-| FR-STO-04 | Truy cập Lake qua biến `LAKE_URI` (`file://`, `s3://`, `gs://`) | M | P1 | Đổi từ local lên R2/GCS không sửa code ingest |
+| FR-STO-04 | Lake qua `LAKE_URI`, trước mắt dùng `file://` trên volume | M | P1 | Đọc lại đúng partition ở local và VM. Adapter `s3://` hoặc `gs://` cần thử riêng trước khi dùng |
 | FR-STO-05 | Tách biệt Serving khỏi file `.duckdb`: xuất Gold ra `gold_export/*.parquet` (atomic) và upsert bảng Serving Postgres | M | P1 | Dashboard không bao giờ mở file `.duckdb`, triệt tiêu lỗi `Database locked` |
 
 ### 5.3 Biến đổi dữ liệu (FR-TRF)
@@ -145,14 +146,14 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 
 | ID | Yêu cầu | Ưu tiên | Phase | Tiêu chí chấp nhận |
 |---|---|---|---|---|
-| FR-ORC-01 | `batch_hourly` chạy 1 task fetch đa luồng + 1 task `dbt build -s tag:hourly` | M | P1 | 1 vòng `1h` hoàn tất dưới 30 giây (mục tiêu < 20s) |
-| FR-ORC-02 | `batch_daily` chạy Cosmos `DbtTaskGroup` (`LoadMode.DBT_MANIFEST`, `pool=dbt_duckdb=1`) | M | P1 | Retry được từng model Gold khi có sự cố |
+| FR-ORC-01 | `batch_hourly` nạp 1h, audit, freshness, Cosmos, test, làm mới Ops và publish | M | P1 | Đo toàn DAG đến khi reader thấy bản mới, đối chiếu NFR-PERF-01 |
+| FR-ORC-02 | `batch_daily` xử lý snapshot và giá ngày, Cosmos, test, lịch sử DeFi riêng rồi publish | M | P1 | Retry không nhân đôi khóa, giữ release cũ nếu bước bắt buộc lỗi |
 | FR-ORC-03 | `watchdog` (1h) và `maintenance` cho dữ liệu Crypto (compaction, retention artifact, backup state project) | M | P1 | Vận hành ổn định, không đầy đĩa; việc dọn Airflow metadata thuộc quản trị platform |
 | FR-DQ-01 | Đối soát chéo: `sum(vol 24 nến 1h)` vs `vol 1d` (`< 1%`) và `close Binance` vs `close OKX` (`< 1%`) | M | P1 | Singular tests chạy mỗi ngày trong `batch_daily` |
 | FR-DQ-02 | Cổng Write–Audit–Publish: dbt test `error` chặn publish sang Serving | M | P1 | Dashboard không bao giờ hiện dữ liệu hỏng |
 | FR-DQ-03 | Kiểm thử Idempotency tự động trong CI (chạy 2 lần so checksum) | M | P1 | PR không đạt checksum bị chặn merge |
 | FR-OPS-01 | `pipeline_run_log` (kèm `symbols_stale`), log JSON có `run_id`/`tick_id`/`symbol`, cảnh báo webhook P1/P2/P3 | M | P1 | Truy vết được 1 mã từ API tới Gold |
-| FR-SRV-01 | Dashboard 4 tab: *Market & Sector Insights*, *Live 5m Radar (P2)*, *Quantamental Screener*, *Data Quality & Pipeline Ops* | M | P1–P2 | Đọc hoàn toàn từ Serving/Parquet/BigQuery; hiển thị `as_of` và độ phủ |
+| FR-SRV-01 | Các màn hình thị trường, ngành, Radar 5m, screener và vận hành | M | P1–P2 | Đọc Serving hoặc preview Parquet, hiển thị mốc dữ liệu và độ phủ. Cảnh báo trực tiếp cần view Serving |
 
 ---
 
@@ -162,7 +163,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 |---|---|---|---|
 | Độ tin cậy | NFR-REL-01 | Idempotency mọi bước | Chạy 2 lần trên fixtures cho số dòng và checksum giống hệt |
 | Độ tin cậy | NFR-REL-02 | Cô lập lỗi & chống chết ngầm | 1 mã lỗi/delist không ảnh hưởng 49 mã còn lại; `stale` phát hiện trong < 2h |
-| Hiệu năng | NFR-PERF-01 | Thời gian 1 vòng `batch_hourly` | **p95 < 30 giây** (fetch 50 mã ~7s + dbt 1 task ~5s + export ~2s) |
+| Hiệu năng | NFR-PERF-01 | Thời gian 1 vòng `batch_hourly` | Mục tiêu p95 < 30 giây, cần đo lại cả Cosmos, kiểm thử và publish trên VM |
 | Hiệu năng | NFR-PERF-02 | Thời gian `batch_daily` (kèm Cosmos) | p95 < 5 phút |
 | Hiệu năng | NFR-PERF-03 | Không khóa file `.duckdb` | 0 lỗi `Database locked` do dashboard đọc riêng từ Serving/Parquet |
 | Hiệu năng | NFR-PERF-04 | Truy vấn dashboard | p95 < 2 giây |
@@ -182,9 +183,9 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 | 2 | Universe | **Curated 50 mã phân ngành rõ** | Tránh nhiễu stablecoin ẩn, wrapped token, cổ phiếu mã hóa, ký tự đặc biệt (`牛来USDT`) đã gặp khi test top 50 volume | Tự động lấy top 50 volume 24h |
 | 3 | Tần suất Batch | **`1h` (Giá/Orderflow) + `1d` (DefiLlama)** | Đủ sâu để học incremental/watermark/compaction & insight phiên Á–Âu–Mỹ; 6 tháng chỉ < 150 MB Parquet | `1m` (13 triệu dòng, quá nhiễu); Airflow `5m` (288 run/ngày nặng scheduler); chỉ `1d` (ít cơ hội tối ưu incremental) |
 | 4 | Fetch 50 mã trên Airflow | **1 task Python (`ThreadPoolExecutor`)** | Test thật mất **6,7 giây**; giữ cô lập lỗi qua `ingestion_task_state` | Dynamic Task Mapping 50 task Airflow (tốn 2–4 phút overhead fork process) |
-| 5 | Cosmos & dbt | **1 task `dbt build` cho `1h`; Cosmos tách model chỉ cho `1d`** | Tránh 15–20 task nối đuôi tốn ~2 phút khởi động CLI mỗi giờ do DuckDB 1 writer | Chạy full Cosmos mỗi giờ hoặc mỗi 5 phút |
-| 6 | DefiLlama Ingestion | **3 bulk API hằng ngày; `/protocol/{slug}` chỉ backfill 1 lần (`concurrency=1`)** | Test thật `/protocol/curve-dex` nặng **80,75 MB**, 5/20 mã timeout >25s khi gọi song song | Gọi `/protocol/{slug}` từng mã mỗi ngày |
-| 7 | Chống khóa DuckDB | **Dashboard chỉ đọc `gold_export/*.parquet` hoặc Postgres/BigQuery** | Triệt tiêu xung đột khóa file `.duckdb` khi `batch_hourly` đang chạy | Streamlit mở thẳng file `.duckdb` |
+| 5 | Cosmos & dbt | Cosmos cho cả Hourly và Daily | Theo dõi từng model, dùng chung giới hạn writer DuckDB và đo chi phí khởi động | Dùng một lệnh chung khiến việc khoanh vùng lỗi theo model khó hơn |
+| 6 | DefiLlama Ingestion | Tách bulk snapshot và lịch sử 90 ngày dựng lại trong Daily | Giữ riêng thời gian thực thu, dùng 119 ngày đầu vào cho chỉ số cuốn chiếu | Dùng chuỗi tải sau thay bằng chứng snapshot tại ngày chốt |
+| 7 | Chống khóa DuckDB | **Dashboard chỉ đọc `gold_export/*.parquet` hoặc PostgreSQL** | Triệt tiêu xung đột khóa file `.duckdb` khi `batch_hourly` đang chạy | Streamlit mở thẳng file `.duckdb` |
 | 8 | Kafka / Streaming | **Tách riêng ở Phase 2 cho đúng 1 insight (`Live 5m Anomaly Radar`)** | Dùng Kafka/Redpanda đúng bản chất streaming (WS `:443` → Topic → Detector ghép `asset_baseline_7d`) | Dùng Kafka làm claim-check kéo batch 50 mã (gượng ép) |
 | 9 | Hosting | **Local trước, staging/production sau nghiệm thu** | Kiểm API tại region chọn, backup/restore, quyền và ngân sách trước khi mở lịch | Dùng runner CI để vận hành ingestion live |
 
