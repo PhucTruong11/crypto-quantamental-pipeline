@@ -1,6 +1,8 @@
 # Checklist Airflow và web
 
-Theo [kế hoạch](plan.md). Tất cả là việc dự kiến. Dùng fixture và môi trường cô lập cho tới khi được phép thử trên platform chung. Giữ riêng [checklist sau PR #30](../todo.md).
+Theo [kế hoạch](plan.md). Tất cả là việc dự kiến tại thời điểm lập checklist. Dùng fixture và môi trường cô lập cho tới khi được phép thử trên platform chung. Giữ riêng [checklist sau PR #30](../todo.md).
+
+> **Đồng bộ hiện trạng (27/12/2026 · sau PR #36–#39):** Các hạng mục cài đặt cốt lõi của mục 1–7 (5 DAG `crypto_quant_*`, Cosmos Hourly/Daily, Serving WAP 15 view, QuantVision & Streamlit reader, Watchdog `--check-serving`, Maintenance SHA-256) đã triển khai và kiểm chứng local (xem [HISTORY.md](../../HISTORY.md)). Hạng mục còn mở ở mục 8 (chạy tự động 24–48h đo SLA/p95, diễn tập khôi phục cả DB + lake và quyết định mở lịch) được theo dõi tiếp theo [roadmap P0–P2](../roadmap.md).
 
 ## 1. Khớp lake, quyền và tài nguyên
 

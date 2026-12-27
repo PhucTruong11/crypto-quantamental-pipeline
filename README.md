@@ -64,6 +64,12 @@ Hai sơ đồ trên cập nhật đầy đủ trạng thái hiện hành (**Batc
 
 [Thiết kế luồng dữ liệu](docs/architecture.md) · [Mô hình dbt](docs/dbt_medallion_design.md) · [Hợp đồng realtime](docs/kafka_streaming_design.md) · [Triển khai local và cloud](docs/deployment.md)
 
+### Lộ trình 3–6 tháng
+
+Theo [roadmap P0–P7](tasks/roadmap.md), bước tiếp theo là kiểm phục hồi, thử [Radar nến đóng 5 phút](tasks/phase2-streaming-plan.md) và chuẩn bị [Oracle Cloud, với AWS Lightsail dự phòng](docs/deployment.md#4-cloud-staging--phase-3-dự-kiến). Cloud vẫn ở bước đánh giá. Mục tiêu 0 USD phụ thuộc quota và tải đo được.
+
+[AI/ML Harness](docs/ai_ml_harness.md) có hai nhánh dự kiến. Copilot giải thích số liệu từ Serving và dẫn chứng theo phiên bản. Nhánh nghiên cứu kiểm tra khả năng dự báo ngoài mẫu bằng dữ liệu đã có tại từng thời điểm. Chỉ tiêu nghiệm thu nằm trong từng kế hoạch.
+
 ## Cấu trúc và điểm bắt đầu
 
 | Khi cần | Đường dẫn |

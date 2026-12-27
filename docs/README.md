@@ -36,7 +36,8 @@
 | Docker, Compose, Postgres, Streamlit | [Môi trường và runbook](docker-local.md) | Mount nào chứa dữ liệu thật? Reader được đọc gì? |
 | Airflow và Cosmos | [Task, DAG, retry và lịch bù](airflow_orchestration_design.md) | Vì sao chạy lại DAG ngày cũ chưa chắc lấy lại được snapshot? |
 | Kafka, Redpanda, WebSocket | [Thiết kế radar 5 phút](kafka_streaming_design.md) | Nếu consumer dừng sau khi ghi DB, điều gì có thể bị lặp? |
-| GitHub Actions và cloud | [Kiểm thử, staging và production](deployment.md) | CI xanh đã chứng minh điều gì và còn thiếu phép thử nào? |
+| Vận hành 24/7 | [Oracle và AWS](deployment.md#4-cloud-staging--phase-3-dự-kiến) · [CI](deployment.md#github-và-ci) | Khi nào chuyển máy chủ và khi nào phải quay lại? |
+| Phát triển tiếp | [Roadmap P0–P7](../tasks/roadmap.md) · [Radar S1–S4](../tasks/phase2-streaming-plan.md) · [AI/ML Harness](ai_ml_harness.md) | Khi nào đủ bằng chứng để mở cảnh báo, trả lời bằng AI và chạy backtest? |
 
 ## Đọc theo việc đang làm
 
@@ -51,6 +52,7 @@ Trên local đã có ingestion, Bronze, Silver, Gold, Ops, các DAG Airflow, cô
 
 ## Bằng chứng đã lưu
 
+- [Rà soát 2 cảnh báo `main_audit`, 27/12](reports/data-quality-warnings-review-2026-12-27.md) gồm đối soát Raw SHA-256 cho `METIS` (`24/12`, `26/12`), kiểm kê khoảng trống DefiLlama (`18` ngày) và quyết định giữ nguyên ngưỡng cảnh báo minh bạch.
 - [Nghiệm thu ingestion 50 mã, 05/12](reports/phase-1a-acceptance-2026-12-05.md) gồm độ phủ từng mã, watermark, replay và fault recovery.
 - [Mẫu 10 mã, 04/12](reports/api-review-10-2026-12-04.md), [khảo sát 50 mã, 02/12](reports/api-quality-2026-12-02.md) và [điều tra TAO, giá, mapping/NULL](reports/data-quality-followup-2026-12-02.md) ghi nhận các lượt khảo sát trước nghiệm thu.
 - [HISTORY](../HISTORY.md) ghi ngày và phạm vi từng phép đo (bao gồm lượt catch-up ngày `2026-12-12`: `53,177` dòng Bronze, `683/683` Raw `SHA-256`).

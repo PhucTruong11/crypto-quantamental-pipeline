@@ -4,10 +4,10 @@ Theo [kế hoạch](plan.md). Các bước dưới đây dành cho lần triển
 
 ## A · Bằng chứng
 
-- [ ] A1. Đối chiếu HISTORY với log từng lượt. Ghi rõ mốc Git, dữ liệu, UTC, phiên bản, invocation và phạm vi test.
-- [ ] A2. Kiểm thử lệch invocation, thiếu node và tráo ID giữ nguyên tổng. Cả ba ca phải bị phát hiện.
-- [ ] A3. Trên bản sao có `DUCKDB_PATH`, `lake_root`, target và log riêng, chạy hai lần `dbt build --full-refresh` độc lập và một lần `dbt build` incremental. Xác nhận nguồn không đổi và lưu sai khác theo khóa.
-- [ ] **Điểm dừng A**. Truy được từng kết luận về đúng artifact. Không gán log mới cho lượt cũ.
+- [x] A1. Đối chiếu HISTORY với log từng lượt. Ghi rõ mốc Git, dữ liệu, UTC, phiên bản, invocation và phạm vi test ([HISTORY.md](../HISTORY.md), [báo cáo 27/12](../docs/reports/data-quality-warnings-review-2026-12-27.md)).
+- [x] A2. Kiểm thử lệch invocation, thiếu node và tráo ID giữ nguyên tổng (`verify_invocation_integrity` trong [scripts/check_idempotency.py](../scripts/check_idempotency.py) & [test_dbt_gold_and_freshness.py](../tests/integration/test_dbt_gold_and_freshness.py)). Cả ba ca đều bị phát hiện.
+- [x] A3. Trên bản sao có `DUCKDB_PATH`, `lake_root`, target và log riêng, chạy hai lần `dbt build --full-refresh` độc lập và một lần `dbt build` incremental (`run_idempotency_check`). Xác nhận nguồn không đổi và 0 sai khác theo khóa.
+- [x] **Điểm dừng A**. Đã tự động hóa kiểm chứng artifact, checksum nguồn và tính bất biến 2 full + 1 incremental.
 
 ## B · Beta
 
@@ -25,28 +25,29 @@ Theo [kế hoạch](plan.md). Các bước dưới đây dành cho lần triển
 
 ---
 
-## Kế hoạch các chặng tiếp theo (Plan hôm sau · cập nhật 24/12/2026)
+## Kế hoạch các chặng tiếp theo (cập nhật 27/12/2026 sau PR #39)
 
-### Chặng 1 · Đóng gói PR Dashboard Preview + Fix Beta BTC
-- [ ] Rà diff working tree (`dashboard/`, `infra/runtime/ui.py`, `fact_sector_correlation.sql`, `unit_tests.yml`, `tasks/`), chạy full `ruff check .` + `pytest -q` + `dbt build --select fact_sector_correlation+`.
-- [ ] Tạo nhánh `dev-dashboard-beta`, commit tách nhóm gọn, mở PR lên `main` và đợi đủ 3 job CI (`Python & dbt`, `Docker runtime`, `Secrets`).
+### Chặng 1 · Đóng gói PR Dashboard Preview + Fix Beta BTC *(Đã merge)*
+- [x] Rà diff, chạy `ruff` + `pytest` + `dbt build` và merge vào `main` (PR #35–#36).
 
-### Chặng 2 · Freshness 2 lớp, Ops Models & CI Integration Tests (PR 4 dbt)
-- [ ] Tạo `dbt/models/bronze/sources.yml` (Layer A dataset-level freshness, `enabled: target.name != 'smoke'`, fallback `var('lake_root', '/data/lake')`).
-- [ ] Triển khai `dbt/models/ops/`: `ops_symbol_freshness.sql`, `ops_quality_summary.sql`, `schema.yml` và `dbt/tests/assert_no_stale_active_symbols.sql` (Layer B bắt Silent Stale Symbol).
-- [ ] Viết `scripts/check_idempotency.py` (đối soát 2 lượt full + 1 lượt incremental khớp từng khóa/bảng) và hoàn thành mục A1–A3.
-- [ ] Bổ sung `tests/integration/test_dbt_silver.py` và `tests/integration/test_dbt_gold_and_freshness.py` (offline fixture) rồi nối vào `.github/workflows/ci.yml`.
+### Chặng 2 · Freshness 2 lớp, Ops Models & CI Integration Tests *(Đã hoàn tất)*
+- [x] Tạo `dbt/models/bronze/sources.yml` (Layer A dataset-level freshness).
+- [x] Triển khai `dbt/models/ops/`: `ops_symbol_freshness.sql`, `ops_quality_summary.sql`, `schema.yml` và `dbt/tests/assert_no_stale_active_symbols.sql` (Layer B bắt Silent Stale Symbol).
+- [x] Viết [scripts/check_idempotency.py](../scripts/check_idempotency.py) (đối soát 2 lượt full + 1 lượt incremental khớp từng khóa/bảng) và hoàn thành mục A1–A3.
+- [x] Bổ sung [test_dbt_silver.py](../tests/integration/test_dbt_silver.py) và [test_dbt_gold_and_freshness.py](../tests/integration/test_dbt_gold_and_freshness.py) (đã kiểm chứng local `150 passed, 4 skipped`).
+- [ ] Xác nhận GitHub Actions chạy xanh đủ Bronze, Silver, Gold, Ops & unit tests trên commit phát hành chứa các fixture mới.
 
-### Chặng 3 · Serving Layer & Write–Audit–Publish (WAP) sang PostgreSQL
-- [ ] Viết migration DDL trong `sql/serving/` theo phiên bản `release_id`, view phiên bản hiện hành và cấp quyền `SELECT` mặc định cho `crypto_quant_reader`.
-- [ ] Triển khai `src/load/` (xuất Gold DuckDB + Ops → staging PostgreSQL → đối soát số dòng/khóa/tổng → atomic swap `release_id` trong 1 transaction, chặn release cũ ghi đè, hỗ trợ rollback).
-- [ ] Nối [infra/runtime/ui.py](../infra/runtime/ui.py) đọc trực tiếp `serving.*` qua `crypto_quant_reader` (thêm `serving.pipeline_health`), kiểm thử bằng `AppTest` + Postgres cô lập (p95 < 2s).
+### Chặng 3 · Serving Layer & Write–Audit–Publish (WAP) sang PostgreSQL *(Đã hoàn tất & merge)*
+- [x] Viết migration DDL trong `sql/serving/` theo phiên bản `release_id`, 15 view phiên bản hiện hành và cấp quyền `SELECT` mặc định cho `crypto_quant_reader`.
+- [x] Triển khai `src/load/` (xuất Gold DuckDB + Ops → staging PostgreSQL → đối soát số dòng/khóa/tổng → atomic swap `release_id` trong 1 transaction, chặn release cũ ghi đè, hỗ trợ rollback `<1s`).
+- [x] Nối [infra/runtime/ui.py](../infra/runtime/ui.py) và [web/](../web/) đọc trực tiếp `serving.*` qua `crypto_quant_reader`, kiểm thử bằng `AppTest`, Playwright E2E và Postgres cô lập.
 
-### Chặng 4 · Điều phối Airflow (4 DAG) & Vận hành trên Shared Platform
-- [ ] Thực hiện theo checklist chi tiết tại [tasks/airflow-web/todo.md](airflow-web/todo.md) (4 DAG `paused`: `crypto_quant_batch_hourly`, `crypto_quant_batch_daily`, `crypto_quant_watchdog`, `crypto_quant_maintenance`, kiểm soát writer lock và trần RAM dùng chung với LapLapTech).
+### Chặng 4 · Điều phối Airflow (5 DAG) & Vận hành trên Shared Platform *(Đã merge PR #37–#38)*
+- [x] Triển khai đủ 5 DAG `crypto_quant_*` dùng `BudgetDockerOperator` (gồm Cosmos 23 node, DefiLlama 90 ngày, `publish_hourly`/`publish_daily`, `watchdog --check-serving`, `maintenance` SHA-256).
+- [ ] Chạy nghiệm thu tự động liên tục 24–48h có lịch thật để đo SLA/p95 và mức RAM đỉnh.
 
-### Chặng 5 · Phase 2 — Streaming Radar nến 5 phút (tách khỏi đợt batch)
-- [ ] Triển khai `src/streaming/` (Binance WebSocket 5m → Redpanda → Anomaly Detector đối chiếu `asset_baseline_7d` → upsert `serving.realtime_alerts` + DLQ trước khi commit offset) và bật tab Radar live.
+### Chặng 5 · Phase 2 — Streaming Radar nến 5 phút *(Đã chốt kế hoạch)*
+- [ ] Triển khai theo [tasks/phase2-streaming-plan.md](phase2-streaming-plan.md) (`S1 → S4`: `003_realtime_alerts.sql`, `ws-producer`, `anomaly-detector`, DLQ, outbox webhook) và bật tab Radar live.
 
 ### Chặng 6 · Phase 3 — Cloud Promotion & Chụp DefiLlama liên tục
 - [ ] Tách tác vụ chụp DefiLlama `00:15 UTC` lên host luôn bật để không mất ngày snapshot khi tắt máy cá nhân; đưa Storage/Postgres lên Cloud và chốt Case Study với số đo p95 thật.
