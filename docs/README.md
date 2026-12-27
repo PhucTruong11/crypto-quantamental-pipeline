@@ -1,6 +1,12 @@
 # Tài liệu Crypto & DeFi Lakehouse
 
-**Bắt đầu với [một nến BTC đi qua hệ thống](architecture.md).** Nếu đang tự viết dbt, mở ngay [bài thực hành](dbt/README.md) và [mã model Silver](../dbt/models/silver/stg_ohlcv_1h.sql) cạnh nhau.
+**Bắt đầu với [kiến trúc đang chạy](architecture.md)**. Theo một nến BTC từ API đến dashboard, sau đó xem [hai luồng cập nhật](architecture.md#hai-luồng-cập-nhật) để hiểu vì sao ngày giá, giờ giao dịch và ngày nhận dữ liệu DeFi có thể khác nhau.
+
+| Bạn muốn biết | Đọc theo thứ tự |
+|---|---|
+| Hệ thống hoạt động thế nào? | [Nguồn và dịch vụ](architecture.md) → [DAG và mốc UTC](airflow_orchestration_design.md#cách-đọc-lịch-và-mốc-dữ-liệu) → [14 view nghiệp vụ](dbt_medallion_design.md#từ-gold-đến-14-view-nghiệp-vụ) |
+| Số trên web lấy từ đâu? | [QuantVision](../web/README.md#đọc-bản-đã-công-bố) hoặc [Streamlit](../dashboard/README.md) → [truy vấn](../dashboard/data.py) → [bản công bố](docker-local.md#kiểm-tra-bản-đã-công-bố) |
+| Dữ liệu đủ ngày nhưng có dùng được không? | [Độ mới từng mã](dbt_medallion_design.md#hai-lớp-kiểm-tra-độ-mới) → [snapshot và lịch sử DeFi](ingestion_design.md#lịch-sử-defillama-theo-ngày-utc) → [điều kiện tính điểm](dbt_medallion_design.md#độ-mới-của-screener-và-cảnh-báo) |
 
 ## Hai cách đọc cùng một hệ thống
 
@@ -36,13 +42,12 @@
 
 - **Truy vết dữ liệu** — [Xem Raw BTC](ingestion_design.md#xem-raw-btc) → [view Bronze](dbt/README.md#2-bronze-đọc-parquet-như-thế-nào) → [Silver chạy lại](dbt/README.md#4-viết-silver-và-chạy-lần-hai).
 - **Tự viết model** — [Chọn grain](dbt_medallion_design.md) → [macro và SQL](dbt/README.md#3-từ-jinja-đến-sql) → [YAML và test](dbt/README.md#6-viết-yaml-và-kiểm-lỗi) → [build trên file riêng](dbt/README.md#7-thực-hành-trên-file-tạm).
-- **Phát triển tiếp** — [Phụ lục SQL mẫu Gold, freshness và kiểm thử](dbt/gold-plan.md). Chỉ mở khi thiết kế phần tiếp theo.
+- **Đọc SQL đang chạy** — [Gold](../dbt/models/gold/) · [Ops](../dbt/models/ops/) · [test dbt](../dbt/tests/). [Phụ lục 19/12](dbt/gold-plan.md) lưu thiết kế ban đầu để so sánh.
 
 ## Phạm vi đã kiểm chứng
 
-Mốc ghi nhận ngày 19/12/2026 trên bộ lake 12/12 gồm bốn view Bronze, seed danh mục, snapshot, bốn bảng staging incremental và hai dimension. Kết quả ghi trong [README dự án](../README.md) là `PASS=174 WARN=0 ERROR=0`, bao gồm tài nguyên được dựng và test. Đó là kết quả của lần đo lịch sử.
+Trên local đã có ingestion, Bronze, Silver, Gold, Ops, các DAG Airflow, công bố PostgreSQL và hai giao diện. [Nhật ký 27/12](../HISTORY.md) ghi lần đối soát lịch sử DeFi và các view Serving. Kết quả một lần chạy không xác nhận lịch đang bật. Radar 5 phút mới có baseline, cấu hình broker và phần hiển thị. Luồng cảnh báo liên tục, AI/ML và triển khai cloud vẫn thuộc kế hoạch.
 
-Gold, Ops/freshness dbt, công bố Serving nghiệp vụ, DAG batch và radar hoàn chỉnh còn trong thiết kế. Sơ đồ kiến trúc đích mô tả cả những phần này.
 
 ## Bằng chứng đã lưu
 
@@ -50,4 +55,4 @@ Gold, Ops/freshness dbt, công bố Serving nghiệp vụ, DAG batch và radar h
 - [Mẫu 10 mã, 04/12](reports/api-review-10-2026-12-04.md), [khảo sát 50 mã, 02/12](reports/api-quality-2026-12-02.md) và [điều tra TAO, giá, mapping/NULL](reports/data-quality-followup-2026-12-02.md) ghi nhận các lượt khảo sát trước nghiệm thu.
 - [HISTORY](../HISTORY.md) ghi ngày và phạm vi từng phép đo (bao gồm lượt catch-up ngày `2026-12-12`: `53,177` dòng Bronze, `683/683` Raw `SHA-256`).
 
-[Xem thư viện sơ đồ SVG, PNG, Excalidraw và Mermaid](diagrams/README.md).
+[Xem thư viện sơ đồ SVG, PNG và Mermaid](diagrams/README.md).

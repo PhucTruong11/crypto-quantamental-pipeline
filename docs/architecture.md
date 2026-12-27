@@ -2,87 +2,144 @@
 
 [Mục lục](README.md) · [Bài toán và chỉ tiêu](requirements.md) · [Bộ sơ đồ](diagrams/README.md) · [Các lần đo](../HISTORY.md)
 
-**Mục tiêu** là kết hợp hành vi thị trường với dữ liệu hoạt động của giao thức. Ví dụ, khi khối lượng giao dịch tăng, lực mua chủ động có tăng cùng không? Nếu mã có ánh xạ DeFi đáng tin cậy, phí và doanh thu có thay đổi cùng chiều không? Có thể trả lời phần đầu từ Silver. Phần so sánh lịch sử cần chuỗi snapshot đủ dài và đúng thời điểm.
+**Điểm bắt đầu** · Xem [hai luồng cập nhật](#hai-luồng-cập-nhật), [ranh giới triển khai](#system-design--ai-gọi-ai-và-ai-giữ-dữ-liệu) hoặc [ví dụ một nến BTC](#đọc-một-nến-từ-trái-sang-phải). Phạm vi dưới đây là mã trên `main` sau [PR #38](https://github.com/PhucTruong11/crypto-quantamental-pipeline/pull/38). Trạng thái chạy và số đo từng ngày nằm trong [HISTORY](../HISTORY.md).
 
 ## Cái gì thực sự chạy?
 
-```mermaid
-flowchart LR
-  A["Binance và OKX<br/>REST"] --> P["Python CLI"]
-  B["DefiLlama<br/>Bulk"] --> P
-  P --> R["Raw<br/>JSONL.gz"]
-  R --> V["Kiểm tra và merge"]
-  V --> Q["Quarantine"]
-  V --> L["Bronze<br/>Parquet theo dt"]
-  L --> U["Audit"]
-  U --> S[("PostgreSQL<br/>state")]
-  S -->|watermark| P
-  L --> D["dbt Bronze<br/>4 view"]
-  D --> T["DuckDB Silver<br/>4 bảng incremental"]
-  C["CSV danh mục"] --> P
-  C --> H["Seed và snapshot"]
-  H --> M["dim_asset"]
-  T --> I["dim_time_spine_1h"]
-  T -.-> G["Gold dự kiến"]
-  M -.-> G
-  I -.-> G
-  G -.-> W["Audit và công bố"]
-  W -.-> F["Serving và dashboard"]
-  W -.-> X["Baseline cho radar 5m"]
-```
-
-Nét liền chỉ đường đi đã có code. Nét đứt chỉ luồng dự kiến. Đồ thị cho biết quan hệ dữ liệu. Khi vận hành, phải đợi writer hoàn tất và kiểm report trước khi đọc tiếp. [Sơ đồ 05](diagrams/05-system-diagram.svg) trình bày kiến trúc đích với cả Airflow và streaming.
-
-| Lớp | Hiện có trong project | Còn cần để vận hành đầy đủ |
-|---|---|---|
-| Thu thập | CLI, ba nguồn, lưu phản hồi, kiểm nến và mapping, replay, lịch sử danh mục | Giám sát tự động và lịch sử DeFi cho ngày chưa thu thập |
-| Lưu trữ | Raw nén, Parquet theo ngày, state PostgreSQL, DuckDB local | Công bố đồng bộ nhiều bảng và diễn tập khôi phục toàn bộ |
-| Phân tích | Bốn view Bronze, bốn staging Silver, hai dimension, seed, snapshot, test | Logic Gold, freshness theo mã và kiểm thử đầy đủ các mart |
-| Điều phối | Docker runtime, DAG kiểm hạ tầng thủ công, CI với fixture | DAG nghiệp vụ và kiểm chứng chạy theo lịch |
-| Phục vụ | [UI Streamlit](../infra/runtime/ui.py) đọc Serving bằng reader, broker tùy chọn | Screener, radar, producer, detector và thông báo nghiệp vụ |
-
-## System design · Ai gọi ai và ai giữ dữ liệu?
-
-Có ba đường đi cần đọc riêng. **Dữ liệu** đi từ HTTP vào file rồi thành quan hệ SQL. **Điều khiển** chọn đúng job, cửa sổ và thứ tự chạy. **Bằng chứng** cho biết phiên bản nào đã ghi, có lỗi gì và có thể tái lập hay không. Ví dụ, Airflow có thể ghi nhận một task đã xong trong khi BTC vẫn thiếu giờ. Muốn kết luận về BTC phải quay về báo cáo theo mã.
+Hệ thống kết hợp diễn biến giá, lực mua chủ động và hoạt động giao thức. Một nến đi qua ba nơi lưu trữ. Lake giữ bằng chứng và dữ liệu đã kiểm, DuckDB tính chỉ số, PostgreSQL giữ trạng thái nạp và các bản công bố. Giao diện chỉ đọc kết quả. Bấm tải lại trang không làm phát sinh lượt gọi sàn.
 
 ```mermaid
 flowchart TB
-  subgraph Outside["Ngoài máy"]
-    API["Binance · OKX · DefiLlama"]
+  subgraph Input["01 · Nguồn và danh mục"]
+    EX["Binance 1h / 1d · OKX 1Dutc"]
+    BULK["DefiLlama bulk · snapshot"]
+    HIST["DefiLlama · chuỗi ngày"]
+    SEED["CSV danh mục và ánh xạ"]
   end
-  subgraph Host["Máy phát triển"]
-    CLI["PowerShell / CLI"]
-    DISK[("Thư mục host<br/>Raw · Bronze · reports")]
-    FILE[("File DuckDB<br/>catalog · Silver")]
-    subgraph Engine["Docker Desktop"]
-      subgraph Project["Riêng Crypto"]
-        PY["Runtime Python<br/>ingestion"]
-        DBT["Runtime dbt<br/>DuckDB nhúng"]
-        PROBE["Task verify_runtime"]
-        UI["Streamlit"]
-      end
-      subgraph Shared["Platform dùng chung"]
-        AF["Airflow"]
-        META[("airflow_meta")]
-        PG[("PostgreSQL<br/>crypto_quant_dev")]
-      end
-    end
+  subgraph Lake["02 · Python và lake trên đĩa"]
+    ING["Ingest theo cửa sổ UTC"]
+    RAW["Raw · phản hồi và manifest"]
+    VAL{"Kiểm và hợp nhất"}
+    QUAR["Quarantine"]
+    BR["Bronze Parquet theo ngày"]
+    RET["Lịch sử riêng · 119 ngày"]
+    ING --> RAW --> VAL
+    VAL -->|Dòng lỗi| QUAR
+    VAL -->|Hợp lệ| BR
   end
-  CLI -->|chọn job| PY
-  CLI -->|build riêng| DBT
-  API -->|HTTP response| PY
-  PY -->|ghi file| DISK
-  DISK -->|đọc Parquet| DBT
-  DBT -->|ghi relation| FILE
-  PY <-->|đọc mốc và ghi state| PG
-  AF <-->|trạng thái task| META
-  AF -->|DAG kiểm tra| PROBE
-  PROBE -->|thử rồi rollback| PG
-  UI -->|đọc chỉ số qua reader| PG
-  FILE -.->|xuất Gold dự kiến| PG
+  subgraph Models["03 · dbt và DuckDB"]
+    V["4 view Bronze"]
+    STG["4 bảng staging"]
+    DIM["Danh mục SCD2 và trục giờ"]
+    GH["Giá giờ · orderflow · baseline"]
+    GD["Giá ngày · kỹ thuật · tương quan"]
+    SNAP["Snapshot đã thu"]
+    RANK["Screener và ngành"]
+    H90["Lịch sử DeFi 90 ngày"]
+    OPS["Độ mới từng mã và tổng hợp"]
+    V --> STG
+    STG --> GH
+    DIM --> GH
+    DIM --> GD
+    STG --> GD
+    STG --> SNAP
+    GD --> RANK
+    GH --> RANK
+    SNAP --> RANK
+    STG --> OPS
+    DIM --> OPS
+    GD --> OPS
+    RANK --> OPS
+  end
+  subgraph Release["04 · Công bố và đọc"]
+    WAP["Ghi ứng viên và đối soát"]
+    PG[("PostgreSQL · view Serving")]
+    WEB["FastAPI → QuantVision"]
+    UI["Streamlit"]
+    WAP -->|Chuyển phiên bản| PG
+    PG --> WEB
+    PG --> UI
+  end
+  EX --> ING
+  BULK --> ING
+  SEED --> ING
+  SEED --> DIM
+  HIST --> RET
+  BR --> V
+  RET --> H90
+  GH --> WAP
+  GD --> WAP
+  RANK --> WAP
+  SNAP --> WAP
+  H90 --> WAP
+  OPS --> WAP
 ```
 
-Đây là cách bố trí khi chạy qua container. Hai ô runtime biểu diễn **hai công việc** có thể dùng cùng image vào thời điểm khác nhau. Khi dùng venv trên Windows, tiến trình dbt ở ngoài Docker, vẫn đọc được Parquet nếu cấu hình đúng đường dẫn. DuckDB chạy trong tiến trình, nên không có một server DuckDB riêng để UI kết nối qua cổng mạng.
+Sơ đồ nhóm các phụ thuộc dữ liệu. [Đồ thị Airflow](airflow_orchestration_design.md) cho biết thứ tự chạy. [Hợp đồng Serving](../src/load/tables.py) quy định bảng nào được chuyển cùng nhau. [Bộ hình thiết kế](diagrams/README.md) còn có luồng 5 phút, nền tảng ML và môi trường cloud dự kiến. Broker tùy chọn và baseline đã có, nhưng chưa có đường xử lý sự kiện 5 phút hoàn chỉnh trong batch này.
+
+## Hai luồng cập nhật
+
+| Bước | Hourly · phút 05 mỗi giờ UTC | Daily · 00:15 UTC, tức 07:15 Việt Nam |
+|---|---|---|
+| Chốt kỳ | Làm tròn xuống đầu giờ. Ví dụ 09:05 lấy đến nến mở 08:00 | Chốt ở 00:00 ngày D. Giá và lịch sử dừng hết D−1. Snapshot có thể nhận trong ngày D |
+| Nạp | Binance 1h, khởi tạo 168 giờ, nhìn lại 3 giờ | Nhập snapshot chờ, nạp Binance và OKX 1d, thu snapshot bulk. Nến ngày khởi tạo 365 ngày, nhìn lại 5 ngày |
+| Kiểm nguồn | Audit Bronze rồi kiểm thời điểm nhận của Binance 1h | Audit Bronze rồi kiểm cả bốn nguồn, kể cả Binance 1h |
+| Tính | Cosmos dựng các phụ thuộc giờ, chạy test rồi làm mới hai bảng Ops | Cosmos dựng các phụ thuộc ngày và Ops, chạy test. Hai task riêng lấy lịch sử DefiLlama rồi dựng và kiểm tra 90 ngày |
+| Công bố | Ba bảng giờ, gồm baseline 7 ngày | Chín bảng ngày theo hợp đồng, gồm bảng dòng tiền theo ngày và lịch sử DeFi |
+| Đọc | Các số liệu giờ có thể mới hơn ngày chốt giá trên đầu trang | Xếp hạng dùng snapshot hợp lệ tại ngày chốt. Tab lịch sử dùng chuỗi hồi cứu |
+
+Đây là [lịch cấu hình](../infra/dags/). Tự chạy cần scheduler hoạt động và DAG được phép chạy. Cửa sổ khởi tạo trong [pipeline.yaml](../config/pipeline.yaml) không giới hạn chiều dài lịch sử đã nạp. Hai DAG có lịch độc lập. Daily đọc cả dữ liệu giờ vì một số chỉ số ngày cần đủ giờ trong cửa sổ, nhưng không tự gọi lại API nến 1h.
+
+**Vì sao có thể vừa đủ 90 ngày vừa thiếu snapshot?** Ngày 27/12, trang Lịch sử DeFi có 90 ngày từ 28/09 đến 26/12. Bảng Bản chụp chỉ có 5 ngày thu thực tế trong khoảng 05/12–27/12. Với ngày 26/12, trang lịch sử có thể hiển thị số liệu lấy ngày 27/12. Screener chốt ngày 26/12 không được dùng thông tin chỉ nhận sau ngày chốt. [Hai đường nạp DefiLlama](ingestion_design.md#lịch-sử-defillama-theo-ngày-utc) giải thích nguồn và cách giữ giá trị thiếu.
+
+
+## System design · Ai gọi ai và ai giữ dữ liệu?
+
+Airflow quyết định **khi nào chạy**. Container của dự án thực hiện công việc. PostgreSQL tách metadata của Airflow khỏi database nghiệp vụ. DuckDB chạy nhúng trong tiến trình, không mở cổng mạng cho người dùng.
+
+```mermaid
+flowchart LR
+  subgraph Shared["Nền tảng dùng chung"]
+    AF["Airflow · API, DAG processor, scheduler"]
+    META[("airflow_meta")]
+    AF <-->|Run và task| META
+  end
+  subgraph Jobs["Container theo task · crypto-quant-runtime"]
+    PY["Python ingest"]
+    DBT["dbt-duckdb"]
+    LOAD["Publisher"]
+    WD["Watchdog"]
+  end
+  subgraph Host["Dữ liệu riêng trên máy"]
+    FILES[("Lake")]
+    CAT[("DuckDB Gold và Ops")]
+    PRE["Preview Parquet"]
+  end
+  subgraph Warehouse["PostgreSQL · crypto_quant_dev"]
+    STATE[("state · watermark và phiên bản")]
+    READ["serving · view chỉ đọc"]
+    STATE -->|Phiên bản đang dùng| READ
+  end
+  AF -->|BudgetDockerOperator| Jobs
+  PY <-->|Mốc theo mã| STATE
+  PY --> FILES
+  FILES --> DBT --> CAT
+  CAT --> LOAD --> STATE
+  CAT --> WD
+  READ --> WD
+  CAT -->|Xuất riêng| PRE
+  READ -->|Reader| APP["QuantVision hoặc Streamlit"]
+  PRE -->|Chế độ preview| APP
+```
+
+| Trách nhiệm | Nơi kiểm tra | Giới hạn |
+|---|---|---|
+| Mã và cấu hình task | [Overlay](../infra/platform.overlay.yaml) gắn thư mục DAG. [Dockerfile](../Dockerfile) đóng gói Python, SQL, cấu hình và dbt | Đổi Python trong `src/` phải dựng lại image. Đổi DAG không tự thay mã trong image |
+| Dữ liệu nạp | [CLI](../src/ingestion/cli.py) và [lake](ingestion_design.md) | Chỉ tiến sau khi ghi và kiểm Bronze. Một watermark cao không chứng minh mọi kỳ trước đó đều có mặt |
+| Biến đổi | [Helper Docker và Cosmos](../infra/dags/_crypto_quant_common.py) | dbt giữ khóa ghi DuckDB theo lệnh. Hai DAG có thể xen kẽ giữa các lệnh |
+| Công bố | [Publisher](../src/load/wap.py) và [view](../sql/serving/002_serving_views_and_grants.sql) | Khóa PostgreSQL ngăn hai publisher ghi đồng thời. Các scope mới trong một lần công bố đổi cùng giao dịch |
+| Truy vấn | [Reader](../dashboard/data.py), [FastAPI](../web/backend/main.py) và [Streamlit](../infra/runtime/ui.py) | Reader đọc trong giao dịch nhất quán. FastAPI giữ kết quả tối đa 60 giây. Preview chỉ đổi khi xuất lại |
+
 
 ### Ranh giới giữa các thành phần
 
@@ -130,7 +187,8 @@ Ví dụ minh họa lúc 09:05 UTC, mã BTC, Binance Spot, khung 1h. Các con s�
 2. **Bằng chứng.** Raw giữ body của cả phản hồi cùng receipt và hash. Từ một nến có thể lần lại `_raw_file`, `_run_id` và phiên bản danh mục. Một HTTP response có thể chứa nhiều nến.
 3. **Tiến độ.** Sau kiểm tra và ghi Bronze, audit đạt cho phép cập nhật watermark của BTC thuộc dataset giờ. Mốc 08h ở đây không nói gì về OKX ngày hay snapshot DefiLlama.
 4. **Biến đổi.** [dbt](dbt/README.md) cho DuckDB đọc cột từ Parquet qua view. Silver thêm ngày UTC, cờ có orderflow và tỷ lệ mua 600 / 1.000 = 60%. Nếu receipt mới sửa 600 thành 620, cùng khóa được thay và tỷ lệ thành 62%.
-5. **Sử dụng.** [Thiết kế Gold](dbt_medallion_design.md) cần chọn cửa sổ, kiểm số giờ và chia tổng mua cho tổng khối lượng quote. Nếu dashboard cần dữ liệu theo ngành thì nối đúng phiên bản tài sản tại mốc phân tích.
+5. **Phân tích.** [Gold](../dbt/models/gold/feature_orderflow_1h.sql) tính giá trị bán chủ động và dòng tiền ròng. Trong ví dụ, mua 620, bán 380, dòng ròng là +240 USDT. Nếu thiếu một giờ, dòng giờ đó được đánh dấu `is_missing`, tổng ngày thiếu dữ liệu giữ NULL.
+6. **Hiển thị.** Sau `publish_hourly`, màn hình dòng tiền có thể đọc số mới qua `serving.feature_orderflow_1h`. Bảng 90 ngày dùng `feature_orderflow_daily` của bản Daily, nên một lần xuất Hourly không làm mới cả hai bảng.
 
 ## Vì sao chọn stack này?
 
@@ -153,6 +211,8 @@ Ví dụ minh họa lúc 09:05 UTC, mã BTC, Binance Spot, khung 1h. Các con s�
 | Có Parquet nhưng view cũ | Kiểm đường dẫn trong SQL compile, mount và `dt`. Hai thư mục host có thể cùng hiện là `/data/lake` trong hai container khác nhau. |
 | Bronze đúng, Silver cũ | So khóa, receipt và file DuckDB. Khi công thức đổi mà receipt giữ nguyên, cần tính lại phần bị ảnh hưởng. |
 | dbt đạt nhưng thiếu giờ | Kiểm spine, danh mục kỳ vọng, thời điểm mới nhất từng mã và node thực sự đã chọn. |
-| Dashboard trống | Kiểm bản đã công bố, database, schema và quyền reader. Chỉ có Silver local chưa tạo ra bảng Serving. |
+| Dashboard trống | Kiểm [nguồn và phiên bản](../web/README.md#đọc-bản-đã-công-bố), database, schema và quyền reader. API khỏe vẫn có thể trả 503 khi đọc dữ liệu. |
+| Mã có giá mới nhưng điểm cũ | So ngày chốt của Daily với mốc Hourly, số yếu tố hợp lệ, tuổi snapshot và thời điểm công bố từng scope. |
+| Dữ liệu mới nhưng bị báo trễ | So thời điểm nhận, mốc mở nến, thời điểm đánh giá Ops và tuổi bản công bố theo [hai lớp freshness](dbt_medallion_design.md#hai-lớp-kiểm-tra-độ-mới). |
 
 [Docker và PostgreSQL](docker-local.md) · [Airflow và Cosmos](airflow_orchestration_design.md) · [Kafka và Redpanda](kafka_streaming_design.md) · [GitHub CI và cloud](deployment.md)

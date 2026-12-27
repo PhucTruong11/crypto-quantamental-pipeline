@@ -1,5 +1,7 @@
 # Quantamental · Streamlit
 
+[Streamlit](../infra/runtime/ui.py) và [QuantVision](../web/README.md) chia sẻ truy vấn. Nếu cần xem kết quả mới nhất mà Airflow đã công bố, mở [Serving](http://127.0.0.1:8502) sau khi khởi động profile UI. Cổng 8503 bên dưới dành cho bản sao Gold. Thay đổi ở một nguồn không tự cập nhật nguồn kia.
+
 ## Xem Gold trên máy
 
 Từ thư mục gốc repo, dùng Python đã cài [requirements.txt](../requirements.txt). Đóng tiến trình đang ghi DuckDB trước khi tạo bản sao. Không cần Docker, PostgreSQL hoặc scheduler.
@@ -54,9 +56,9 @@ Orderflow kiểm 168 giờ đến mốc mới nhất của nguồn. DeFi tách t
 
 [Entrypoint](../infra/runtime/ui.py) mặc định dùng `crypto_quant_reader`. Chạy theo [runbook Docker](../docs/docker-local.md) sau khi build lại image và có dữ liệu đã công bố. UI không đọc state, không mở file DuckDB, không tự chuyển sang bản xem thử khi mất kết nối. Cache 60 giây theo nguồn. Tải lại trang để lấy dữ liệu mới sau khi cache hết hạn.
 
-[Hợp đồng SQL](data.py) yêu cầu các bảng hoặc view `serving` cùng tên và cột với Gold. Các view screener, ngành, tương quan phải trả về đúng một kỳ hiện hành. Lịch sử giá cần tối thiểu 91 ngày cho lợi suất 90 ngày. Mỗi lần đọc dùng một transaction chỉ đọc. Bộ dữ liệu hiện giới hạn 100 mã. Cần công bố nhất quán các view từ phía pipeline.
+[Hợp đồng SQL](data.py) đọc các view [Serving](../docs/dbt_medallion_design.md#từ-gold-đến-14-view-nghiệp-vụ) trong một giao dịch chỉ đọc ở mức `REPEATABLE READ`. Streamlit lưu kết quả tối đa 60 giây. Các view screener, ngành và tương quan phải trả về đúng kỳ giá hiện hành. Lịch sử giá cần ít nhất 91 ngày cho lợi suất 90 ngày. Bộ dữ liệu giới hạn 100 mã.
 
-Các nguồn tùy chọn gồm [serving.realtime_alerts](../docs/kafka_streaming_design.md), `serving.pipeline_health`, `serving.feature_orderflow_1h` và `serving.option_chain(currency, expiry, strike, side, as_of, oi, iv, underlying)`. View quyền chọn cần trả về một lần chụp cho mỗi tài sản, một dòng mỗi kỳ hạn, strike và phía C/P. Chỉ cấp quyền SELECT trên dữ liệu đã lọc. Khi thiếu nguồn, UI ghi rõ phần chưa kết nối. Chưa có tự động chạy ingestion, cơ chế publish hay phát cảnh báo trong ứng dụng.
+Reader lấy thêm Ops, dòng tiền giờ, hồ sơ 24 giờ và lịch sử DeFi khi có view tương ứng. `serving.option_chain` và [serving.realtime_alerts](../docs/kafka_streaming_design.md) cần nguồn riêng, ngoài 14 view của publisher. Khi màn hình thiếu dữ liệu, [kiểm phiên bản](../docs/docker-local.md#kiểm-tra-bản-đã-công-bố) trước khi điều tra từng nguồn. Streamlit không tự chạy ingestion hay publish.
 
 ## Kiểm thử
 

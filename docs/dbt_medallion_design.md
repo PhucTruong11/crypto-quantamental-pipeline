@@ -23,11 +23,12 @@ Khóa nến gồm `symbol, venue, interval, bar_ts`. Khóa DeFi gồm `symbol, s
 |---|---|---|
 | Staging (`stg_`) | Dữ liệu nguồn có dạng thống nhất thế nào? | `stg_ohlcv_1h` giữ giá, dấu vết Raw, thêm ngày UTC và tỷ lệ mua |
 | Dimension (`dim_`) | Sự kiện liên quan đối tượng nào, thời gian nào? | `dim_asset` chứa phiên bản tài sản, `dim_time_spine_1h` chứa từng giờ |
-| Fact (`fact_`) | Tại grain đã chọn đo được bao nhiêu? | Dự kiến `fact_price_daily` chọn giá theo mã/ngày và chỉ rõ nguồn |
-| Feature | Từ nhiều quan sát suy ra chỉ số nào? | Dự kiến tính mức bất thường bằng khối lượng hiện tại và nền lịch sử |
-| Mart | Người dùng sẽ tra cứu quyết định nào? | Dự kiến screener xếp hạng mã, báo cáo ngành theo ngày |
+| Fact (`fact_`) | Đo được bao nhiêu tại mỗi khóa? | `fact_price_daily` dùng giá Binance và kèm giá OKX cùng ngày UTC để so sánh |
+| Feature | Chỉ số nào được suy ra từ nhiều quan sát? | `feature_orderflow_1h` tính dòng tiền ròng và z-score khối lượng |
+| Mart | Người dùng cần tra gì? | `screener_score` xếp hạng từng mã và `insight_sector` tổng hợp theo ngành ở ngày chốt |
 
-Một dimension có thể là view hoặc table. Một fact có thể lưu incremental. Hãy quyết định **đo gì** trước, rồi đo thời gian đọc, ghi và chi phí dựng lại để chọn [cách vật lý hóa](dbt/README.md#5-view-table-hay-incremental).
+Một bảng có thể đổi grain qua từng bước. Đối chiếu số dòng chỉ có ý nghĩa khi hai bên cùng khóa. Với phép tổng hợp, kiểm số quan sát đầu vào và công thức của từng nhóm.
+
 
 ### Danh mục thay đổi và SCD loại 2
 
@@ -133,27 +134,50 @@ Giả sử giá đóng ba giờ liên tiếp là 100, 110 và 121. Lợi suất 
 
 Đây là **phạm vi phụ thuộc của công thức**. Lookback của Python chỉ quyết định khoảng lấy lại từ API. Nó không xác định các hàng Gold phải tính lại. Một phép thử hữu ích là thay duy nhất giá 09h trên fixture, chạy incremental rồi so với bản dựng từ đầu ở database khác.
 
+## Từ Gold đến 14 view nghiệp vụ
+
+[Danh sách bảng và khóa](../src/load/tables.py) chia dữ liệu thành ba nhóm công bố độc lập. Ngoài 14 view bên dưới, `serving.serving_releases` cho biết phiên bản đang được đọc. Tên view trong bảng đã bỏ tiền tố `serving.`.
+
+| Nhóm | View | Một dòng đại diện cho |
+|---|---|---|
+| Hourly | `fact_price_1h`, `feature_orderflow_1h` | Mã và giờ UTC. Bảng đặc trưng dùng trục giờ kể từ nến đầu tiên của mã và cờ `is_missing` |
+| Hourly | `asset_baseline_7d` | Một mã tại giờ đánh giá, kèm số giờ quan sát được trong 7 ngày |
+| Daily | `fact_price_daily`, `feature_technical_daily` | Mã và ngày nến. Giá, lợi suất, độ biến động và dữ liệu đối chiếu |
+| Daily | `fact_protocol_fundamental` | Mã và ngày nhận snapshot. Đây là đầu vào cơ bản của screener |
+| Daily | `fact_sector_correlation` | Mã và ngày chốt, gồm beta và tương quan với BTC trong cửa sổ 30 ngày |
+| Daily | `fact_sector_corr_matrix` | Cặp ngành tại ngày chốt, kèm số ngày có cặp quan sát |
+| Daily | `screener_score`, `insight_sector` | Lần lượt là mã và ngành tại ngày chốt |
+| Daily | `feature_orderflow_daily` | Mã và ngày. Publisher nhóm từ Gold giờ, tạo 24 ô theo giờ UTC và chỉ cộng từng chỉ tiêu khi đủ 24 giờ hợp lệ |
+| Daily | `fact_defillama_history` | Mã và ngày của chỉ số hồi cứu, tách riêng với ngày tải |
+| Ops | `pipeline_health` | Một nguồn và một mã. Ghép `ops_symbol_freshness` với watermark của ingestion |
+| Ops | `ops_quality_summary` | Một dòng tổng hợp tại mốc đánh giá |
+
+[Gold](../dbt/models/gold/) có 11 model SQL, gồm model lịch sử chỉ bật khi truyền `defillama_history_end`. Bảng `feature_orderflow_daily` là truy vấn lúc xuất. Hai view Ops dùng [hai model riêng](../dbt/models/ops/). Vì vậy số model Gold, số task Cosmos và số view Serving khác nhau.
+
 ## Thiết kế công bố một phiên bản
 
-Đây là phương án cho Serving sau Silver. Hiện chưa có quy trình chuyển phiên bản này trong runtime. Hãy hình dung hai bảng cùng xuất hiện trên một màn hình, giá ngày và xếp hạng ngành. Nếu một bảng chuyển sang ngày mới trước bảng kia, từng bảng có thể đúng riêng lẻ nhưng kết luận của màn hình lại sai.
+[Write–Audit–Publish](../src/load/wap.py) tách việc ghi dữ liệu khỏi thời điểm người đọc thấy dữ liệu mới. Ví dụ, nếu ghi được bảng giá nhưng chưa ghi xong screener, các view Daily vẫn cùng trỏ vào bản trước.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Candidate
-    Candidate --> Rejected: Thiếu khóa hoặc sai độ phủ
-    Candidate --> Verified: Đối soát đạt
-    Verified --> Published: Chuyển phiên bản
-    Published --> Superseded: Có bản mới hơn
-    Superseded --> Published: Khôi phục bản đã kiểm
-    Rejected --> [*]
+flowchart LR
+  D["DuckDB · đọc dưới khóa"] --> P{"Kiểm ID, mốc UTC và checksum"}
+  P -->|Bản hiện hành trùng| N["already_published"]
+  P -->|Mốc lùi hoặc ID xung đột| X["Từ chối"]
+  P -->|Bản mới| W["Ghi theo release_id"]
+  W --> A{"Audit đạt?"}
+  A -->|Không| F["FAILED · giữ con trỏ cũ"]
+  A -->|Có| T["Giao dịch chuyển con trỏ"]
+  T --> V["View Serving"]
 ```
 
-1. **Ghi riêng.** Gắn cùng mã phiên bản cho tất cả bảng ứng viên. Lưu danh sách input run, khoảng UTC, version danh mục, phiên bản code và số khóa kỳ vọng.
-2. **Kiểm.** Xác nhận đầy đủ bảng, đúng grain, freshness theo mã, số giờ thiếu và lý do loại. Lưu ngoại lệ như một phần kết quả kiểm. Không chọn bản theo thời điểm file được tạo.
-3. **Chuyển.** Nếu triển khai trên PostgreSQL, một phương án là ghi đủ bảng theo version rồi cập nhật một bản ghi chỉ phiên bản hiện hành trong transaction. Mỗi lần tải trang chốt một version và dùng lại cho mọi truy vấn. Reader chỉ thấy phạm vi Serving được cấp.
-4. **Khôi phục.** Nếu bước ghi hoặc kiểm lỗi, giữ nguyên version đang đọc. Nếu phát hiện lỗi sau khi công bố, chọn lại bản trước đã kiểm và xác minh mọi bảng trên trang cùng version. Giữ Raw và bằng chứng để điều tra. Không lùi watermark nguồn chỉ vì một công thức Gold sai.
+1. **Chọn phạm vi.** Publisher giữ advisory lock PostgreSQL. Hourly mặc định xuất 14 ngày gần nhất của hai bảng giờ. Daily ghi `source_hourly_release_id` từ bản giờ cùng lượt hoặc bản đang dùng nếu có. Đây là tham chiếu phiên bản, không bảo đảm hai lịch chạy cùng thời điểm.
+2. **Kiểm trước khi ghi.** ID mặc định gắn với nhóm, mốc và checksum. Cùng mốc vẫn có thể có bản mới khi nội dung thay đổi. Một ID đã công bố không được tái sử dụng cho dữ liệu khác. Bản đã bị thay thế không tự trở lại khi retry.
+3. **Ghi và đối soát.** Theo từng hợp đồng, kiểm khóa, số dòng, tổng kiểm soát và mốc thời gian. Với Daily, kiểm thêm ngày chốt của các bảng, snapshot tương lai và độ dài hồ sơ 24 giờ. Hợp đồng loader cho phép thiếu một số bảng tùy chọn trên catalog cũ. DAG Daily hiện vẫn yêu cầu bước lịch sử thành công trước khi gọi publisher.
+4. **Công bố.** Các nhóm mới của cùng lần gọi đổi con trỏ `state.serving_active_release` trong một giao dịch. Nếu có cả hai bảng Ops, publisher mặc định xét thêm Ops theo mốc đánh giá riêng. Bỏ qua Ops đi kèm khi cũ hơn bản đang dùng. Hai lần gọi Hourly và Daily là hai giao dịch khác nhau.
+5. **Phục hồi.** Lỗi ghi hoặc audit giữ nguyên bản đang đọc. Sau khi sửa nguyên nhân, có thể tạo lại dữ liệu ứng viên cho lần thử lỗi. Khi cần quay về bản đã công bố, `rollback_scope` kiểm bản đích rồi chuyển con trỏ của nhóm được chọn. Thao tác này không hoàn tác Raw, Bronze, DuckDB hoặc watermark.
 
-**Bài kiểm thử cần có** — Giả lập lỗi ngay sau khi ghi bảng giá nhưng trước khi ghi bảng xếp hạng. Người đọc vẫn phải thấy cả hai bảng của phiên bản cũ. Sau khi retry thành công, cả hai chuyển cùng phiên bản và không tăng số khóa trùng.
+Xem [DDL và quyền đọc](../sql/serving/), [kiểm thử cô lập PostgreSQL](../tests/integration/test_serving_wap_postgres.py) và [cách kiểm phiên bản bằng reader](docker-local.md#kiểm-tra-bản-đã-công-bố).
+
 
 ## Độ mới của screener và cảnh báo
 
@@ -168,6 +192,8 @@ Screener chọn ngày nến đã đóng gần nhất trước ngày UTC của `r
 
 Biến dbt `fundamental_max_age_days` là số ngày cho phép, đặt 0 nếu chỉ dùng đúng ngày D. Điểm có trọng số dùng các nhân tố còn hợp lệ. `RANKED` cần đủ 6 nhân tố, `PARTIAL` cần tối thiểu 3 nhân tố thị trường, còn lại là `NOT_RANKABLE`.
 
+**Ví dụ tính [điểm screener](../dbt/models/gold/screener_score.sql).** Động lượng và lực mua chủ động có trọng số 20 mỗi nhân tố. Thanh khoản, biến động thấp, phí và tỷ lệ phí/TVL có trọng số 15 mỗi nhân tố. Giả sử bốn hạng thị trường lần lượt là 0,8, 0,6, 0,4 và 1,0. Nếu thiếu cả hai hạng DeFi, tổng trọng số còn 70. Khi đó `composite_score_weighted` bằng `(16 + 12 + 6 + 15) / 70 = 0,70`, trạng thái là `PARTIAL` và `strict_fundamental_score` vẫn là NULL. Khi so sánh hai mã cùng điểm, hãy kiểm tra cả trạng thái và số nhân tố có dữ liệu.
+
 Hai test cảnh báo lưu kết quả trong schema audit. `assert_defillama_snapshot_gaps` liệt kê khoảng trống toàn nguồn từ snapshot đầu tiên đến hết hôm qua UTC, không đếm từng mã. `assert_binance_okx_close_diff` giữ toàn bộ cặp lệch trên 1%, ghi sàn có giá cao hơn và phân nhóm `RECENT` cho 5 ngày cuối của bảng giá. Lọc nhóm này để kiểm tra trước, không thay giá Binance bằng OKX.
 
 ## Test kiểm được gì?
@@ -180,6 +206,17 @@ Hai test cảnh báo lưu kết quả trong schema audit. `assert_defillama_snap
 | [No unclosed candles](../dbt/tests/assert_no_unclosed_candles.sql) | Close time sau receipt hoặc sau [mốc tham chiếu UTC](../dbt/macros/reference_utc.sql) | `as_of_utc` giúp cố định mốc kiểm. Nó không đổi lịch sử snapshot hay lọc toàn lake |
 | [1h so với 1d](../dbt/tests/assert_1h_reconciles_1d.sql) | Lệch OHLC hoặc tổng volume vượt 1e-8 trên ngày có 24 hàng và khớp ngày Binance | `warn` và lưu dòng lỗi. Inner join bỏ qua ngày thiếu một phía. Cần kiểm độ phủ riêng |
 
-**Độ mới** cần đo theo cả dataset và từng mã. Nếu ETH cập nhật còn BTC đứng yên, max timestamp chung vẫn mới. Với replay cũ, so theo cutoff của lượt gốc để đánh giá tái lập và so riêng với hiện tại để đánh giá khả năng phục vụ.
+## Hai lớp kiểm tra độ mới
 
-**Write → Audit → Publish** là thiết kế tiếp theo. Ghi bảng ứng viên theo run, kiểm khóa, độ phủ, độ mới, độ lệch và hợp đồng cột rồi mới chuyển phiên bản reader nhìn thấy. Nếu lỗi, giữ bản công bố trước và lưu lý do. Một lượt dbt build có thể đã cập nhật một số bảng trước khi test khác lỗi. Cần cơ chế chuyển phiên bản Serving riêng để người đọc thấy dữ liệu nhất quán.
+| Nguồn | Lớp 1 · thời gian nạp, cảnh báo / lỗi | Lớp 2 · tuổi dữ liệu theo mã, WARN / STALE |
+|---|---|---|
+| Binance 1h | 2 / 4 giờ | 2 / 4 giờ |
+| Binance 1d và OKX 1d | 26 / 36 giờ | 30 / 48 giờ |
+| DefiLlama bulk | 26 / 48 giờ | 30 / 48 giờ |
+
+- **Lớp 1** · [dbt source freshness](../dbt/models/bronze/sources.yml) xét giá trị lớn nhất của `_ingested_at` từng nguồn. Hourly chỉ chọn Binance 1h. Daily kiểm cả bốn nguồn. Một phản hồi mới có thể chứa dữ liệu sự kiện cũ.
+- **Lớp 2** · [ops_symbol_freshness](../dbt/models/ops/ops_symbol_freshness.sql) đếm chênh lệch theo giờ giữa mốc tham chiếu với giờ mở nến mới nhất hoặc 00:00 UTC ngày nhận snapshot. Vượt ngưỡng mới đổi mức. Có cấu hình nhưng thiếu mốc là `STALE`, không có cấu hình là `NOT_CONFIGURED`.
+- **Đọc kết quả** · [ops_quality_summary](../dbt/models/ops/ops_quality_summary.sql) trả `HEALTHY` khi không có chuỗi stale. Vẫn có thể có WARN, giá hai sàn lệch nhau hoặc khoảng trống lịch sử. Watchdog kiểm thêm tuổi lần đánh giá và bản công bố. Lịch sử hồi cứu không làm mới mốc snapshot.
+
+
+**Ví dụ** · Lúc 09:00 UTC, ETH đã có nến 08:00, BTC dừng ở 05:00. Nếu nguồn vừa được nạp, lớp 1 có thể đạt. BTC có độ trễ 4 giờ nên vẫn là WARN. Nếu đến 10:00 không có thêm nến BTC thì độ trễ là 5 giờ và trạng thái đổi thành STALE.

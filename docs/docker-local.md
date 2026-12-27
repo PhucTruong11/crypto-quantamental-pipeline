@@ -4,13 +4,54 @@ Airflow, Cosmos và PostgreSQL 16 dùng chung với `airflow-platform`. Project 
 
 | Thành phần | Địa chỉ hoặc cấu hình local |
 |---|---|
-| Airflow 3.3.2 / Cosmos 1.15.1 | [Airflow UI](http://127.0.0.1:8080), DAG thủ công `crypto_quant_platform_check` |
+| Airflow / Cosmos | [Airflow UI](http://127.0.0.1:8080) · [4 DAG theo lịch và 1 DAG kiểm tra](airflow_orchestration_design.md) |
 | Warehouse | Host `127.0.0.1:55434` trên máy này. Trong Docker dùng `warehouse-laplaptech:5432`, database `crypto_quant_dev` |
-| DuckDB + dbt | Trong image, profile `crypto_quant`, target `dev` dùng `/data/duckdb/crypto_quant.duckdb`, một thread |
-| Lake | `file:///data/lake` từ `.local/lake`; UI chỉ mount `gold_export` với quyền đọc |
+| DuckDB + dbt | Một thread. DAG đặt `DUCKDB_PATH=/data/duckdb/crypto_quant_gold.duckdb` cho model. [Profile](../dbt/profiles.yml) không có biến này dùng `crypto_quant.duckdb` |
+| Lake | `file:///data/lake` trong container. Đường dẫn host tùy theo cách chạy, xem bảng dưới |
+| QuantVision | [Serving 3001](http://127.0.0.1:3001) · [Preview 3000](http://127.0.0.1:3000) · [Hướng dẫn](../web/README.md) |
 | Streamlit | [Dashboard Serving](http://127.0.0.1:8502) qua reader. Có thể [xem thử Gold local](../dashboard/README.md) trên cổng 8503. |
 | Redpanda | `crypto-quant-redpanda:9092` trên Docker network, profile `streaming` |
 | Topic | `raw.kline_5m` có 3 partition, 3 ngày / 256 MiB; `dlq.kline_5m` có 1 partition, 14 ngày. Replication 1 cho broker local |
+
+## Xác định đúng bộ dữ liệu
+
+| Cách chạy | Đường dẫn mặc định trên host | Cách kiểm |
+|---|---|---|
+| [Task Airflow](../infra/dags/_crypto_quant_common.py) | `.local/phase1a/2026-12-05/lake`, prefix state `p1a50_`, catalog `.local/duckdb/crypto_quant_gold.duckdb` | Đối chiếu `CRYPTO_QUANT_LAKE_SUBPATH`, `CRYPTO_QUANT_STATE_PREFIX`, `CRYPTO_QUANT_DUCKDB_SUBPATH` và `CRYPTO_QUANT_DUCKDB_FILE` nếu ghi đè |
+| [Compose công cụ](../compose.yaml) | `.local/lake` và `.local/duckdb` | Kiểm nguồn mount thực tế và file catalog trước khi đối chiếu với DAG |
+| [Preview](../dashboard/preview.py) | Xuất từ catalog Gold sang `.local/dashboard-preview/` | `current` trỏ tới thư mục Parquet đã xuất |
+| Web và Streamlit dùng Serving | PostgreSQL trên mạng `laplaptech-lab` | Reader chỉ cần view trong `serving`. Không phụ thuộc vào con trỏ preview |
+
+Tên thư mục `2026-12-05` nhận diện bộ lake ban đầu. Muốn biết dữ liệu mới đến đâu, đọc mốc sự kiện trong bảng. Hai container cùng thấy `/data/lake` có thể đang đọc hai thư mục host khác nhau.
+
+## Kiểm tra bản đã công bố
+
+Dùng kết nối `crypto_quant_reader` tới `crypto_quant_dev` hoặc công cụ đọc Serving được cấp. Ba truy vấn sau chỉ lấy metadata và số tổng hợp.
+
+```sql
+select scope, release_id, as_of_utc, published_at, source_hourly_release_id
+from serving.serving_releases
+where is_current
+order by scope
+limit 3;
+
+select min(metric_date) as first_day, max(metric_date) as last_day,
+       count(distinct metric_date) as days, count(distinct symbol) as symbols,
+       count(*) as rows_total, count(distinct (symbol, metric_date)) as keys_total,
+       count(coalesce(tvl_usd, fees_usd, revenue_usd)) as with_any_metric,
+       count(*) filter (where tvl_usd is not null and fees_usd is not null
+                        and revenue_usd is not null) as with_all_metrics
+from serving.fact_defillama_history;
+
+select evaluated_at_utc, pipeline_status, fresh_series, warn_series,
+       stale_series, not_configured_series, okx_outliers_total
+from serving.ops_quality_summary
+limit 1;
+```
+
+- So `as_of_utc` với kỳ cần kiểm và `published_at` với lúc công bố. Xem `source_hourly_release_id` của Daily trước khi so với Hourly mới nhất.
+- Với 50 mã đang hoạt động, cửa sổ 90 ngày cần 4.500 khóa duy nhất. So `rows_total` với `keys_total` để phát hiện trùng. Đọc riêng hai cột độ phủ. [Test dbt](../dbt/tests/assert_defillama_history.sql) kiểm chính xác từng khóa mong đợi.
+- Đối chiếu thời điểm đánh giá Ops với hiện tại. Một bản từng được đánh giá `HEALTHY` có thể đã cũ. Nếu truy vấn bị từ chối, kiểm tra cấu hình reader và quyền view trước khi làm tiếp.
 
 ## Hiểu Docker trước khi chạy lệnh
 
@@ -169,7 +210,7 @@ docker run --rm --network laplaptech-lab --memory 1024m --memory-swap 1024m --cp
   --output /evidence/acceptance-recheck.json
 ```
 
-`project_warehouse` MCP reader chỉ có Serving nên không dùng để vượt quyền đọc State. Kiểm State ở đây qua runtime owner guard trong phạm vi nghiệm thu đã yêu cầu. Để đọc lake nghiệm thu bằng DuckDB, dùng [hướng dẫn Bronze](dbt/README.md#2-bronze-đọc-parquet-như-thế-nào). Ingestion hiện chạy thủ công qua CLI.
+Kết nối `project_warehouse` chỉ đọc Serving. Muốn xem tình trạng nạp từ phía reader, dùng `serving.pipeline_health`. Khi kiểm Parquet đã có, xem [hướng dẫn Bronze](dbt/README.md#2-bronze-đọc-parquet-như-thế-nào).
 
 ### Profile streaming và RAM
 
@@ -182,4 +223,4 @@ docker compose --profile streaming up -d --wait redpanda
 docker compose --profile streaming stop redpanda
 ```
 
-Để dừng riêng UI, dùng `docker compose --profile ui stop ui`. Thực hiện dừng shared services theo quy trình drain trong platform. Các DAG nghiệp vụ hourly/daily, producer, detector và bảng Gold nằm ở giai đoạn triển khai pipeline tiếp theo.
+Để dừng riêng UI, dùng `docker compose --profile ui stop ui`. Khi cần dừng dịch vụ chung, kiểm tra và chờ các tác vụ đang chạy kết thúc theo quy trình của platform. Hourly và Daily đã có DAG riêng. Producer và detector 5 phút còn ở [bước thiết kế](kafka_streaming_design.md).

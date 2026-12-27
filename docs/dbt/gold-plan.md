@@ -2,7 +2,7 @@
 
 [Tổng quan Medallion](../dbt_medallion_design.md) · [Hướng dẫn SQL và YAML](README.md) · [Mã Silver hiện có](../../dbt/models/silver/)
 
-**Chỉ dùng để thiết kế.** Bản thảo ngày 19/12/2026 giữ số mục của kế hoạch gốc để đối chiếu với sơ đồ 09. Phần A, B và năm test Silver đã có [mã thực thi](../../dbt/tests/). Khi cần sửa, đọc file thật thay vì sao chép lại mẫu. Phần C–F dưới đây còn cần triển khai, kiểm tra tên cột và chạy fixture trước khi sử dụng. Các chỉ tiêu là điều kiện nghiệm thu đề xuất.
+**Tài liệu lịch sử ngày 19/12/2026.** Các ví dụ và tiêu chí bên dưới giữ nguyên theo thiết kế ban đầu. Để tra bản đã triển khai, xem [Gold](../../dbt/models/gold/), [Ops](../../dbt/models/ops/), [kiểm thử](../../dbt/tests/) và [công bố Serving](../dbt_medallion_design.md#thiết-kế-công-bố-một-phiên-bản).
 
 | Muốn thiết kế | Đọc phần |
 |---|---|
