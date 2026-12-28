@@ -3,7 +3,7 @@ import pendulum
 from airflow.sdk import DAG, Param
 from airflow.timetables.interval import CronDataIntervalTimetable
 
-from crypto_quant._crypto_quant_common import DAILY_CUTOFF, DAILY_DATE, LAKE_URI, STATE_PREFIX, cosmos_dbt, docker_task
+from crypto_quant._crypto_quant_common import DAILY_CUTOFF, LAKE_URI, STATE_PREFIX, cosmos_dbt, docker_task
 
 DAILY_AS_OF = (
     "{% if params.as_of_utc %}{{ params.as_of_utc }}"
@@ -91,21 +91,6 @@ with DAG(
         retries=0,
     )
     dbt_daily, dbt_tests = cosmos_dbt("dbt_daily", ["+tag:daily", "+tag:ops"], DBT_VARS)
-    history = docker_task(
-        "ingest_defillama_history", "ingest",
-        ["python", "-m", "src.ingestion.defillama_history", "--end", DAILY_DATE, "--lake-uri", LAKE_URI],
-        mode="history", timeout_minutes=20, retries=2,
-    )
-    # The optional history model is outside the static Cosmos manifest.
-    build_history = docker_task(
-        "dbt_defillama_history", "dbt",
-        [
-            "dbt", "build", "--project-dir", "/app/dbt", "--profiles-dir", "/app/dbt",
-            "--target", "dev", "--select", "fact_defillama_history", "assert_defillama_history",
-            "--vars", '{"lake_root": "/data/lake", "defillama_history_end": "' + DAILY_DATE + '"}',
-        ],
-        mode="dbt", network="none",
-    )
     publish = docker_task(
         "publish_daily",
         "publish",
@@ -120,4 +105,4 @@ with DAG(
         retries=1,
     )
 
-    import_pending >> ingest >> audit >> freshness >> dbt_daily >> dbt_tests >> history >> build_history >> publish
+    import_pending >> ingest >> audit >> freshness >> dbt_daily >> dbt_tests >> publish
