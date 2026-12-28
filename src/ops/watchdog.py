@@ -35,6 +35,7 @@ def inspect_serving_health(
     as_of_utc=None,
     max_hourly_lag_hours=3.0,
     max_daily_lag_hours=30.0,
+    max_history_lag_hours=54.0,
 ):
     """Read-only check of published Serving releases via serving.serving_releases."""
     now_utc = as_of_utc or datetime.now(UTC)
@@ -98,6 +99,19 @@ def inspect_serving_health(
                 f"serving_{scope}_future_release={info['age_hours']}h"
             )
 
+    history_info = serving_report["active_releases"].get("history")
+    if history_info is not None:
+        if history_info["status"] != "PUBLISHED":
+            serving_report["issues"].append(f"serving_history_status={history_info['status']}")
+        if history_info["age_hours"] > float(max_history_lag_hours):
+            serving_report["issues"].append(
+                f"serving_history_age_hours={history_info['age_hours']}>{float(max_history_lag_hours)}"
+            )
+        if history_info["age_hours"] < -0.25:
+            serving_report["issues"].append(
+                f"serving_history_future_release={history_info['age_hours']}h"
+            )
+
     failed_rows = pg_conn.execute(
         """
         SELECT scope, release_id, as_of_utc, error_message, created_at
@@ -130,6 +144,7 @@ def inspect_health(
     serving_conn=None,
     max_hourly_release_lag_hours=None,
     max_daily_release_lag_hours=30.0,
+    max_history_release_lag_hours=54.0,
 ):
     now_utc = as_of_utc or datetime.now(UTC)
     db_file = Path(duckdb_path)
@@ -154,6 +169,7 @@ def inspect_health(
                 else float(max_lag_hours)
             ),
             max_daily_lag_hours=float(max_daily_release_lag_hours),
+            max_history_lag_hours=float(max_history_release_lag_hours),
         )
         report["serving"] = serving_report
         report["issues"].extend(serving_report["issues"])
@@ -281,11 +297,14 @@ def main(argv=None):
     parser.add_argument("--check-serving", action="store_true")
     parser.add_argument("--max-hourly-release-lag-hours", type=float, default=None)
     parser.add_argument("--max-daily-release-lag-hours", type=float, default=30.0)
+    parser.add_argument("--max-history-release-lag-hours", type=float, default=54.0)
     args = parser.parse_args(argv)
     if not isfinite(args.max_lag_hours) or args.max_lag_hours <= 0:
         parser.error("--max-lag-hours must be positive")
     if not isfinite(args.max_daily_release_lag_hours) or args.max_daily_release_lag_hours <= 0:
         parser.error("--max-daily-release-lag-hours must be positive")
+    if not isfinite(args.max_history_release_lag_hours) or args.max_history_release_lag_hours <= 0:
+        parser.error("--max-history-release-lag-hours must be positive")
     if args.max_hourly_release_lag_hours is not None and (
         not isfinite(args.max_hourly_release_lag_hours) or args.max_hourly_release_lag_hours <= 0
     ):
@@ -305,6 +324,7 @@ def main(argv=None):
                     serving_conn=pg_conn,
                     max_hourly_release_lag_hours=args.max_hourly_release_lag_hours,
                     max_daily_release_lag_hours=args.max_daily_release_lag_hours,
+                    max_history_release_lag_hours=args.max_history_release_lag_hours,
                 )
         except Exception as exc:
             report = inspect_health(

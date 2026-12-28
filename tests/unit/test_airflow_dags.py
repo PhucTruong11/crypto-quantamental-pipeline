@@ -282,6 +282,7 @@ def test_airflowignore_skips_helper_and_cosmos_dir(monkeypatch):
         "crypto_quant_platform_check",
         "crypto_quant_batch_hourly",
         "crypto_quant_batch_daily",
+        "crypto_quant_defillama_history",
         "crypto_quant_watchdog",
         "crypto_quant_maintenance",
     }
@@ -305,9 +306,11 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
             ("audit_bronze", "freshness_daily"),
             ("freshness_daily", "dbt_daily"),
             ("dbt_daily", "dbt_daily_tests"),
-            ("dbt_daily_tests", "ingest_defillama_history"),
+            ("dbt_daily_tests", "publish_daily"),
+        ],
+        "crypto_quant_defillama_history": [
             ("ingest_defillama_history", "dbt_defillama_history"),
-            ("dbt_defillama_history", "publish_daily"),
+            ("dbt_defillama_history", "publish_defillama_history"),
         ],
         "crypto_quant_watchdog": [],
         "crypto_quant_maintenance": [],
@@ -315,6 +318,7 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
     expected_crons = {
         "crypto_quant_batch_hourly": "5 * * * *",
         "crypto_quant_batch_daily": "15 0 * * *",
+        "crypto_quant_defillama_history": "45 1 * * *",
         "crypto_quant_watchdog": "30 * * * *",
         "crypto_quant_maintenance": "0 2 * * *",
     }
@@ -391,7 +395,13 @@ def test_duckdb_access_is_serialized_across_dags(monkeypatch):
             cmd = task.kwargs["command"]
             if task.task_id.startswith(("dbt_", "refresh_ops_")):
                 flag = "--exclusive"
-            elif task.task_id in {"verify_storage_and_backup", "check_pipeline_health", "publish_hourly", "publish_daily"}:
+            elif task.task_id in {
+                "verify_storage_and_backup",
+                "check_pipeline_health",
+                "publish_hourly",
+                "publish_daily",
+                "publish_defillama_history",
+            }:
                 flag = "--shared"
             else:
                 assert cmd[0] != "flock"
@@ -406,14 +416,16 @@ def test_least_privilege_mounts_and_network_isolation(monkeypatch):
     def mount_map(task):
         return {m.target: m.read_only for m in task.kwargs["mounts"]}
 
-    daily = dags["crypto_quant_batch_daily"].tasks
-    history = daily["ingest_defillama_history"]
+    hist_dag = dags["crypto_quant_defillama_history"].tasks
+    history = hist_dag["ingest_defillama_history"]
     assert mount_map(history) == {"/run/crypto/settings.env": True, "/data/lake": False}
     assert history.resource_stage == "ingest"
-    build = daily["dbt_defillama_history"]
+    build = hist_dag["dbt_defillama_history"]
     assert mount_map(build) == {"/run/crypto/settings.env": True, "/data/lake": True, "/data/duckdb": False}
     assert build.kwargs["network_mode"] == "none"
     assert "assert_defillama_history" in build.kwargs["command"]
+    assert "ingest_defillama_history" not in dags["crypto_quant_batch_daily"].tasks
+    assert "dbt_defillama_history" not in dags["crypto_quant_batch_daily"].tasks
 
     for dag_id, task_id, expected_net in [
         ("crypto_quant_batch_hourly", "audit_bronze", "none"),
@@ -437,6 +449,7 @@ def test_least_privilege_mounts_and_network_isolation(monkeypatch):
     for dag_id, task_id, scope in [
         ("crypto_quant_batch_hourly", "publish_hourly", "hourly"),
         ("crypto_quant_batch_daily", "publish_daily", "daily"),
+        ("crypto_quant_defillama_history", "publish_defillama_history", "history"),
     ]:
         pub = dags[dag_id].tasks[task_id]
         pub_mounts = mount_map(pub)
@@ -449,6 +462,8 @@ def test_least_privilege_mounts_and_network_isolation(monkeypatch):
         cmd = pub.kwargs["command"]
         assert "src.load.cli" in cmd and "publish" in cmd
         assert cmd[cmd.index("--scope") + 1] == scope
+        if scope == "history":
+            assert "--no-ops" in cmd
 
     refresh_ops = dags["crypto_quant_batch_hourly"].tasks["refresh_ops_hourly"]
     refresh_mounts = mount_map(refresh_ops)
@@ -497,13 +512,15 @@ def test_cutoff_jinja_templates_handle_scheduled_manual_and_override(monkeypatch
     assert hourly_tpl.render(**ctx_override) == "2026-12-24T04:00:00Z"
 
     dags, _, _ = _load_dags(monkeypatch)
-    daily = dags["crypto_quant_batch_daily"].tasks
-    capture = daily["ingest_defillama_history"].kwargs["command"]
-    build = daily["dbt_defillama_history"].kwargs["command"]
+    hist_tasks = dags["crypto_quant_defillama_history"].tasks
+    capture = hist_tasks["ingest_defillama_history"].kwargs["command"]
+    build = hist_tasks["dbt_defillama_history"].kwargs["command"]
+    pub_hist = hist_tasks["publish_defillama_history"].kwargs["command"]
     for ctx in (ctx_manual, ctx_sched, ctx_override):
         end = env.from_string(capture[capture.index("--end") + 1]).render(**ctx)
         assert end == "2026-12-24"
         assert json.loads(env.from_string(build[-1]).render(**ctx))["defillama_history_end"] == end
+        assert env.from_string(pub_hist[pub_hist.index("--as-of") + 1]).render(**ctx) == end + "T00:00:00Z"
         assert env.from_string(common.DAILY_CUTOFF).render(**ctx) == end + "T00:00:00Z"
     freshness_cmd = dags["crypto_quant_batch_daily"].tasks["freshness_daily"].kwargs["command"]
     daily_vars_tpl = env.from_string(freshness_cmd[freshness_cmd.index("--vars") + 1])

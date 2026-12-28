@@ -378,7 +378,9 @@ Có hai cách thu thập độc lập. [Luồng snapshot](../src/ingestion/defil
 | Mốc cập nhật | Theo luồng ingestion, có state và watermark | Thư mục theo ngày chốt D, không tăng watermark snapshot |
 | Dùng cho | Điểm cơ bản khi đủ mới và đúng thời điểm | Phân tích lịch sử, độ phủ, tổng 7 và 30 ngày |
 
-**Một lần Daily với ngày chốt D**
+**Daily và snapshot.** Sau khi nhập bản chụp chờ, `daily` chỉ bỏ qua API bulk nếu tệp Bronze hôm nay có đúng một khóa cho mỗi mã cần lấy và các watermark đã đạt đầu ngày UTC. Báo cáo ghi `fundamentals_skipped_same_utc_day`. Khi cần chủ động thu lại, CLI hỗ trợ `--force-fundamentals`. Cờ này không khôi phục ngày đã mất.
+
+**History và ngày chốt D.** [DAG History](../infra/dags/crypto_quant_defillama_history.py) có thể chạy lại từ phản hồi đã xác minh trong `.staging/D`. Từng lượt tải giới hạn 60 yêu cầu/phút, timeout đọc 30 giây và tối đa 4 lần thử lại cho lỗi vận chuyển hoặc HTTP 429, 500, 502, 503, 504. Khi nguồn yêu cầu đợi trên 60 giây, lượt tải dừng. Để kiểm tra mạng, phân biệt số tệp tải mới và dùng lại trong `defillama_history_complete`. Nếu đã có thư mục D hoàn chỉnh, việc xác minh lại có thể không gọi HTTP.
 
 1. Chỉ lấy ngày đã đóng trong `[D−119, D)`. Mã dùng `chain_name` hoặc `tvl_slug` cho TVL, `fees_slug` cho phí và doanh thu. Kiểm trùng ngày và biên UTC. Giữ riêng thời điểm nhận `_ingested_at`.
 2. Ghi phản hồi nén, metadata và checksum vào vùng tạm. Một metric có thể là `ok`, `unmapped`, `unavailable`, `empty` hoặc `missing`. Giá trị 0 hợp lệ khác với NULL. Nếu ngày cuối không có quan sát nào cho một trong ba loại chỉ số, task dừng trước khi đưa thư mục mới vào sử dụng.

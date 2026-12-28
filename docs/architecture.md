@@ -2,7 +2,7 @@
 
 [Mục lục](README.md) · [Bài toán và chỉ tiêu](requirements.md) · [Bộ sơ đồ](diagrams/README.md) · [Các lần đo](../HISTORY.md)
 
-**Điểm bắt đầu** · Xem [hai luồng cập nhật](#hai-luồng-cập-nhật), [ranh giới triển khai](#system-design--ai-gọi-ai-và-ai-giữ-dữ-liệu) hoặc [ví dụ một nến BTC](#đọc-một-nến-từ-trái-sang-phải). Phạm vi dưới đây là mã trên `main` sau [PR #38](https://github.com/PhucTruong11/crypto-quantamental-pipeline/pull/38). Trạng thái chạy và số đo từng ngày nằm trong [HISTORY](../HISTORY.md).
+**Điểm bắt đầu** · Xem [hai luồng cập nhật](#hai-luồng-cập-nhật), [ranh giới triển khai](#system-design--ai-gọi-ai-và-ai-giữ-dữ-liệu) hoặc [ví dụ một nến BTC](#đọc-một-nến-từ-trái-sang-phải). Phạm vi dưới đây là thiết kế local ngày 28/12/2026. Trạng thái chạy và số đo từng ngày nằm trong [HISTORY](../HISTORY.md).
 
 ## Cái gì thực sự chạy?
 
@@ -81,12 +81,14 @@ Sơ đồ nhóm các phụ thuộc dữ liệu. [Đồ thị Airflow](airflow_or
 
 | Bước | Hourly · phút 05 mỗi giờ UTC | Daily · 00:15 UTC, tức 07:15 Việt Nam |
 |---|---|---|
-| Chốt kỳ | Làm tròn xuống đầu giờ. Ví dụ 09:05 lấy đến nến mở 08:00 | Chốt ở 00:00 ngày D. Giá và lịch sử dừng hết D−1. Snapshot có thể nhận trong ngày D |
+| Chốt kỳ | Làm tròn xuống đầu giờ. Ví dụ 09:05 lấy đến nến mở 08:00 | Chốt ở 00:00 ngày D. Giá dừng hết D−1. Snapshot có thể nhận trong ngày D |
 | Nạp | Binance 1h, khởi tạo 168 giờ, nhìn lại 3 giờ | Nhập snapshot chờ, nạp Binance và OKX 1d, thu snapshot bulk. Nến ngày khởi tạo 365 ngày, nhìn lại 5 ngày |
 | Kiểm nguồn | Audit Bronze rồi kiểm thời điểm nhận của Binance 1h | Audit Bronze rồi kiểm cả bốn nguồn, kể cả Binance 1h |
-| Tính | Cosmos dựng các phụ thuộc giờ, chạy test rồi làm mới hai bảng Ops | Cosmos dựng các phụ thuộc ngày và Ops, chạy test. Hai task riêng lấy lịch sử DefiLlama rồi dựng và kiểm tra 90 ngày |
-| Công bố | Ba bảng giờ, gồm baseline 7 ngày | Chín bảng ngày theo hợp đồng, gồm bảng dòng tiền theo ngày và lịch sử DeFi |
+| Tính | Cosmos dựng các phụ thuộc giờ, chạy test rồi làm mới hai bảng Ops | Cosmos dựng các phụ thuộc ngày và Ops, chạy test. |
+| Công bố | Ba bảng giờ, gồm baseline 7 ngày | Tám bảng ngày, gồm dòng tiền theo ngày |
 | Đọc | Các số liệu giờ có thể mới hơn ngày chốt giá trên đầu trang | Xếp hạng dùng snapshot hợp lệ tại ngày chốt. Tab lịch sử dùng chuỗi hồi cứu |
+
+[History](../infra/dags/crypto_quant_defillama_history.py) chạy riêng lúc 01:45 UTC, kiểm ngày cuối của giá bằng D−1 và công bố 90 ngày qua con trỏ `history`.
 
 Đây là [lịch cấu hình](../infra/dags/). Tự chạy cần scheduler hoạt động và DAG được phép chạy. Cửa sổ khởi tạo trong [pipeline.yaml](../config/pipeline.yaml) không giới hạn chiều dài lịch sử đã nạp. Hai DAG có lịch độc lập. Daily đọc cả dữ liệu giờ vì một số chỉ số ngày cần đủ giờ trong cửa sổ, nhưng không tự gọi lại API nến 1h.
 

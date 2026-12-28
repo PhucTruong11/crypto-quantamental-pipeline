@@ -72,7 +72,7 @@ select
     revenue_7d_usd,
     revenue_30d_usd
 from main_gold.fact_defillama_history
-cross join (select max(bar_date) as last_day from main_gold.fact_price_daily)
+cross join (select max(metric_date) as last_day from main_gold.fact_defillama_history)
 where metric_date between last_day - 89 and last_day
 order by symbol, metric_date
 """
@@ -259,9 +259,10 @@ TABLE_SPECS: tuple[ServingTableSpec, ...] = (
         time_column="bar_date",
         custom_sql=HOURLY_ORDERFLOW_DAILY_SQL,
     ),
+    # History scope (decoupled retrospective DefiLlama 90d series)
     ServingTableSpec(
         name="fact_defillama_history",
-        scope="daily",
+        scope="history",
         pg_table="state.serving_fact_defillama_history",
         duckdb_schema="main_gold",
         duckdb_table="fact_defillama_history",
@@ -271,7 +272,7 @@ TABLE_SPECS: tuple[ServingTableSpec, ...] = (
             "fees_7d_usd", "fees_30d_usd", "revenue_7d_usd", "revenue_30d_usd",
         ),
         pk=("symbol", "metric_date"),
-        required=False,
+        required=True,
         control_sum_columns=("tvl_usd", "fees_30d_usd", "revenue_30d_usd"),
         time_column="metric_date",
         custom_sql=DEFILLAMA_HISTORY_SQL,
@@ -310,5 +311,5 @@ TABLE_SPECS: tuple[ServingTableSpec, ...] = (
 
 SPECS_BY_SCOPE: dict[str, tuple[ServingTableSpec, ...]] = {
     scope: tuple(spec for spec in TABLE_SPECS if spec.scope == scope)
-    for scope in ("hourly", "daily", "ops")
+    for scope in ("hourly", "daily", "history", "ops")
 }

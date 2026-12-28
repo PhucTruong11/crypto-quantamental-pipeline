@@ -47,7 +47,7 @@
 
 ## Phạm vi đã kiểm chứng
 
-Trên local đã có ingestion, Bronze, Silver, Gold, Ops, các DAG Airflow, công bố PostgreSQL và hai giao diện. [Nhật ký 27/12](../HISTORY.md) ghi lần đối soát lịch sử DeFi và các view Serving. Kết quả một lần chạy không xác nhận lịch đang bật. Radar 5 phút mới có baseline, cấu hình broker và phần hiển thị. Luồng cảnh báo liên tục, AI/ML và triển khai cloud vẫn thuộc kế hoạch.
+Trên local đã có ingestion, Bronze, Silver, Gold, Ops, các DAG Airflow, công bố PostgreSQL và hai giao diện. [Hướng dẫn toàn hệ thống](full-system-walkthrough.md) đi từ một nến BTC tới Serving. [Nhật ký 28/12](../HISTORY.md) ghi lần đối soát lịch sử DeFi và các view Serving. Kết quả một lần chạy không xác nhận lịch đang bật. Radar 5 phút mới có baseline, cấu hình broker và phần hiển thị. Luồng cảnh báo liên tục, AI/ML và triển khai cloud vẫn thuộc kế hoạch.
 
 
 ## Bằng chứng đã lưu

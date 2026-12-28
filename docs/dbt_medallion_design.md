@@ -136,7 +136,7 @@ Giả sử giá đóng ba giờ liên tiếp là 100, 110 và 121. Lợi suất 
 
 ## Từ Gold đến 14 view nghiệp vụ
 
-[Danh sách bảng và khóa](../src/load/tables.py) chia dữ liệu thành ba nhóm công bố độc lập. Ngoài 14 view bên dưới, `serving.serving_releases` cho biết phiên bản đang được đọc. Tên view trong bảng đã bỏ tiền tố `serving.`.
+[Danh sách bảng và khóa](../src/load/tables.py) chia dữ liệu thành bốn nhóm công bố độc lập. Ngoài 14 view bên dưới, `serving.serving_releases` cho biết phiên bản đang được đọc. Tên view trong bảng đã bỏ tiền tố `serving.`.
 
 | Nhóm | View | Một dòng đại diện cho |
 |---|---|---|
@@ -148,7 +148,7 @@ Giả sử giá đóng ba giờ liên tiếp là 100, 110 và 121. Lợi suất 
 | Daily | `fact_sector_corr_matrix` | Cặp ngành tại ngày chốt, kèm số ngày có cặp quan sát |
 | Daily | `screener_score`, `insight_sector` | Lần lượt là mã và ngành tại ngày chốt |
 | Daily | `feature_orderflow_daily` | Mã và ngày. Publisher nhóm từ Gold giờ, tạo 24 ô theo giờ UTC và chỉ cộng từng chỉ tiêu khi đủ 24 giờ hợp lệ |
-| Daily | `fact_defillama_history` | Mã và ngày của chỉ số hồi cứu, tách riêng với ngày tải |
+| History | `fact_defillama_history` | Mã và ngày của chỉ số hồi cứu, tách riêng với ngày tải |
 | Ops | `pipeline_health` | Một nguồn và một mã. Ghép `ops_symbol_freshness` với watermark của ingestion |
 | Ops | `ops_quality_summary` | Một dòng tổng hợp tại mốc đánh giá |
 
@@ -172,8 +172,8 @@ flowchart LR
 
 1. **Chọn phạm vi.** Publisher giữ advisory lock PostgreSQL. Hourly mặc định xuất 14 ngày gần nhất của hai bảng giờ. Daily ghi `source_hourly_release_id` từ bản giờ cùng lượt hoặc bản đang dùng nếu có. Đây là tham chiếu phiên bản, không bảo đảm hai lịch chạy cùng thời điểm.
 2. **Kiểm trước khi ghi.** ID mặc định gắn với nhóm, mốc và checksum. Cùng mốc vẫn có thể có bản mới khi nội dung thay đổi. Một ID đã công bố không được tái sử dụng cho dữ liệu khác. Bản đã bị thay thế không tự trở lại khi retry.
-3. **Ghi và đối soát.** Theo từng hợp đồng, kiểm khóa, số dòng, tổng kiểm soát và mốc thời gian. Với Daily, kiểm thêm ngày chốt của các bảng, snapshot tương lai và độ dài hồ sơ 24 giờ. Hợp đồng loader cho phép thiếu một số bảng tùy chọn trên catalog cũ. DAG Daily hiện vẫn yêu cầu bước lịch sử thành công trước khi gọi publisher.
-4. **Công bố.** Các nhóm mới của cùng lần gọi đổi con trỏ `state.serving_active_release` trong một giao dịch. Nếu có cả hai bảng Ops, publisher mặc định xét thêm Ops theo mốc đánh giá riêng. Bỏ qua Ops đi kèm khi cũ hơn bản đang dùng. Hai lần gọi Hourly và Daily là hai giao dịch khác nhau.
+3. **Ghi và đối soát.** Theo từng hợp đồng, kiểm khóa, số dòng, tổng kiểm soát và mốc thời gian. Với Daily, kiểm thêm ngày chốt của các bảng, snapshot tương lai và độ dài hồ sơ 24 giờ. Hợp đồng loader cho phép thiếu một số bảng tùy chọn trên catalog cũ. Daily xuất 8 bảng. History xuất riêng `fact_defillama_history`, tính cửa sổ theo `metric_date` mới nhất. `--scope all` chỉ kèm History khi bảng tồn tại và có dòng.
+4. **Công bố.** Các nhóm mới của cùng lần gọi đổi con trỏ `state.serving_active_release` trong một giao dịch. Khi chạy Hourly, Daily hoặc all và có cả hai bảng Ops, publisher mặc định xét thêm Ops theo mốc đánh giá riêng. Bỏ qua Ops đi kèm khi cũ hơn bản đang dùng. Hai lần gọi Hourly và Daily là hai giao dịch khác nhau.
 5. **Phục hồi.** Lỗi ghi hoặc audit giữ nguyên bản đang đọc. Sau khi sửa nguyên nhân, có thể tạo lại dữ liệu ứng viên cho lần thử lỗi. Khi cần quay về bản đã công bố, `rollback_scope` kiểm bản đích rồi chuyển con trỏ của nhóm được chọn. Thao tác này không hoàn tác Raw, Bronze, DuckDB hoặc watermark.
 
 Xem [DDL và quyền đọc](../sql/serving/), [kiểm thử cô lập PostgreSQL](../tests/integration/test_serving_wap_postgres.py) và [cách kiểm phiên bản bằng reader](docker-local.md#kiểm-tra-bản-đã-công-bố).

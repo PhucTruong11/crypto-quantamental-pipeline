@@ -12,6 +12,15 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-28 — Tách lịch sử DefiLlama và kiểm chứng sáu DAG local
+
+**Phạm vi.** Airflow chạy thủ công Daily, History, Hourly và Watchdog qua Docker. Scheduler giữ tắt, cả sáu DAG Crypto vẫn paused. Số liệu dưới đây thuộc các lượt chạy trước khi siết kiểm tra khóa snapshot và tên ràng buộc SQL trong lần rà soát code.
+
+- **Daily.** Các lượt trước gặp lỗi đọc quá hạn ở API bulk. Lượt 03:22 UTC đạt 29/29 task, dùng lại snapshot ngày 28/12 có 50 mã. Kiểm độc lập trong container tạm nhận đủ bốn phản hồi HTTP 200 ngay lần đầu. dbt đạt 362/364, còn 15 cặp giá lệch trên 1% và ba khoảng thiếu snapshot thực thu (18 ngày). Freshness nguồn giờ lúc này còn WARN.
+- **History.** [DAG riêng](infra/dags/crypto_quant_defillama_history.py) đạt 3/3 task cho D = 28/12, dùng lại bộ đã kiểm 236 checksum. Lượt tải mới cô lập nhận 117 phản hồi trong 244,76 giây, không retry. 5.950 khóa đầu vào gồm 29 ngày đệm. Serving và web có 4.500 khóa `(symbol, metric_date)` trong `[2026-09-29, 2026-12-28)`, 3.510 có ít nhất một chỉ số và 3.317 đủ cả ba. Tổng TVL ngày cuối, phí và doanh thu trong cửa sổ khớp lake.
+- **Hourly.** Cắt tại 03:00 UTC, đạt 15/15 task. Trong 300 nến đọc lại có 100 khóa mới (01 và 02 giờ × 50 mã), 200 khóa cập nhật metadata. Giá đóng, giá trị giao dịch và dòng ròng của 100 nến mới khớp Serving. 107 kiểm thử giờ và 34 mục Ops đạt. Baseline đủ 168 giờ cho 50 mã.
+- **Watchdog.** Lúc 03:35 UTC, bốn nguồn đạt freshness, 186 chuỗi FRESH, 0 WARN, 0 STALE, 14 ngoài cấu hình (3 OKX, 11 DeFi). QuantVision trả HTTP 200, có 50 nến mở lúc 02:00 UTC. [Cách đối chiếu](docs/docker-local.md) và [giới hạn khi chạy lại](docs/airflow_orchestration_design.md). Bằng chứng local nằm trong `.local/airflow-test/` và báo cáo ingestion `20261228T033252-41a87b9e8c`.
+
 ## 2026-12-27 — Rà soát 2 cảnh báo `main_audit`, bổ sung CI Silver/Gold/Idempotency & dọn tài liệu
 
 **Đã đối soát chỉ đọc (0 HTTP, không sửa lake/state/Serving) và khóa kiểm thử hồi quy CI.** Chi tiết bằng chứng trong [báo cáo rà soát cảnh báo 27/12](docs/reports/data-quality-warnings-review-2026-12-27.md).

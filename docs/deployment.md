@@ -118,7 +118,7 @@ Mốc tham khảo 27/12/2026, USD. Kiểm lại giá, quota, kiến trúc CPU v�
 
 ### Khối lượng dữ liệu và giới hạn tài nguyên
 
-[Dự toán batch cũ](../tasks/airflow-web/storage.md) là 61,24 MB/ngày. [Daily lưu thêm lịch sử DeFi theo ngày chốt](../src/ingestion/defillama_history.py). Hai thư mục ngày 26 và 27/12/2026 lần lượt chiếm 39,51 và 43,73 MB. Giữ mọi phiên bản theo mẫu lớn hơn cho ra khoảng **105 MB/ngày**, tăng 9,45 GB trong 90 ngày, 18,9 GB trong 180 ngày và 38,3 GB trong 365 ngày. Cửa sổ hiển thị 90 ngày không giới hạn dung lượng Raw.
+[Dự toán batch cũ](../tasks/airflow-web/storage.md) là 61,24 MB/ngày. [History lưu thêm lịch sử DeFi theo ngày chốt](../src/ingestion/defillama_history.py). Hai thư mục ngày 26 và 27/12/2026 lần lượt chiếm 39,51 và 43,73 MB. Giữ mọi phiên bản theo mẫu lớn hơn cho ra khoảng **105 MB/ngày**, tăng 9,45 GB trong 90 ngày, 18,9 GB trong 180 ngày và 38,3 GB trong 365 ngày. Cửa sổ hiển thị 90 ngày không giới hạn dung lượng Raw.
 
 - Số trên chưa gồm dung lượng ban đầu, PostgreSQL, OS, image, log, streaming, backup và chỗ trống khi rebuild. Đo riêng từng nhóm ít nhất 7 ngày, gồm cả retry. Dự báo lại theo tốc độ thực và số ngày còn lại.
 - Đề xuất cảnh báo đĩa ở 70%, rà retention ở 85%, hoãn backfill và rebuild lớn ở 95%. Xoay log, giới hạn broker, kiểm checksum và khả năng replay trước mọi đề xuất giảm bản lưu. Giữ bằng chứng Raw, manifest và thời điểm nhận.
@@ -127,7 +127,7 @@ Mốc tham khảo 27/12/2026, USD. Kiểm lại giá, quota, kiến trúc CPU v�
 ### Kiểm chứng và chuyển nơi chạy
 
 1. **Chuẩn bị bản phát hành.** Kiểm image theo CPU đích, pin digest và phiên bản manifest Cosmos. Tách cấu hình Linux khỏi [wrapper local](../platform.ps1). Đóng gói riêng operator, registry tài nguyên, pool và mount của Crypto. Tách metadata Airflow khỏi state/Serving. Không sao chép dự án dùng chung, mật khẩu local hoặc dữ liệu thật vào image.
-2. **Staging cô lập.** Thử kết nối REST, WebSocket và khả năng truy cập hợp lệ từng nguồn từ region đã chọn. Dùng database, volume, credential riêng và lịch tắt. Kiểm import đủ 5 DAG, chạy fixture, thử reader bị từ chối ghi và kiểm cách khởi động lại sau sự cố. Chưa bật webhook.
+2. **Staging cô lập.** Thử kết nối REST, WebSocket và khả năng truy cập hợp lệ từng nguồn từ region đã chọn. Dùng database, volume, credential riêng và lịch tắt. Kiểm import đủ 6 DAG, chạy fixture, thử reader bị từ chối ghi và kiểm cách khởi động lại sau sự cố. Chưa bật webhook.
 3. **Đối soát.** Phát lại cùng đầu vào và cutoff UTC trên hai môi trường. So song phương tập khóa, giá trị, NULL, checksum Raw, watermark, 14 view dữ liệu và metadata release theo scope. ID phát sinh riêng có thể khác. Thử lỗi giữa publish và retry. Bản reader thấy phải nguyên vẹn. [Radar S4](../tasks/phase2-streaming-plan.md) có tiêu chí riêng.
 4. **Chạy thử 24–48 giờ khi được phép.** Tách hẳn đích thử khỏi đích chính. Ghi số kỳ dự kiến/thực nhận, gap, cảnh báo đã giải trình, p95 và chi phí. Yêu cầu không OOM, không trùng khóa, không mất kỳ không giải thích được và không còn lỗi audit chặn publish. Chỉ chuyển khi đã diễn tập phục hồi. Giữ `platform_check` thủ công.
 5. **Chuyển quyền ghi.** Ghi lại trạng thái lịch trước chuyển. Chờ hết task và khóa ghi, tạm ngưng riêng writer Crypto tại nguồn theo phạm vi duyệt. Đồng bộ phần chênh cuối, xác minh lại cutoff rồi chuyển web và bật từng lịch đã duyệt trên đích. Chỉ một nơi gửi thông báo. Theo dõi cả kỳ Hourly và Daily đầu tiên.

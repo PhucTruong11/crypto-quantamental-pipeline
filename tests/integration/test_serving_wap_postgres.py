@@ -101,8 +101,9 @@ def test_full_wap_lifecycle_fault_isolation_retry_rollback_and_web_api(
             state_prefix="wap_test_",
         )
         assert res_v1["status"] == "published"
-        assert set(res_v1["published"]) == {"hourly", "daily", "ops"}
+        assert set(res_v1["published"]) == {"hourly", "daily", "history", "ops"}
         daily_v1_id = res_v1["published"]["daily"]["release_id"]
+        history_v1_id = res_v1["published"]["history"]["release_id"]
         hourly_v1_id = res_v1["published"]["hourly"]["release_id"]
 
         # Verify daily release tracks source_hourly_release_id lineage
@@ -276,6 +277,30 @@ def test_full_wap_lifecycle_fault_isolation_retry_rollback_and_web_api(
         assert dashboard_data.validate(snap_after_rb)
         assert snap_after_rb["quality"][0]["last_day"] == "2026-12-24"
         assert snap_after_rb["bars"][0]["close"] == float(v1_btc)
+        assert len(snap_after_rb["defi_history"]) == 1
+
+    # 5. Independent history publish & rollback leave daily pointer completely untouched!
+    with _open_role(monkeypatch, "owner") as owner:
+        res_h2 = publish_scope(
+            owner,
+            db_v2,
+            "history",
+            release_id="history-v2-test",
+            as_of_utc="2026-12-26T00:00:00Z",
+            include_ops=False,
+        )
+        assert res_h2["status"] == "published"
+        assert set(res_h2["published"]) == {"history"}
+        assert res_h2["published"]["history"]["previous_release_id"] == history_v1_id
+        active = {r["scope"]: r["release_id"] for r in list_releases(owner) if r["is_current"]}
+        assert active["daily"] == daily_v1_id
+        assert active["history"] == "history-v2-test"
+
+        rb_h = rollback_scope(owner, "history", reason="verify decoupled history rollback")
+        assert rb_h["to_release_id"] == history_v1_id
+        active_after = {r["scope"]: r["release_id"] for r in list_releases(owner) if r["is_current"]}
+        assert active_after["daily"] == daily_v1_id
+        assert active_after["history"] == history_v1_id
 
 
 def test_audit_blocks_mixed_dates_future_fundamental_and_unclosed_candles(
@@ -303,6 +328,10 @@ def test_audit_blocks_mixed_dates_future_fundamental_and_unclosed_candles(
         seed_fixture_gold_duckdb(db_unclosed, day=date(2026, 12, 24))
         with pytest.raises(AuditFailedError, match="unclosed/future candle close_time"):
             publish_scope(owner, db_unclosed, "daily", as_of_utc="2026-12-24T12:00:00Z", include_ops=False)
+
+        # Open UTC day rejected for history scope too
+        with pytest.raises(AuditFailedError, match="open/future UTC metric_date"):
+            publish_scope(owner, db_unclosed, "history", as_of_utc="2026-12-24T12:00:00Z", include_ops=False)
 
         # Confirm zero active releases were created after all blocked audits
         assert owner.execute("SELECT count(*) FROM state.serving_active_release").fetchone()[0] == 0
@@ -375,6 +404,31 @@ def test_reader_least_privilege_permissions_after_serving_migrations(clean_servi
     finally:
         with _open_role(monkeypatch, "owner") as owner:
             owner.execute("DROP TABLE IF EXISTS serving._wap_default_priv_probe")
+
+
+def test_history_scope_migration_upgrades_legacy_three_scope_constraints(
+    clean_serving_db, monkeypatch, tmp_path
+):
+    """Verify 003_serving_history_scope.sql idempotently upgrades existing 3-scope CHECK constraints."""
+    with _open_role(monkeypatch, "owner") as owner:
+        with owner.transaction():
+            for tbl in ("serving_releases", "serving_active_release", "serving_release_events"):
+                owner.execute(f"ALTER TABLE state.{tbl} DROP CONSTRAINT IF EXISTS {tbl}_scope_check")
+                owner.execute(
+                    f"ALTER TABLE state.{tbl} ADD CONSTRAINT {tbl}_scope_check "
+                    "CHECK (scope IN ('hourly', 'daily', 'ops'))"
+                )
+        owner.execute("ALTER TABLE state.serving_releases ADD CONSTRAINT test_scope_length CHECK (length(scope) < 32)")
+        # Re-running ensure_serving_schema must upgrade all 3 constraints cleanly to accept 'history'.
+        ensure_serving_schema(owner)
+        ensure_serving_schema(owner)  # Second pass proves idempotency.
+        owner.execute("ALTER TABLE state.serving_releases DROP CONSTRAINT test_scope_length")
+
+        db = tmp_path / "upgrade.duckdb"
+        seed_fixture_gold_duckdb(db, day=date(2026, 12, 24))
+        res = publish_scope(owner, db, "history", as_of_utc="2026-12-25T00:00:00Z", include_ops=False)
+        assert res["status"] == "published"
+        assert set(res["published"]) == {"history"}
 
 
 def test_real_gold_catalog_readonly_smoke_publish_if_present(clean_serving_db, monkeypatch):

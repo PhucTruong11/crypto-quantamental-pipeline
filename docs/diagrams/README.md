@@ -36,8 +36,8 @@ Bộ 6 poster SVG/PNG sắc nét cùng tài liệu Sequence & ERD phản ánh đ
 |---|---|---|
 | Nguồn | Binance, OKX, DefiLlama bulk và lịch sử theo ngày | [Luồng nạp](../ingestion_design.md) |
 | DuckDB | 4 view Bronze, 6 model Silver, 11 model Gold kể cả lịch sử có điều kiện, 2 model Ops | [Model và grain](../dbt_medallion_design.md) |
-| Điều phối | 5 DAG. Hai batch dùng Cosmos, 2 task lịch sử Daily chạy riêng | [DAG và lịch](../airflow_orchestration_design.md) |
-| Công bố | PostgreSQL, 3 nhóm phiên bản, 14 view nghiệp vụ | [Write–Audit–Publish](../dbt_medallion_design.md#thiết-kế-công-bố-một-phiên-bản) |
+| Điều phối | 6 DAG. Hourly và Daily dùng Cosmos, History có 3 task riêng | [DAG và lịch](../airflow_orchestration_design.md) |
+| Công bố | PostgreSQL, 4 nhóm phiên bản, 14 view nghiệp vụ | [Write–Audit–Publish](../dbt_medallion_design.md#thiết-kế-công-bố-một-phiên-bản) |
 | Người đọc | [QuantVision](../../web/README.md) và [Streamlit](../../dashboard/README.md) có Serving và preview | [Hợp đồng truy vấn](../../dashboard/data.py) |
 
 ## 3. Các sơ đồ chi tiết
@@ -54,7 +54,7 @@ flowchart LR
     H90 --> UI["Lịch sử DeFi · 90 ngày"]
 ```
 
-Sơ đồ chỉ quan hệ dữ liệu. Các đầu ra đi qua Daily và Serving trước khi xuất hiện trên bản web dùng PostgreSQL.
+Sơ đồ chỉ quan hệ dữ liệu. Các đầu ra đi qua Daily hoặc History rồi tới Serving trước khi xuất hiện trên bản web dùng PostgreSQL.
 
 ### 3.2. Khi nào người dùng thấy bản mới?
 
@@ -62,7 +62,8 @@ Sơ đồ chỉ quan hệ dữ liệu. Các đầu ra đi qua Daily và Serving 
 flowchart TD
     A["Audit Bronze và freshness nguồn"] --> B["Cosmos và test dbt"]
     B -->|Hourly| H["Làm mới Ops"]
-    B -->|Daily| D["Nạp và kiểm lịch sử DeFi"]
+    B -->|Daily| W
+    D["History · Nạp và kiểm lịch sử DeFi"]
     H --> W["Publisher"]
     D --> W
     W --> C{"Ghi ứng viên và audit đạt?"}

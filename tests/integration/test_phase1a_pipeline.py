@@ -435,3 +435,72 @@ def test_metadata_only_refresh_checks_changed_partition_but_price_change_rebuild
     assert changed["audit"] == audit_lake(tmp_path)
     assert changed["tasks"][0]["merge_counts"]["changed"] == 4
     assert changed["audit_stats"]["scanned_partitions"] == 2
+
+
+def test_daily_skips_same_utc_day_defillama_unless_forced_or_partition_missing(tmp_path):
+    from src.ingestion.cli import main
+
+    cfg, state = config(tmp_path), MemoryState()
+    end = datetime(1970, 1, 3, tzinfo=UTC)
+    today_str = datetime.now(UTC).date().isoformat()
+
+    # 1. First daily run fetches DefiLlama 4 bulk endpoints and commits today's snapshot.
+    calls_first = []
+    with fixture_client(calls_first) as client:
+        first = run(cfg, state, "daily", end, client=client)
+    assert first["status"] == "completed"
+    assert first["fundamentals_skipped_same_utc_day"] is None
+    assert sum("api.llama.fi" in u for u in calls_first) == 4
+    defi_part = tmp_path / f"bronze/defillama_daily/dt={today_str}/part-0.parquet"
+    assert defi_part.is_file()
+    first_defi_audit = first["audit"]["defillama_daily"]
+
+    # 2. Second daily run on the same UTC day skips api.llama.fi completely (0 requests),
+    # preserves today's Bronze snapshot, and replays deterministically offline.
+    calls_second = []
+    with fixture_client(calls_second) as client:
+        second = run(cfg, state, "daily", end, client=client)
+    assert second["status"] == "completed"
+    assert second["fundamentals_skipped_same_utc_day"] == today_str
+    assert sum("api.llama.fi" in u for u in calls_second) == 0
+    assert second["audit"]["defillama_daily"] == first_defi_audit
+
+    replay_target = replace(cfg, lake_root=tmp_path / "replay_daily_skip")
+    replayed = run(
+        replay_target,
+        MemoryState(),
+        job="replay-from-raw",
+        replay_run=Path(second["archive"]),
+        source_root=cfg.lake_root,
+    )
+    assert replayed["status"] == "completed" and replayed["source_api_requests"] == 0
+
+    # 3. Explicit force_fundamentals=True re-fetches all 4 DefiLlama bulk endpoints.
+    calls_forced = []
+    with fixture_client(calls_forced) as client:
+        forced = run(cfg, state, "daily", end, client=client, force_fundamentals=True)
+    assert forced["status"] == "completed"
+    assert forced["fundamentals_skipped_same_utc_day"] is None
+    assert sum("api.llama.fi" in u for u in calls_forced) == 4
+
+    # A watermark and an existing but partial partition do not prove coverage.
+    import pyarrow.parquet as pq
+
+    snapshot = pq.ParquetFile(defi_part).read()
+    pq.write_table(snapshot.slice(1), defi_part)
+    assert make_context(cfg, state, "daily", end)["include_fundamentals"]
+
+    # 4. Guardrail: if Bronze partition file is missing despite watermark, do NOT skip!
+    defi_part.unlink()
+    calls_healed = []
+    with fixture_client(calls_healed) as client:
+        healed = run(cfg, state, "daily", end, client=client)
+    assert healed["status"] == "completed"
+    assert healed["fundamentals_skipped_same_utc_day"] is None
+    assert sum("api.llama.fi" in u for u in calls_healed) == 4
+    assert defi_part.is_file()
+
+    # 5. CLI rejects --force-fundamentals on non-fundamental jobs.
+    with pytest.raises(SystemExit) as exc:
+        main(["hourly", "--force-fundamentals"])
+    assert exc.value.code == 2

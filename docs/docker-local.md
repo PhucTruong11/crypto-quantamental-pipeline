@@ -33,7 +33,7 @@ select scope, release_id, as_of_utc, published_at, source_hourly_release_id
 from serving.serving_releases
 where is_current
 order by scope
-limit 3;
+limit 4;
 
 select min(metric_date) as first_day, max(metric_date) as last_day,
        count(distinct metric_date) as days, count(distinct symbol) as symbols,
@@ -49,6 +49,7 @@ from serving.ops_quality_summary
 limit 1;
 ```
 
+- Khi nâng cấp từ ba scope, [migration 003](../sql/serving/003_serving_history_scope.sql) mở rộng ràng buộc. View lịch sử trong migration 002 đọc con trỏ `history`. Sau khi đổi view, lịch sử có thể trống tới lần publish History đầu tiên. Chuẩn bị sẵn dữ liệu D−1, công bố History và kiểm lại số khóa trước khi mở giao diện. Rollback Daily không đổi History.
 - So `as_of_utc` với kỳ cần kiểm và `published_at` với lúc công bố. Xem `source_hourly_release_id` của Daily trước khi so với Hourly mới nhất.
 - Với 50 mã đang hoạt động, cửa sổ 90 ngày cần 4.500 khóa duy nhất. So `rows_total` với `keys_total` để phát hiện trùng. Đọc riêng hai cột độ phủ. [Test dbt](../dbt/tests/assert_defillama_history.sql) kiểm chính xác từng khóa mong đợi.
 - Đối chiếu thời điểm đánh giá Ops với hiện tại. Một bản từng được đánh giá `HEALTHY` có thể đã cũ. Nếu truy vấn bị từ chối, kiểm tra cấu hình reader và quyền view trước khi làm tiếp.

@@ -22,7 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("migrate", help="Apply idempotent Serving DDL migrations as owner.")
 
     pub = sub.add_parser("publish", help="Write-Audit-Publish DuckDB Gold/Ops into PostgreSQL Serving.")
-    pub.add_argument("--scope", required=True, choices=["hourly", "daily", "ops", "all"])
+    pub.add_argument("--scope", required=True, choices=["hourly", "daily", "history", "ops", "all"])
     pub.add_argument(
         "--duckdb-path",
         default=os.environ.get("DUCKDB_PATH", "/data/duckdb/crypto_quant_gold.duckdb"),
@@ -44,12 +44,12 @@ def build_parser() -> argparse.ArgumentParser:
     pub.add_argument("--no-ops", action="store_true", help="Skip companion ops publish.")
 
     rb = sub.add_parser("rollback", help="Atomically revert active Serving pointer to an earlier release.")
-    rb.add_argument("--scope", required=True, choices=["hourly", "daily", "ops"])
+    rb.add_argument("--scope", required=True, choices=["hourly", "daily", "history", "ops"])
     rb.add_argument("--to", dest="target_release_id", default="", help="Explicit target release_id.")
     rb.add_argument("--reason", default="", help="Operator reason recorded in serving_release_events.")
 
     st = sub.add_parser("status", help="Inspect Serving releases and active pointers.")
-    st.add_argument("--scope", choices=["hourly", "daily", "ops"], default=None)
+    st.add_argument("--scope", choices=["hourly", "daily", "history", "ops"], default=None)
     st.add_argument("--limit", type=int, default=20)
     st.add_argument("--role", choices=["reader", "owner"], default="reader")
 

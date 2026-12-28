@@ -137,8 +137,8 @@ flowchart TB
    Sau đó chạy `.\Configure-Resources.ps1 -CheckOnly` và `python .\check_resources.py` tại `airflow-platform` để xác nhận không vượt trần 8.192 MiB RAM.
 2. **Điền 3 file DAG còn trống** (`crypto_quant_batch_daily.py`, `crypto_quant_watchdog.py`, `crypto_quant_maintenance.py`) theo mẫu ở [airflow-example.md](airflow-example.md) và cập nhật thêm task `dbt source freshness` cho `hourly` & `daily`.
 3. **Kiểm chứng 3 vòng trước khi unpause:**
-   - **Vòng 1 (Host offline):** `ruff check infra/dags`, `python -m compileall -q infra/dags`, test import giả lập xác nhận đủ 5 DAG, `paused=True`, `log_opts`, `TZ=UTC`, `template_ext=()`.
-   - **Vòng 2 (Airflow DAG Processor):** kiểm tra `airflow dags list-import-errors` trả rỗng (`0` lỗi), `airflow dags list` thấy đủ 5 DAG `crypto_quant_*` đều đang `paused`.
+   - **Vòng 1 (Host offline):** `ruff check infra/dags`, `python -m compileall -q infra/dags`, test import giả lập xác nhận đủ 6 DAG, `paused=True`, `log_opts`, `TZ=UTC`, `template_ext=()`.
+   - **Vòng 2 (Airflow DAG Processor):** kiểm tra `airflow dags list-import-errors` trả rỗng (`0` lỗi), `airflow dags list` thấy đủ 6 DAG `crypto_quant_*` đều đang `paused`.
    - **Vòng 3 (Chạy tay có kiểm soát trên bản sao lake):** `dags test` 1 lượt `hourly` rồi 1 lượt `daily`, kiểm tra cgroup (`1024 MiB / 1 CPU / 256 PID`), kiểm tra `main_ops` & `main_audit`, xác nhận không ảnh hưởng các DAG của LapLapTech.
 
 **Điểm dừng an toàn:** Không unpause lịch cron tự động nếu còn bất kỳ lỗi import nào, thiếu stage trong `resources.json`, chưa test lỗi giữa chừng (retry + giữ bản Serving cũ), hoặc chưa kiểm tra RAM khi chạy song song với LapLapTech.

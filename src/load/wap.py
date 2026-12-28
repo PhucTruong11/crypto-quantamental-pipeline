@@ -37,9 +37,10 @@ __all__ = [
 
 RELEASE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{1,95}$")
 ADVISORY_LOCK_KEY = "crypto_quant:serving_publish"
-VALID_SCOPES = ("hourly", "daily", "ops")
+VALID_SCOPES = ("hourly", "daily", "history", "ops")
 MAX_DASHBOARD_ASSETS = 100
 MAX_DASHBOARD_DAILY_BARS = 730 * 100
+MAX_DASHBOARD_HISTORY_ROWS = 9000
 MAX_DASHBOARD_OPS_ROWS = 500
 
 
@@ -345,6 +346,11 @@ def _derive_as_of_utc(scope: str, tables: dict[str, ExtractedTable]) -> datetime
         if isinstance(max_dt, date):
             return datetime(max_dt.year, max_dt.month, max_dt.day, 23, 59, 59, tzinfo=UTC)
         raise AuditFailedError("Cannot derive daily as_of_utc from empty fact_price_daily")
+    if scope == "history":
+        max_dt = tables["fact_defillama_history"].max_time
+        if isinstance(max_dt, date):
+            return datetime(max_dt.year, max_dt.month, max_dt.day, 23, 59, 59, tzinfo=UTC)
+        raise AuditFailedError("Cannot derive history as_of_utc from empty fact_defillama_history")
     if scope == "ops":
         ts = tables["ops_quality_summary"].max_time or tables["pipeline_health"].max_time
         if not isinstance(ts, datetime):
@@ -684,6 +690,21 @@ def _audit_staged_payload(pg_conn, payload: ScopePayload, release_id: str) -> di
                 f"hourly cross-table mismatch: feature_orderflow_1h max={max_flow} vs asset_baseline_7d max={max_base}"
             )
 
+    elif payload.scope == "history":
+        history_rows = table_stats["fact_defillama_history"]["rows"]
+        if history_rows == 0 or history_rows > MAX_DASHBOARD_HISTORY_ROWS:
+            errors.append(f"fact_defillama_history row count out of bounds: {history_rows}")
+        max_metric_date = payload.tables["fact_defillama_history"].max_time
+        if isinstance(max_metric_date, date) and payload.explicit_as_of:
+            closed_boundary = datetime(
+                max_metric_date.year, max_metric_date.month, max_metric_date.day, 23, 59, 59, tzinfo=UTC
+            )
+            if closed_boundary > payload.as_of_utc:
+                errors.append(
+                    f"fact_defillama_history: open/future UTC metric_date {max_metric_date.isoformat()} "
+                    f"exceeds as_of_utc {payload.as_of_utc.isoformat()}"
+                )
+
     elif payload.scope == "ops":
         summary_rows = table_stats["ops_quality_summary"]["rows"]
         health_rows = table_stats["pipeline_health"]["rows"]
@@ -793,7 +814,7 @@ def publish_scope(
     include_ops: bool = True,
     fail_after_table: str | None = None,
 ) -> dict[str, Any]:
-    """Execute Write-Audit-Publish for scope ('hourly', 'daily', 'ops', or 'all')."""
+    """Execute Write-Audit-Publish for scope ('hourly', 'daily', 'history', 'ops', or 'all')."""
     if scope not in (*VALID_SCOPES, "all"):
         raise ValueError(f"Unsupported scope: {scope}")
     if release_id is not None:
@@ -807,7 +828,17 @@ def publish_scope(
         ensure_serving_schema(pg_conn)
         watermarks = _load_ingestion_watermarks(pg_conn, state_prefix)
 
-        target_scopes = ["hourly", "daily"] if scope == "all" else [scope]
+        if scope == "all":
+            target_scopes = ["hourly", "daily"]
+            with duckdb.connect(str(duckdb_path), read_only=True, config={"threads": 1}) as dcon:
+                if _duckdb_table_exists(dcon, "main_gold", "fact_defillama_history"):
+                    has_history_rows = dcon.execute(
+                        "SELECT count(*) FROM main_gold.fact_defillama_history"
+                    ).fetchone()[0] > 0
+                    if has_history_rows:
+                        target_scopes.append("history")
+        else:
+            target_scopes = [scope]
         # Build list of (payload, release_id, is_companion_ops)
         plans: list[tuple[ScopePayload, str, bool]] = []
         skipped_ops_reason: str | None = None
@@ -823,7 +854,7 @@ def publish_scope(
             rid = release_id if (release_id and len(target_scopes) == 1) else _default_release_id(payload)
             plans.append((payload, rid, False))
 
-        if include_ops and scope != "ops":
+        if include_ops and scope not in {"ops", "history"}:
             with duckdb.connect(str(duckdb_path), read_only=True, config={"threads": 1}) as dcon:
                 has_ops = (
                     _duckdb_table_exists(dcon, "main_ops", "ops_symbol_freshness")

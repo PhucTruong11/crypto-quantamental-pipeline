@@ -250,7 +250,7 @@ erDiagram
 erDiagram
     state_serving_releases {
         text release_id PK
-        text scope "hourly | daily | ops"
+        text scope "hourly | daily | history | ops"
         timestamptz as_of_utc
         text status "STAGED | PUBLISHED | FAILED | ROLLED_BACK"
         text checksum_sha256
@@ -261,7 +261,7 @@ erDiagram
     }
 
     state_serving_active_release {
-        text scope PK "hourly | daily | ops"
+        text scope PK "hourly | daily | history | ops"
         text release_id FK
         timestamptz updated_at
     }
@@ -282,10 +282,16 @@ erDiagram
         timestamptz bar_ts PK "price_1h, orderflow_1h, baseline_7d"
     }
 
-    state_daily_backing_9_tables {
+    state_daily_backing_8_tables {
         text release_id PK,FK "ON DELETE CASCADE"
         text symbol_or_sector PK
-        date bar_or_as_of_dt PK "price, tech, fund, corr, screener, sector, flow_daily, defi_90d"
+        date bar_or_as_of_dt PK "price, tech, fund, corr, screener, sector, flow_daily"
+    }
+
+    state_history_backing {
+        text release_id PK,FK
+        text symbol PK
+        date metric_date PK
     }
 
     state_ops_backing_2_tables {
@@ -301,7 +307,8 @@ erDiagram
     state_serving_releases ||--o| state_serving_active_release : "active pointer (1 per scope)"
     state_serving_releases ||--o{ state_serving_release_events : "audit trail"
     state_serving_releases ||--o{ state_hourly_backing_3_tables : "hourly scope"
-    state_serving_releases ||--o{ state_daily_backing_9_tables : "daily scope"
+    state_serving_releases ||--o{ state_daily_backing_8_tables : "daily scope"
+    state_serving_releases ||--o{ state_history_backing : "history scope"
     state_serving_releases ||--o{ state_ops_backing_2_tables : "ops scope"
     state_serving_active_release ||--o{ serving_public_15_views : "JOIN (scope, release_id)"
 ```

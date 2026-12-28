@@ -8,9 +8,9 @@ Dự án phân tích **50 tài sản crypto thuộc 5 nhóm ngành**. Binance cu
 
 ## Tiến độ
 
-**Đã triển khai local** · Airflow điều phối hai batch Hourly và Daily qua Docker. Python lưu phản hồi nguồn và ghi Parquet. Cosmos điều phối dbt trên DuckDB. Sau khi kiểm tra, bộ công bố chuyển các view PostgreSQL sang phiên bản mới. [QuantVision](web/README.md) và [Streamlit](dashboard/README.md) dùng chung [hợp đồng đọc](dashboard/data.py). Cả hai cũng có thể mở bản sao Parquet riêng.
+**Đã triển khai local** · Airflow điều phối Hourly, Daily và lịch sử DefiLlama qua Docker. Python lưu phản hồi nguồn và ghi Parquet. Cosmos điều phối dbt trên DuckDB. Sau khi kiểm tra, bộ công bố chuyển các view PostgreSQL sang phiên bản mới. [QuantVision](web/README.md) và [Streamlit](dashboard/README.md) dùng chung [hợp đồng đọc](dashboard/data.py). Cả hai cũng có thể mở bản sao Parquet riêng.
 
-**Lần kiểm chứng 27/12/2026** · Đã công bố lịch sử DefiLlama từ 28/09 đến hết 26/12 UTC. Trong 4.500 cặp mã–ngày, 3.510 có ít nhất một chỉ số và 3.321 có đủ cả ba. Có 250 dòng snapshot thực thu trong 5 ngày. Hai nguồn này phục vụ hai mục đích khác nhau. Xem [nhật ký và giới hạn](HISTORY.md) để đối chiếu. Lượt này chạy từng task với scheduler tắt.
+**Kiểm chứng local ngày 28/12/2026** · Lịch sử DefiLlama có 4.500 khóa từ 29/09 đến 27/12 UTC, gồm 3.510 khóa có dữ liệu và 3.317 khóa đủ ba chỉ số. Sau lượt Hourly, cả 186 chuỗi được cấu hình đều đạt độ mới. Xem [nhật ký](HISTORY.md) và [hướng dẫn toàn hệ thống](docs/full-system-walkthrough.md).
 
 **Các mốc đo trước đó trong tháng 12/2026**
 
