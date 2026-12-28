@@ -262,6 +262,7 @@ FROM state.serving_feature_orderflow_daily t
 JOIN state.serving_active_release a
     ON a.scope = 'daily' AND a.release_id = t.release_id;
 
+-- History view (decoupled from daily pointer so DefiLlama history API lag never blocks daily Serving)
 CREATE OR REPLACE VIEW serving.fact_defillama_history AS
 SELECT
     t.symbol,
@@ -282,7 +283,7 @@ SELECT
     t.revenue_30d_usd
 FROM state.serving_fact_defillama_history t
 JOIN state.serving_active_release a
-    ON a.scope = 'daily' AND a.release_id = t.release_id;
+    ON a.scope = 'history' AND a.release_id = t.release_id;
 
 -- Ops views
 CREATE OR REPLACE VIEW serving.pipeline_health AS

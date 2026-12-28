@@ -5,7 +5,7 @@ CREATE SEQUENCE IF NOT EXISTS state.serving_publish_seq;
 
 CREATE TABLE IF NOT EXISTS state.serving_releases (
     release_id text PRIMARY KEY,
-    scope text NOT NULL CHECK (scope IN ('hourly', 'daily', 'ops')),
+    scope text NOT NULL CHECK (scope IN ('hourly', 'daily', 'history', 'ops')),
     as_of_utc timestamptz NOT NULL,
     status text NOT NULL CHECK (status IN ('STAGED', 'PUBLISHED', 'FAILED', 'ROLLED_BACK')),
     checksum_sha256 text NOT NULL,
@@ -26,14 +26,14 @@ CREATE INDEX IF NOT EXISTS idx_serving_releases_scope_as_of
     ON state.serving_releases (scope, as_of_utc DESC, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS state.serving_active_release (
-    scope text PRIMARY KEY CHECK (scope IN ('hourly', 'daily', 'ops')),
+    scope text PRIMARY KEY CHECK (scope IN ('hourly', 'daily', 'history', 'ops')),
     release_id text NOT NULL REFERENCES state.serving_releases(release_id),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS state.serving_release_events (
     event_id bigserial PRIMARY KEY,
-    scope text NOT NULL CHECK (scope IN ('hourly', 'daily', 'ops')),
+    scope text NOT NULL CHECK (scope IN ('hourly', 'daily', 'history', 'ops')),
     action text NOT NULL CHECK (action IN ('PUBLISH', 'ROLLBACK')),
     from_release_id text REFERENCES state.serving_releases(release_id) ON DELETE SET NULL,
     to_release_id text NOT NULL REFERENCES state.serving_releases(release_id) ON DELETE CASCADE,
@@ -286,6 +286,10 @@ CREATE TABLE IF NOT EXISTS state.serving_feature_orderflow_daily (
     trades bigint,
     PRIMARY KEY (release_id, symbol, bar_date)
 );
+
+-- =============================================================================
+-- History scope backing table (decoupled retrospective DefiLlama 90d series)
+-- =============================================================================
 
 CREATE TABLE IF NOT EXISTS state.serving_fact_defillama_history (
     release_id text NOT NULL REFERENCES state.serving_releases(release_id) ON DELETE CASCADE,

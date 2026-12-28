@@ -359,8 +359,19 @@ def test_extraction_preserves_signed_revenue_zero_vs_null_and_rejects_nan(tmp_pa
     db_ok = tmp_path / "ok.duckdb"
     seed_fixture_gold_duckdb(db_ok)
     daily = extract_scope_payload(db_ok, "daily", as_of_utc="2026-12-25T00:00:00Z")
+    assert "fact_defillama_history" not in daily.tables
     assert daily.tables["insight_sector"].control_sums["total_revenue_30d_usd"] == Decimal("-144.500000000000000000")
     assert daily.tables["feature_orderflow_daily"].row_count == 2
+
+    hist = extract_scope_payload(db_ok, "history", as_of_utc="2026-12-25T00:00:00Z")
+    assert list(hist.tables) == ["fact_defillama_history"]
+    assert hist.tables["fact_defillama_history"].row_count == 1
+    assert hist.tables["fact_defillama_history"].control_sums["revenue_30d_usd"] == Decimal("-144.500000000000000000")
+
+    db_no_hist = tmp_path / "no_hist.duckdb"
+    seed_fixture_gold_duckdb(db_no_hist, include_defi_history=False)
+    with pytest.raises(AuditFailedError, match="Required DuckDB source table missing: main_gold.fact_defillama_history"):
+        extract_scope_payload(db_no_hist, "history")
     btc_daily = next(r for r in daily.tables["feature_orderflow_daily"].rows if r[0] == "BTC")
     zk_daily = next(r for r in daily.tables["feature_orderflow_daily"].rows if r[0] == "ZK")
     assert btc_daily[2] == 24 and btc_daily[3][1] == 0.0 and btc_daily[4] == Decimal("1150")
@@ -420,12 +431,27 @@ def test_watchdog_serving_health_checks_active_lag_and_failures():
     pg_ok = FakePG(
         active_rows=[
             ("daily", "daily-1", datetime(2026, 12, 25, 0, 0, tzinfo=UTC), now, "PUBLISHED", {"screener_score": 50}),
+            ("history", "history-1", datetime(2026, 12, 25, 0, 0, tzinfo=UTC), now, "PUBLISHED", {"fact_defillama_history": 4500}),
             ("hourly", "hourly-1", datetime(2026, 12, 25, 2, 0, tzinfo=UTC), now, "PUBLISHED", {"asset_baseline_7d": 50}),
         ],
     )
     res_ok = inspect_serving_health(pg_ok, as_of_utc=now, max_hourly_lag_hours=3.0, max_daily_lag_hours=30.0)
     assert res_ok["status"] == "healthy" and res_ok["issues"] == []
     assert res_ok["active_releases"]["hourly"]["age_hours"] == 0.5
+    assert res_ok["active_releases"]["history"]["age_hours"] == 2.5
+
+    pg_stale_history = FakePG(
+        active_rows=[
+            ("daily", "daily-1", datetime(2026, 12, 25, 0, 0, tzinfo=UTC), now, "PUBLISHED", {"screener_score": 50}),
+            ("history", "history-old", datetime(2026, 12, 22, 0, 0, tzinfo=UTC), now, "PUBLISHED", {"fact_defillama_history": 4500}),
+            ("hourly", "hourly-1", datetime(2026, 12, 25, 2, 0, tzinfo=UTC), now, "PUBLISHED", {"asset_baseline_7d": 50}),
+        ],
+    )
+    res_stale_hist = inspect_serving_health(
+        pg_stale_history, as_of_utc=now, max_hourly_lag_hours=3.0, max_daily_lag_hours=30.0, max_history_lag_hours=54.0
+    )
+    assert res_stale_hist["status"] == "degraded"
+    assert any("serving_history_age_hours=74.5>54.0" in i for i in res_stale_hist["issues"])
 
     pg_stale = FakePG(
         active_rows=[
