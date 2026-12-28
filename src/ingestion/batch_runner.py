@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from decimal import getcontext
 
 import httpx
+import pyarrow.parquet as pq
 
 from src.common.lake_writer import LocalLakeWriter, atomic_write, json_bytes
 from src.common.lock import project_write_lock
@@ -123,7 +124,25 @@ def validate_job(job, end, start, dataset, replay_run, source_root):
         raise ValueError("Backfill requires a nonempty closed history window")
 
 
-def make_context(cfg, state, job, end, start=None, dataset=None):
+def _fundamentals_captured_today(cfg, state, today_utc):
+    if state is None:
+        return False
+    today_part = cfg.lake_root / "bronze" / "defillama_daily" / f"dt={today_utc}" / "part-0.parquet"
+    if not today_part.is_file():
+        return False
+    rows = pq.ParquetFile(today_part).read(columns=["symbol", "snapshot_dt"]).to_pylist()
+    counts = Counter((r["symbol"], r["snapshot_dt"]) for r in rows)
+    today_mark = datetime.combine(today_utc, datetime.min.time(), tzinfo=UTC)
+    for asset in cfg.universe:
+        if counts[asset["symbol"], today_utc] != 1:
+            return False
+        wm = state.get_watermark(asset["symbol"], "defillama_daily")
+        if wm is None or wm.astimezone(UTC) < today_mark:
+            return False
+    return True
+
+
+def make_context(cfg, state, job, end, start=None, dataset=None, *, force_fundamentals=False):
     getcontext().prec = 76
     if end.utcoffset() is None or end.utcoffset().total_seconds() or end > datetime.now(UTC):
         raise ValueError("Cutoff must be UTC and not in the future")
@@ -154,13 +173,22 @@ def make_context(cfg, state, job, end, start=None, dataset=None):
                 raise ValueError("Window must be nonempty and aligned to UTC interval")
         by_asset[asset["symbol"]] = own
     snapshot = cfg.universe_snapshot or build_snapshot(cfg.universe)
+    now_utc = datetime.now(UTC)
+    today_utc = now_utc.date()
+    want_fundamentals = job in {"all", "daily", "defillama"}
+    skipped_same_day = (
+        job == "daily"
+        and not force_fundamentals
+        and _fundamentals_captured_today(cfg, state, today_utc)
+    )
     return {"end": cutoff, "windows": windows, "asset_windows": by_asset, "universe": cfg.universe,
             "universe_snapshot": snapshot, "universe_version": snapshot["version"],
-            "datasets": selected, "include_fundamentals": job in {"all", "daily", "defillama"},
+            "datasets": selected, "include_fundamentals": want_fundamentals and not skipped_same_day,
+            "fundamentals_skipped_same_utc_day": str(today_utc) if skipped_same_day else None,
             "threshold_pct": values["thresholds"]["cross_exchange_max_diff_pct"],
             "stale_hours": values["thresholds"]["stale_bar_max_lag_hours"],
             "quality_policy": cfg.quality_policy, "max_workers": values["providers"]["max_workers"],
-            "decimal_precision": 76, "created_at": datetime.now(UTC).isoformat(), "job": job}
+            "decimal_precision": 76, "created_at": now_utc.isoformat(), "job": job}
 
 
 def publish(cfg, state, archive, context, source_report, run_id, fault=None):
@@ -170,7 +198,8 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
               "asset_windows": context["asset_windows"], "raw_checksums_verified": 0}
     report |= {"universe_version": context_snapshot(context)["version"],
                "universe_selection": context.get("universe_selection"),
-               "legacy_universe_context": "universe_snapshot" not in context}
+               "legacy_universe_context": "universe_snapshot" not in context,
+               "fundamentals_skipped_same_utc_day": context.get("fundamentals_skipped_same_utc_day")}
     archive.verify_all()
     report["raw_checksums_verified"] = len(archive.manifest)
 
@@ -321,7 +350,7 @@ def capture_raw(cfg, context, run_id, client=None):
 
 
 def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=None, source_root=None,
-        client=None, fault=None, replay_symbols=None):
+        client=None, fault=None, replay_symbols=None, *, force_fundamentals=False):
     validate_job(job, end, start, dataset, replay_run, source_root)
     getcontext().prec = 76
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:10]
@@ -341,7 +370,8 @@ def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=No
                 source_root = source_root or replay_run.parents[1]
                 archive = RawReplayCapture(replay_run, source_root, context.get("universe_version"))
             else:
-                context = make_context(cfg, state, job, end or datetime.now(UTC), start, dataset)
+                context = make_context(cfg, state, job, end or datetime.now(UTC), start, dataset,
+                                       force_fundamentals=force_fundamentals)
                 snapshot = context_snapshot(context)
                 context["universe_snapshot_path"] = save_snapshot(cfg.lake_root, snapshot)
                 context["universe_selection"] = state.activate_universe(snapshot, run_id)

@@ -24,7 +24,14 @@ def main(argv=None):
     parser.add_argument("--source-lake", type=Path)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--inject-fault", choices=["before_bronze", "before_commit"])
+    parser.add_argument(
+        "--force-fundamentals",
+        action="store_true",
+        help="Re-fetch DefiLlama bulk fundamentals on daily runs even if today's UTC snapshot is already committed.",
+    )
     args = parser.parse_args(argv)
+    if args.force_fundamentals and args.job not in {"all", "daily"}:
+        parser.error("--force-fundamentals is only supported for 'daily' or 'all' jobs")
     try:
         validate_job(args.job, args.end, args.start, args.dataset, args.replay_run, args.source_lake)
     except ValueError as exc:
@@ -43,11 +50,14 @@ def main(argv=None):
             report = run(cfg, StateStore(connection, cfg.state_prefix), args.job, args.end, args.start,
                 args.dataset, args.replay_run.resolve() if args.replay_run else None,
                 lake_path(args.source_lake) if args.source_lake else None,
-                fault=args.inject_fault, replay_symbols=args.symbols if args.job == "replay-from-raw" else None)
+                fault=args.inject_fault, replay_symbols=args.symbols if args.job == "replay-from-raw" else None,
+                force_fundamentals=args.force_fundamentals)
     if args.report:
         atomic_write(args.report, json_bytes(report))
     print(json.dumps(report if args.job == "audit" else {k: report[k] for k in
-        ["run_id", "status", "assessment", "universe_version", "universe_selection", "source_quality", "task_status_counts", "configured_success_pct", "source_api_requests", "archive", "audit"]}, default=str, indent=2))
+        ["run_id", "status", "assessment", "universe_version", "universe_selection",
+         "fundamentals_skipped_same_utc_day", "source_quality", "task_status_counts",
+         "configured_success_pct", "source_api_requests", "archive", "audit"]}, default=str, indent=2))
     if args.job == "audit":
         return 0 if report and not any(invalid(summary) for summary in report.values()) else 2
     return 0 if report["status"] == "completed" else 2
