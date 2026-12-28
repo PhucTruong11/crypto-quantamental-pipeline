@@ -139,7 +139,15 @@ def test_watchdog_checks_serving_even_when_local_ops_unavailable(tmp_path, monke
     assert "missing_serving_release=hourly" in report["issues"]
 
 
-@pytest.mark.parametrize("flag", ["--max-lag-hours", "--max-daily-release-lag-hours", "--max-hourly-release-lag-hours"])
+@pytest.mark.parametrize(
+    "flag",
+    [
+        "--max-lag-hours",
+        "--max-daily-release-lag-hours",
+        "--max-hourly-release-lag-hours",
+        "--max-history-release-lag-hours",
+    ],
+)
 @pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
 def test_watchdog_rejects_nonfinite_thresholds(flag, value):
     with pytest.raises(SystemExit) as exc:
