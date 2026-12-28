@@ -4,7 +4,7 @@
 
 ## DAG hiện có
 
-Trong [infra/dags](../infra/dags/) có bốn DAG theo lịch và một DAG kiểm tra hạ tầng thủ công. Hai batch gọi CLI ingestion, kiểm tra Bronze rồi dùng Cosmos để dựng nhóm task dbt. Bảng dưới mô tả riêng [crypto_quant_platform_check.py](../infra/dags/crypto_quant_platform_check.py) với task `verify_runtime`.
+Trong [infra/dags](../infra/dags/) có năm DAG theo lịch và một DAG kiểm tra hạ tầng thủ công. Hai batch gọi CLI ingestion, kiểm tra Bronze rồi dùng Cosmos để dựng nhóm task dbt. Bảng dưới mô tả riêng [crypto_quant_platform_check.py](../infra/dags/crypto_quant_platform_check.py) với task `verify_runtime`.
 
 | Đọc dòng cấu hình | Ý nghĩa khi vận hành |
 |---|---|
@@ -82,15 +82,16 @@ flowchart TD
 
 Chỉ retry khi lỗi có khả năng tự hết. Lỗi schema, sai danh tính hoặc dữ liệu mâu thuẫn cần được điều tra trước. Tránh retry cả lượt chỉ để sửa một lỗi SQL khi Raw và Bronze vẫn hợp lệ.
 
-## Bốn DAG theo lịch
+## Năm DAG theo lịch
 
-Tên thật có tiền tố `crypto_quant_`. Kiểm tra trạng thái pause và scheduler trên Airflow trước khi vận hành. Hai batch công bố sang Serving sau khi các bước kiểm tra đạt.
+Tên thật có tiền tố `crypto_quant_`. Kiểm tra trạng thái pause và scheduler trên Airflow trước khi vận hành. Ba DAG dữ liệu công bố sang Serving sau khi các bước kiểm tra đạt.
 
 | Luồng | Cron UTC | Trình tự và giới hạn |
 |---|---|---|
 | [batch_hourly](../infra/dags/crypto_quant_batch_hourly.py) | `5 * * * *` | Binance 1h → audit → freshness 1h → Cosmos `+tag:hourly` → `dbt_hourly_tests` → `refresh_ops_hourly` → `publish_hourly` |
-| [batch_daily](../infra/dags/crypto_quant_batch_daily.py) | `15 0 * * *` | Nhập snapshot chờ → Binance, OKX và DeFi → audit → freshness → Cosmos `+tag:daily +tag:ops` → `dbt_daily_tests` → `ingest_defillama_history` → `dbt_defillama_history` → `publish_daily` |
-| [watchdog](../infra/dags/crypto_quant_watchdog.py) | `30 * * * *` | Kiểm Ops trong DuckDB và bản Hourly, Daily đang công bố qua reader PostgreSQL |
+| [batch_daily](../infra/dags/crypto_quant_batch_daily.py) | `15 0 * * *` | Nhập snapshot chờ → Binance, OKX và DeFi → audit → freshness → Cosmos `+tag:daily +tag:ops` → `dbt_daily_tests` → `publish_daily` |
+| [defillama_history](../infra/dags/crypto_quant_defillama_history.py) | `45 1 * * *` | `ingest_defillama_history` → `dbt_defillama_history` → `publish_defillama_history` |
+| [watchdog](../infra/dags/crypto_quant_watchdog.py) | `30 * * * *` | Kiểm Ops trong DuckDB và bản Hourly, Daily, History đang công bố qua reader PostgreSQL |
 | [maintenance](../infra/dags/crypto_quant_maintenance.py) | `0 2 * * *` | Kiểm dung lượng, sao lưu catalog và thông tin kiểm kê, xác minh bản sao. Không dọn metadata Airflow dùng chung |
 
 ### Cách đọc lịch và mốc dữ liệu
@@ -99,18 +100,20 @@ Cả hai batch dùng `CronDataIntervalTimetable` theo UTC, `catchup=False` và t
 
 Với Daily, `as_of_utc` là mốc tham chiếu cho dbt và publisher. Nếu chỉ truyền `cutoff_utc`, mốc này bằng cutoff. Khi chạy theo lịch và bắt đầu cùng ngày UTC, DAG lấy đầu giờ bắt đầu. Nếu bắt đầu khác ngày, DAG giữ đầu ngày của kỳ xử lý. Ví dụ lượt 00:15 bắt đầu lúc 04:12 có thể đánh giá Ops lúc 04:00 trong khi giá ngày vẫn dừng ở hôm qua.
 
-**Vì sao Daily nhiều task hơn?** Hourly dựng `+tag:hourly` rồi làm mới Ops. Daily dựng `+tag:daily` và `+tag:ops`. Cosmos lấy cả các model đầu vào, gồm dữ liệu giờ cho điểm dòng tiền. Hai task lịch sử chạy ngoài nhóm Cosmos. Hai DAG không chờ nhau bằng cảm biến. Kiểm [độ mới nguồn và từng mã](dbt_medallion_design.md#hai-lớp-kiểm-tra-độ-mới) khi một DAG chạy muộn.
+**Vì sao Daily nhiều task hơn?** Hourly dựng `+tag:hourly` rồi làm mới Ops. Daily dựng `+tag:daily` và `+tag:ops`. Cosmos lấy cả các model đầu vào, gồm dữ liệu giờ cho điểm dòng tiền. Ba task History chạy trong DAG riêng. Hai DAG không chờ nhau bằng cảm biến. Kiểm [độ mới nguồn và từng mã](dbt_medallion_design.md#hai-lớp-kiểm-tra-độ-mới) khi một DAG chạy muộn.
 
 ### Watchdog và phạm vi khôi phục
 
-- [Watchdog](../src/ops/watchdog.py) đọc `ops_quality_summary`, các chuỗi stale và tuổi lần đánh giá. Với tham số mặc định, mốc đánh giá và bản Hourly được phép trễ tối đa 3 giờ, Daily 30 giờ. Tuổi bản công bố tính từ `as_of_utc`, nên vừa publish lại dữ liệu cũ vẫn có thể bị cảnh báo. Kiểm tra này không tự chạy bù.
+- [Watchdog](../src/ops/watchdog.py) đọc `ops_quality_summary`, các chuỗi stale và tuổi lần đánh giá. Với tham số mặc định, mốc đánh giá và bản Hourly được phép trễ tối đa 3 giờ, Daily 30 giờ, History 54 giờ khi đã có bản History. Tuổi bản công bố tính từ `as_of_utc`, nên vừa publish lại dữ liệu cũ vẫn có thể bị cảnh báo. Kiểm tra này không tự chạy bù.
 - [Maintenance](../src/ops/maintenance.py) sao chép file DuckDB, định danh lake và marker snapshot nếu có, lập kiểm kê Bronze, kiểm checksum và thử mở bản sao. Mặc định giữ 7 bản gần nhất. Kiểm kê không chứa toàn bộ Parquet. Muốn phục hồi đầy đủ còn cần lake và PostgreSQL được sao lưu riêng.
 
-### Lịch sử DefiLlama trong Daily
+### Lịch sử DefiLlama chạy riêng lúc 01:45 UTC
 
 Với ngày chốt D theo UTC, [bước nạp lịch sử](../src/ingestion/defillama_history.py) lưu 119 ngày tại `history/defillama/D` trong lake. 29 ngày đầu dùng để tính tổng trượt. Serving hiển thị từ D−90 đến D−1. Dữ liệu hồi cứu tách riêng với snapshot thực thu. Chỉ số thiếu giữ nguyên NULL.
 
-Khi chạy lại cùng D, task kiểm tra checksum và danh sách mã rồi dùng lại bản đã lưu. Khi chuyển sang ngày kế tiếp, task giữ các dòng trùng ngày nếu ánh xạ không đổi. Model lịch sử nằm ngoài manifest Cosmos tĩnh. Bước dbt riêng [kiểm tra](../dbt/tests/assert_defillama_history.sql) khóa mã/ngày và ngày cuối của bảng giá trước khi cho phép công bố Daily.
+Khi chạy lại cùng D, task kiểm tra checksum và danh sách mã rồi dùng lại bản đã lưu. Khi chuyển sang ngày kế tiếp, task giữ các dòng trùng ngày nếu ánh xạ không đổi. Model lịch sử nằm ngoài manifest Cosmos tĩnh. Bước dbt riêng [kiểm tra](../dbt/tests/assert_defillama_history.sql) khóa mã/ngày và ngày cuối của bảng giá trước khi công bố History. Nếu giá ngày chưa đến D−1, xử lý Daily trước rồi thử lại History. Lỗi API lịch sử không chặn Daily. Thời gian chạy lệch nhau không bảo đảm Daily đã xong.
+
+Task tải có giới hạn 20 phút và tối đa hai lần thử lại ở Airflow. [Quy tắc thử lại từng HTTP request](ingestion_design.md#lịch-sử-defillama-theo-ngày-utc) áp dụng bên trong mỗi lượt. Publisher dùng `--scope history --no-ops`, giữ các con trỏ khác.
 
 ### Đọc graph Cosmos và xử lý tranh chấp DuckDB
 
@@ -118,7 +121,7 @@ Khi chạy lại cùng D, task kiểm tra checksum và danh sách mã rồi dùn
 
 - Mở nhóm `dbt_hourly` để thấy 1 seed, 1 snapshot và 7 model. Nhóm `dbt_daily` có 1 seed, 1 snapshot và 21 model. Dấu `+` phía trước tag lấy cả các phụ thuộc đầu vào.
 - Mỗi node gọi một lệnh trong container theo ngân sách `platform_memory`. Test chạy một lượt sau nhóm, cùng selector và mốc UTC. Nếu test lỗi, kiểm tra cả các bảng đã ghi trước đó. Hourly chỉ làm mới hai bảng Ops sau khi test đạt.
-- Hai DAG cùng gắn thư mục `/data/duckdb`. Mỗi lệnh ghi giữ khóa độc quyền `flock`, kể cả test có lưu lỗi và bước làm mới Ops. Watchdog và Maintenance giữ khóa đọc dùng chung. Freshness đọc Parquet với DuckDB trong RAM.
+- Các DAG dbt cùng gắn thư mục `/data/duckdb`. Mỗi lệnh ghi giữ khóa độc quyền `flock`, kể cả test có lưu lỗi và bước làm mới Ops. Watchdog và Maintenance giữ khóa đọc dùng chung. Freshness đọc Parquet với DuckDB trong RAM.
 - Quá 120 giây chờ khóa, lệnh thất bại trước khi mở catalog. Kiểm tra task đang giữ khóa và file WAL nếu lần ghi trước bị ngắt. Không xóa WAL để ép chạy. Khi chạy lại, giữ nguyên cutoff và kiểm tra lại các task phụ thuộc.
 - Khóa được nhả khi lệnh kết thúc. Các DAG có thể xen kẽ giữa hai model, nên toàn bộ lượt chưa có tính nguyên tử. CLI ngoài DAG phải phối hợp cùng khóa hoặc dùng bản sao riêng. Tránh chạy dbt trực tiếp trên Windows vào cùng file khi lịch đang hoạt động.
 

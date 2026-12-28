@@ -23,7 +23,7 @@ Hai cảnh báo vẫn mở theo chủ đích (`severity=warn`) để minh bạch
 |---|---|---|
 | **Ingestion** ([src/ingestion/](../src/ingestion/)) | Đã triển khai & nghiệm thu | Binance `1h`/`1d`, OKX `1d`, DefiLlama bulk + [defillama_snapshot.py](../src/ingestion/defillama_snapshot.py) + lịch sử hồi cứu 90 ngày [defillama_history.py](../src/ingestion/defillama_history.py) (PR #38) + `revenue_*` âm cho L2. |
 | **dbt Bronze / Silver / Gold / Ops** ([dbt/models/](../dbt/models/)) | Đã triển khai & nghiệm thu | Đủ Bronze (4), Silver (6 + SCD2), Gold (11 gồm `fact_defillama_history`), Ops (2) & Freshness 2 lớp (`403/405` PASS, `2` cảnh báo minh bạch `main_audit`, `0` lỗi). |
-| **Airflow DAGs + Cosmos** ([infra/dags/](../infra/dags/)) | Đã triển khai & nghiệm thu (PR #37–#38) | Đủ 5 DAG (`platform_check`, `batch_hourly` + `publish_hourly`, `batch_daily` 23 Cosmos nodes + `ingest/dbt_defillama_history` + `publish_daily`, `watchdog --check-serving`, `maintenance`) dùng `BudgetDockerOperator`. |
+| **Airflow DAGs + Cosmos** ([infra/dags/](../infra/dags/)) | Đã kiểm chứng local | 6 DAG dùng `BudgetDockerOperator`. Hourly và Daily dùng Cosmos. History công bố riêng. Watchdog, Maintenance và Platform Check hỗ trợ vận hành. |
 | **UI Serving & Preview** ([dashboard/](../dashboard/), [web/](../web/)) | Đã triển khai & merge (PR #36) | Streamlit & QuantVision React 19/FastAPI đọc trọn 15 view `serving.*` qua `crypto_quant_reader` (`:3001`) hoặc preview Parquet (`:3000`). |
 | **CI Silver/Gold & Idempotency** ([tests/integration/](../tests/integration/), [scripts/check_idempotency.py](../scripts/check_idempotency.py)) | Đã bổ sung | Đủ `test_dbt_bronze.py`, `test_dbt_silver.py`, `test_dbt_gold_and_freshness.py`, `test_freshness_ops.py`, `test_serving_wap_postgres.py` và `scripts/check_idempotency.py` (2 full + 1 incremental + phát hiện tráo `invocation_id`/node). |
 | **Serving Loader (WAP)** ([src/load/](../src/load/), [sql/serving/](../sql/serving/)) | Đã triển khai & vận hành local | Đủ DDL `sql/serving/`, CLI WAP `migrate`/`publish`/`rollback`/`status`, kiểm chứng cô lập PG 16 và đã publish thật vào `warehouse-laplaptech` (`daily-20261227T040000Z-d27feb7a9d23`). |
@@ -105,12 +105,13 @@ Các chặng 1–3 ghi lại kế hoạch và bằng chứng local. Đối chi�
 
 **Mục tiêu:** Bọc luồng **Ingest → Audit Bronze → dbt → WAP Publish** đã ổn định ở Chặng 1–2 thành 4 DAG mỏng chạy qua `BudgetDockerOperator` trong giới hạn `platform_memory` dùng chung với LapLapTech.
 
-Bốn DAG có lịch và một [DAG kiểm tra thủ công](../infra/dags/crypto_quant_platform_check.py). Lịch dưới đây là cấu hình UTC. Trạng thái thực tế phụ thuộc scheduler và pause từng DAG.
+Năm DAG có lịch và một [DAG kiểm tra thủ công](../infra/dags/crypto_quant_platform_check.py). Lịch dưới đây là cấu hình UTC. Trạng thái thực tế phụ thuộc scheduler và pause từng DAG.
 
 1. [Hourly](../infra/dags/crypto_quant_batch_hourly.py) · `5 * * * *` · Nạp nến đóng, audit, freshness, Cosmos, test, làm mới Ops rồi công bố Hourly.
-2. [Daily](../infra/dags/crypto_quant_batch_daily.py) · `15 0 * * *` · Nhập snapshot chờ, nạp ngày, audit, freshness, Cosmos và test, nạp và kiểm lịch sử DeFi rồi công bố Daily.
+2. [Daily](../infra/dags/crypto_quant_batch_daily.py) · `15 0 * * *` · Nhập snapshot chờ, nạp ngày, audit, freshness, Cosmos và test rồi công bố Daily.
 3. [Watchdog](../infra/dags/crypto_quant_watchdog.py) · `30 * * * *` · Kiểm Ops và tuổi bản công bố qua reader, không sửa watermark.
-4. [Maintenance](../infra/dags/crypto_quant_maintenance.py) · `0 2 * * *` · Kiểm dung lượng, sao lưu catalog và kiểm kê. Cần thử phục hồi cả database và lake trước khi lên cloud.
+4. [History](../infra/dags/crypto_quant_defillama_history.py) · `45 1 * * *` · Tải 119 ngày, kiểm 90 ngày và công bố riêng sau khi giá D−1 sẵn sàng.
+5. [Maintenance](../infra/dags/crypto_quant_maintenance.py) · `0 2 * * *` · Kiểm dung lượng, sao lưu catalog và kiểm kê. Cần thử phục hồi cả database và lake trước khi lên cloud.
 
 - **Ràng buộc bắt buộc (theo [airflow-example.md](airflow-web/airflow-example.md) & [airflow-web/todo.md](airflow-web/todo.md)):**
   - Mọi operator dùng `BudgetDockerOperator`, `log_opts_max_size="10m"`, `log_opts_max_file="3"`, `TZ="UTC"`, `template_ext = ()`, `do_xcom_push=False`.

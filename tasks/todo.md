@@ -42,8 +42,8 @@ Theo [kế hoạch](plan.md). Các bước dưới đây dành cho lần triển
 - [x] Triển khai `src/load/` (xuất Gold DuckDB + Ops → staging PostgreSQL → đối soát số dòng/khóa/tổng → atomic swap `release_id` trong 1 transaction, chặn release cũ ghi đè, hỗ trợ rollback `<1s`).
 - [x] Nối [infra/runtime/ui.py](../infra/runtime/ui.py) và [web/](../web/) đọc trực tiếp `serving.*` qua `crypto_quant_reader`, kiểm thử bằng `AppTest`, Playwright E2E và Postgres cô lập.
 
-### Chặng 4 · Điều phối Airflow (5 DAG) & Vận hành trên Shared Platform *(Đã merge PR #37–#38)*
-- [x] Triển khai đủ 5 DAG `crypto_quant_*` dùng `BudgetDockerOperator` (gồm Cosmos 23 node, DefiLlama 90 ngày, `publish_hourly`/`publish_daily`, `watchdog --check-serving`, `maintenance` SHA-256).
+### Chặng 4 · Điều phối Airflow (6 DAG) và vận hành trên platform dùng chung
+- [x] Triển khai đủ 6 DAG `crypto_quant_*` dùng `BudgetDockerOperator` (gồm Cosmos 23 node, History riêng cho DefiLlama 90 ngày, `publish_hourly`/`publish_daily`, `watchdog --check-serving`, `maintenance` SHA-256).
 - [ ] Chạy nghiệm thu tự động liên tục 24–48h có lịch thật để đo SLA/p95 và mức RAM đỉnh.
 
 ### Chặng 5 · Phase 2 — Streaming Radar nến 5 phút *(Đã chốt kế hoạch)*
