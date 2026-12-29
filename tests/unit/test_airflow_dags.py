@@ -349,7 +349,10 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
             if dag_id != "crypto_quant_platform_check":
                 env = task.kwargs["environment"]
                 assert env["TZ"] == "UTC"
-                assert env["DBT_TARGET_PATH"] == "/tmp/target"
+                if task.task_id == "refresh_ops_hourly":
+                    assert env["DBT_TARGET_PATH"] == dag.tasks["dbt_hourly_tests"].kwargs["environment"]["DBT_TARGET_PATH"]
+                elif "CRYPTO_QUANT_MANIFEST_SHA256" not in env:
+                    assert env["DBT_TARGET_PATH"] == "/tmp/target"
                 assert env["DBT_LOG_PATH"] == "/tmp/logs"
 
 
@@ -400,6 +403,9 @@ def test_cosmos_task_group_configuration_and_least_privilege(monkeypatch, period
     assert cmd[cmd.index("--select") + 1:cmd.index("--vars")] == selectors
     assert cmd[cmd.index("dbt") + 1] == "test"
     for task in [*cosmos_tasks, tests]:
+        env = task.kwargs["environment"]
+        assert env["DBT_TARGET_PATH"] == f"/data/duckdb/.dbt-target/{group_id}"
+        assert env["DBT_WRITE_JSON"] == "false"
         assert task.kwargs["command"][-1] == dag.tasks[f"freshness_{period}"].kwargs["command"][-1]
         mounts = {m.target: m.read_only for m in task.kwargs["mounts"]}
         assert "/run/crypto/owner.env" not in mounts
@@ -464,6 +470,8 @@ def test_least_privilege_mounts_and_network_isolation(monkeypatch):
         assert mounts["/data/lake"] is True
         assert mounts["/data/duckdb"] is True
         assert task.kwargs["network_mode"] == expected_net
+        if task_id == "audit_bronze":
+            assert ("--verify-cache" in task.kwargs["command"]) == dag_id.endswith("_hourly")
         if task_id.startswith("freshness_"):
             assert task.kwargs["environment"]["DUCKDB_PATH"] == ":memory:"
         if task_id == "check_pipeline_health":

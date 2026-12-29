@@ -41,7 +41,7 @@ with DAG(
     audit = docker_task(
         "audit_bronze",
         "dbt",
-        ["python", "-m", "src.ingestion.cli", "audit", "--lake-uri", LAKE_URI],
+        ["python", "-m", "src.ingestion.cli", "audit", "--lake-uri", LAKE_URI, "--verify-cache"],
         mode="ro",
         network="none",
         retries=0,
@@ -75,6 +75,7 @@ with DAG(
         ],
         mode="dbt",
         network="none",
+        extra_env={"DBT_TARGET_PATH": "/data/duckdb/.dbt-target/dbt_hourly"},
         retries=0,
     )
     publish = docker_task(
