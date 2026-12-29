@@ -50,7 +50,7 @@ Orderflow kiểm 168 giờ đến mốc mới nhất của nguồn. DeFi tách t
 - **Thị trường** tổng hợp nến ngày Binance theo UTC. Độ rộng dùng các mã có lợi suất 1 ngày. Giá trị giao dịch tính bằng USDT, mua chủ động là trung bình không trọng số của các tỷ lệ có dữ liệu. Chọn mã từ danh sách hoặc top 6, chọn 7/30/90 ngày, chuyển đường giá và nến. Dùng phím trái, phải hoặc chạm vào biểu đồ để đọc OHLC và giá trị giao dịch.
 - **Tài sản** có bảng giá ngày, lợi suất và độ biến động. Beta đang đối soát. **Screener** lọc theo ngành, trạng thái và tên mã. Hạng chỉ có ý nghĩa trong ngành. Điểm PARTIAL dùng một phần yếu tố. **Ngành** có ma trận tương quan 30 ngày.
 - **DeFi** chọn được tối đa 31 ngày snapshot gần nhất. Ngày này có thể mới hơn ngày dùng để tính điểm. Dấu — là thiếu số liệu. Tổng chỉ cộng mã có giá trị và có thể chồng lấn giao thức.
-- **Radar** hiển thị độ phủ 168 nến giờ và cảnh báo nếu có nguồn. **Chất lượng** tổng hợp đối soát trên toàn bộ lịch sử giá khả dụng, hiển thị tối đa 100 trường hợp gần nhất vượt 1% và tính ngày trống giữa tối đa 366 snapshot gần nhất. Mốc cuối nến không đại diện cho watermark.
+- **Radar** hiển thị số giờ có nến trong cửa sổ 168 giờ và tỷ trọng mua chủ động.
 
 ## Kết nối Serving
 
@@ -58,7 +58,7 @@ Orderflow kiểm 168 giờ đến mốc mới nhất của nguồn. DeFi tách t
 
 [Hợp đồng SQL](data.py) đọc các view [Serving](../docs/dbt_medallion_design.md#từ-gold-đến-14-view-nghiệp-vụ) trong một giao dịch chỉ đọc ở mức `REPEATABLE READ`. Streamlit lưu kết quả tối đa 60 giây. Các view screener, ngành và tương quan phải trả về đúng kỳ giá hiện hành. Lịch sử giá cần ít nhất 91 ngày cho lợi suất 90 ngày. Bộ dữ liệu giới hạn 100 mã.
 
-Reader lấy thêm Ops, dòng tiền giờ, hồ sơ 24 giờ và lịch sử DeFi khi có view tương ứng. `serving.option_chain` và [serving.realtime_alerts](../docs/kafka_streaming_design.md) cần nguồn riêng, ngoài 14 view của publisher. Khi màn hình thiếu dữ liệu, [kiểm phiên bản](../docs/docker-local.md#kiểm-tra-bản-đã-công-bố) trước khi điều tra từng nguồn. Streamlit không tự chạy ingestion hay publish.
+Reader lấy thêm Ops, dòng tiền giờ, hồ sơ 24 giờ và lịch sử DeFi khi có view tương ứng. `serving.option_chain` cần nguồn riêng, ngoài 14 view của publisher. Khi màn hình thiếu dữ liệu, [kiểm phiên bản](../docs/docker-local.md#kiểm-tra-bản-đã-công-bố) trước khi điều tra từng nguồn. Streamlit không tự chạy ingestion hay publish.
 
 ## Kiểm thử
 
