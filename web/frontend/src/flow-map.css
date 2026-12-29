@@ -59,7 +59,7 @@ html .page .panel.flow-atlas {padding:0;overflow:hidden}
 .atlas-board[data-tracing=true] :is(.atlas-node,.atlas-seed)[data-lit=false] {opacity:.53}
 .atlas-board[data-tracing=true] g[data-lit=false] {opacity:.24}
 .atlas-links g[data-lit=true] path {opacity:1}
-.atlas-extra {--ink:var(--gold);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;padding:14px var(--pad);border-top:1px solid var(--line)}
+.atlas-extra {--ink:var(--gold);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:14px var(--pad);border-top:1px solid var(--line)}
 .atlas-extra .atlas-node {position:static;transform:none;height:52px;background:color-mix(in srgb,var(--bg) 33%,transparent);border-color:var(--line)}
 .atlas-extra .atlas-node b {font-size:12px}
 .atlas-extra .atlas-node>svg:first-child {background:none;padding:0;width:16px}

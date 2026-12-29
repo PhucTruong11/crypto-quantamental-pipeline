@@ -14,8 +14,8 @@ test('operations separates observed candle hours, preview files and publication 
   await expect(detail).toContainText('23/12/2026 12:00')
   await expect(detail).not.toContainText('23/12/2026 13:00')
   await expect(detail.getByRole('link')).toHaveAttribute('href','#flow')
-  await page.getByRole('button',{name:/Radar · 5M/}).click()
-  await expect(detail).toContainText('Chỉ đọc từ Serving')
+  await page.getByRole('button',{name:/Radar · 1H/}).click()
+  await expect(detail).toContainText('baseline.parquet')
   await page.route('**/api/dashboard',async route=>{
     const body=await (await route.fetch()).json()
     const base={symbol:'BTC',watermark_utc:null,published_at:null,run_status:'FAILED'}

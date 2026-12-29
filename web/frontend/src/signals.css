@@ -25,6 +25,16 @@
   cursor: pointer;
 }
 .signal-controls select:hover { border-color: var(--muted); }
+.radar-value {display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.radar-value strong {font-size:clamp(26px,3vw,38px);font-weight:500;letter-spacing:-.04em}
+.radar-value span,.radar-ranking button {font-size:13px}
+.radar-key:before {content:'';display:inline-block;width:23px;border-top:1px dashed currentColor;vertical-align:middle;margin-right:7px}
+.radar-ranking button {display:grid;grid-template-columns:minmax(82px,auto) minmax(28px,1fr) auto;align-items:center;
+  gap:10px;width:100%;padding:12px 6px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.radar-ranking button:is(:hover,[aria-pressed=true]) {background:color-mix(in srgb,var(--gold) 9%,transparent)}
+.radar-scale {position:relative;height:6px;background:var(--line);border-radius:3px}
+.radar-scale:before {content:'';position:absolute;left:50%;top:-4px;height:14px;border-left:1px solid var(--muted)}
+.radar-scale i {position:absolute;height:100%;background:currentColor;border-radius:3px}
 .signal-inline { display: inline-flex; gap: 8px; vertical-align: middle; }
 .signals td .signal-inline { flex-wrap: nowrap; font-weight: 550; }
 .signal-info, .signal-message p, .signal-controls { font-size: 13px; line-height: 1.65; }

@@ -70,7 +70,6 @@ export function atlas(data:Snapshot) {
     tile('reject',0,ShieldCheck,'Dữ liệu lỗi','Quarantine',0,['check','quarantine']),
     tile('ops',0,Activity,'dbt Ops','DuckDB',0,['ops_symbol_freshness','ops_quality_summary']),
     tile('options',0,Layers3,'Quyền chọn',count(data.options),0,data.preview?['options','deribit']:['options']),
-    tile('alerts',0,RadioTower,'Cảnh báo 5m',data.preview?'Chỉ đọc từ Serving':count(data.alerts),2,['alerts','asset_baseline_7d']),
     tile('status',0,Server,'Trạng thái nạp',data.preview?'Chỉ đọc từ Serving':count(data.ops),0,['status']),
   ]
   return {columns,extra}

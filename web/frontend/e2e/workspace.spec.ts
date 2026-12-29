@@ -68,7 +68,7 @@ test('system navigation, reduced motion, API errors and optional watermark data'
   await page.route('**/api/dashboard',async route=>{
     const body=await (await route.fetch()).json()
     const base={symbol:'BTC',published_at:null,run_status:'OK',watermark_utc:null}
-    await route.fulfill({json:{...body,preview:false,alerts:[],ops:[
+    await route.fulfill({json:{...body,preview:false,baseline:[],ops:[
       {...base,dataset:'hourly',watermark_utc:'2026-12-23T12:00:00Z'},
       {...base,dataset:'daily',run_status:'FAILED'},
     ]}})

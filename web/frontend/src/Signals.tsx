@@ -274,46 +274,114 @@ function OptionChain({ rows, currency, section }: { rows: Contract[]; currency: 
   </>
 }
 
-const alertNames: Record<string, string> = {
-  VOL_BREAKOUT: 'Bứt phá giá', STEALTH_ACCUM: 'Tích lũy', VOL_SPIKE: 'Khối lượng tăng vọt', SELL_CLIMAX: 'Bán mạnh',
-}
-
 function AssetName({ symbol }: { symbol: string }) {
   return <span className="signal-inline"><Coin symbol={symbol} size={22} />{symbol}</span>
 }
 
-export function Radar({ data: { alerts, baseline } }: { data: Pick<Snapshot, 'alerts' | 'baseline'> }) {
-  const [section, setSection] = useState(0)
-  const ready = baseline.filter(r => r.status === 'READY').length
-  const panels = [
-    <section className="panel" key="alerts">
+function buyShare(row?: Hour) {
+  if (!row || row.is_missing || row.volume == null || row.volume <= 0 || row.sell == null ||
+      row.sell < 0 || row.sell > row.volume) return null
+  return (row.volume - row.sell) / row.volume
+}
+
+export function radarLeaders(baseline: Snapshot['baseline'], flow: Hour[]) {
+  const latest = flow.reduce((last, row) => Math.max(last, Date.parse(row.bar_ts)), -Infinity)
+  const current = new Map(flow.filter(row => Date.parse(row.bar_ts) === latest).map(row => [row.symbol, row]))
+  return baseline.flatMap(row => {
+    const share = buyShare(current.get(row.symbol))
+    if (share == null || row.buy == null || row.status !== 'READY' || Date.parse(row.last_hour) !== latest) return []
+    return [{symbol: row.symbol, delta: (share - row.buy) * 100}]
+  }).sort((a,b) => Math.abs(b.delta) - Math.abs(a.delta))
+}
+
+const pointsLabel = (v:number) => (v > 0 ? '+' : '') + num(v) + ' ' + t('điểm %')
+
+type RadarProps = Pick<PageProps,'symbol'|'onSymbol'> & {data:Pick<Snapshot,'baseline'|'flow'>}
+
+function RadarCharts({data:{baseline,flow=[]},symbol,onSymbol}: RadarProps) {
+  const [hours,setHours] = useState(24)
+  const [net,setNet] = useState(false)
+  const slots = flowWindow(flow,symbol,hours)
+  const latest = slots.at(-1)!
+  const ref = baseline.find(r=>r.symbol===symbol && r.status==='READY' && Date.parse(r.last_hour)===Date.parse(latest.time))?.buy
+  const leaders = radarLeaders(baseline,flow)
+  const [up,down,text] = flowColors()
+  const values = slots.map(({row})=>{
+    if(net) return row?.net ?? null
+    const share=buyShare(row)
+    return share==null ? null : share*100
+  })
+  const format = (value:number|null) => value==null ? '—' : net ? compact(value)+' USDT' : num(value)+'%'
+  const label = t(net?'Dòng tiền ròng':'Tỷ trọng mua')
+  const current = values.at(-1) ?? null
+  return <Board id="radar" className="quant-split">
+    <section className="panel radar-trend">
       <div className="panel-head">
-        <h2 className="signal-inline"><RadioTower size={19} aria-hidden />{t('Cảnh báo nến 5 phút')}</h2>
-        {alerts && <small className="muted">{t('Serving · tối đa 100 cảnh báo gần nhất')}</small>}
+        <div className="signal-inline">
+          <Coin symbol={symbol} size={26}/>
+          <select aria-label={t('Cặp giao dịch')} value={symbol} onChange={e=>onSymbol(e.target.value)}>
+            {baseline.map(r=><option key={r.symbol} value={r.symbol}>{r.symbol} / USDT</option>)}
+          </select>
+        </div>
+        <SlidingTabs>{[24,72,168].map(n=><button key={n} className={hours===n?'active':''}
+          aria-pressed={hours===n} onClick={()=>setHours(n)}>{n===168?t('7 ngày'):n+'H'}</button>)}</SlidingTabs>
       </div>
-      {alerts == null ? <Message title={t('Chưa kết nối nguồn cảnh báo 5 phút')}>
-        {t('Dữ liệu giờ chỉ dùng làm đường cơ sở. Chưa thể xác định bất thường trong nến 5 phút.')}
-      </Message> : alerts.length === 0 ? <p className="signal-info">{t('Chưa ghi nhận cảnh báo trong bản dữ liệu này.')}</p> :
-        <Table columns={[t('Mã'), t('Mở nến UTC'), t('Tín hiệu'), t('Mức độ'), t('Giá (USDT)'), t('RVOL 7 ngày'), t('Phát hiện UTC')]}>
-          {alerts.map(r => <tr key={[r.symbol, r.bar_ts, r.alert_type].join('/')}>
-            <td><AssetName symbol={r.symbol} /></td><td>{stamp(r.bar_ts)}</td>
-            <td title={r.alert_type}>{t(alertNames[r.alert_type] ?? r.alert_type)}</td>
-            <td className={r.severity === 'HIGH' ? 'down' : 'signal-warning'}>
-              {r.severity === 'HIGH' ? t('Cao') : r.severity === 'WATCH' ? t('Theo dõi') : r.severity}
-            </td>
-            <td>{price(r.close_price)}</td><td>{multiple(r.rvol_vs_7d)}</td><td>{stamp(r.detected_at)}</td>
-          </tr>)}
-        </Table>}
-    </section>,
-    <section className="panel" key="baseline">
+      <div className="signal-controls">
+        <div className="radar-value">
+          <strong>{format(current)}</strong>
+          {!net && ref!=null && current!=null && <span className={tone(current-ref*100)}>{pointsLabel(current-ref*100)}</span>}
+        </div>
+        <SlidingTabs>{[false,true].map(mode=><button key={String(mode)} className={net===mode?'active':''}
+          aria-pressed={net===mode} onClick={()=>setNet(mode)}>{t(mode?'Dòng tiền ròng':'Tỷ trọng mua')}</button>)}</SlidingTabs>
+      </div>
+      <div className="signal-controls signal-info"><small>{stamp(latest.time)} UTC</small>
+        {!net && <small className="radar-key">{t('Trung bình 7 ngày')} · {percent(ref??null)}</small>}
+      </div>
+      {values.some(v=>v!=null) ? <Chart height={254} label={symbol+' · '+label+' · 1H'}
+        points={slots.map((s,i)=>stamp(s.time)+' UTC · '+format(values[i]))}
+        option={{
+          grid:{...grid,top:22},tooltip:{trigger:'axis',confine:true,valueFormatter:v=>typeof v==='number'?format(v):'—'},
+          xAxis:{type:'category',data:slots.map(s=>stamp(s.time)),boundaryGap:net,
+            axisLabel:{hideOverlap:true,formatter:(v:string)=>hours===24?v.slice(-5):v.slice(0,5)+'\n'+v.slice(-5)}},
+          yAxis:{type:'value',scale:!net,splitNumber:4,axisLabel:{formatter:(v:number)=>net?compact(v):v+'%'}},
+          series:net?[{type:'bar',name:label,data:values.map(v=>v==null?'-':{value:v,itemStyle:{color:v>=0?up:down}})}]:
+            [{type:'line',name:label,color:up,showSymbol:hours===24,symbolSize:5,data:values,
+              areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:up},{offset:1,color:'transparent'}]},opacity:.22}},
+             ...(ref==null?[]:[{type:'line' as const,name:t('Trung bình 7 ngày'),color:text,showSymbol:false,
+               lineStyle:{type:'dashed' as const,width:1},data:slots.map(()=>ref*100)}])],
+        }}/> : <p className="signal-info">{t('Chưa có dữ liệu dòng lệnh')}</p>}
+    </section>
+    <section className="panel radar-ranking">
+      <div className="panel-head"><h2><Radio size={18}/>{t('Lệch khỏi mức nền')}</h2><small className="muted">1H / 7D</small></div>
+      <p className="signal-info">{t('Tỷ trọng mua giờ cuối trừ trung bình 7 ngày. Chọn mã để xem biểu đồ.')}</p>
+      {leaders.slice(0,6).map(({symbol:code,delta})=><button key={code} aria-pressed={code===symbol} onClick={()=>onSymbol(code)}>
+        <AssetName symbol={code}/>
+        <span className="radar-scale" aria-hidden><i className={tone(delta)} style={{
+          width:Math.abs(delta)/(Math.abs(leaders[0].delta)||1)*50+'%', [delta<0?'right':'left']:'50%'
+        }}/></span>
+        <span className={tone(delta)}>{pointsLabel(delta)}</span>
+      </button>)}
+      {!leaders.length && <p className="muted">{t('Chưa đủ dữ liệu cùng giờ để so sánh.')}</p>}
+    </section>
+  </Board>
+}
+
+export function Radar({ data: { baseline, flow }, symbol, onSymbol }: RadarProps) {
+  const ready = baseline.filter(r => r.status === 'READY').length
+  return <div className="signals">
+    {!!flow?.length && !!baseline.length &&
+      <RadarCharts data={{baseline,flow}} symbol={symbol} onSymbol={onSymbol}/>}
+    <section className="panel">
       <div className="panel-head">
-        <h2>{t('Đường cơ sở 7 ngày')}</h2>
+        <h2>{t('Đường cơ sở 7 ngày')} · 1H</h2>
         <span className="signal-inline signal-info"><Radio size={16} aria-hidden />{ready} / {baseline.length} {t('mã sẵn sàng')}</span>
       </div>
       <p className="signal-info">{t('Mỗi mã cần ít nhất 120 nến trong 168 giờ. Tỷ trọng mua là trung bình các tỷ lệ theo giờ.')}</p>
       {baseline.length ? <Table columns={[t('Mã'), t('Nến giờ cuối UTC'), t('Số giờ có nến'), t('Tỷ trọng mua'), t('Trạng thái')]}>
         {baseline.map(r => <tr key={r.symbol}>
-          <td><AssetName symbol={r.symbol} /></td><td>{stamp(r.last_hour)}</td>
+          <td>{flow?.length ? <button className="text-link" aria-pressed={symbol===r.symbol}
+            onClick={()=>{onSymbol(r.symbol);document.querySelector('.radar-trend')?.scrollIntoView({block:'center'})}}>
+            <AssetName symbol={r.symbol}/></button> : <AssetName symbol={r.symbol}/>}</td><td>{stamp(r.last_hour)}</td>
           <td><span className="signal-inline">
             <progress aria-hidden max={168} value={r.bars} />{r.bars} / 168
           </span></td>
@@ -323,13 +391,7 @@ export function Radar({ data: { alerts, baseline } }: { data: Pick<Snapshot, 'al
           </td>
         </tr>)}
       </Table> : <p className="signal-info">{t('Chưa có dữ liệu đường cơ sở.')}</p>}
-    </section>,
-  ]
-  return <div className="signals">
-    <SectionTabs label="Radar cảnh báo" selected={section} onSelect={setSection} items={[
-      ['Tất cả', Grid2X2], ['Cảnh báo nến 5 phút', RadioTower], ['Đường cơ sở 7 ngày', Radio],
-    ]} />
-    {section ? panels[section - 1] : <Board id="radar" className="signals">{panels}</Board>}
+    </section>
   </div>
 }
 
@@ -532,7 +594,7 @@ export function Operations({data,readAt}:{data:Snapshot; readAt:number}) {
   const probe=useQuery({queryKey:['web-health'],queryFn:checkApi,retry:false})
   const [dataset,select]=useState('')
   const [selected,inspect]=useState(0)
-  const {ops,options,alerts,baseline}=data
+  const {ops,options,baseline}=data
   const datasets=[...new Set(ops?.map(row=>row.dataset))]
   const filter=datasets.includes(dataset)?dataset:''
   const visible=ops?.filter(row=>!filter||row.dataset===filter)
@@ -541,8 +603,8 @@ export function Operations({data,readAt}:{data:Snapshot; readAt:number}) {
     {name:'Deribit',icon:Activity,count:options?.length,href:'#options',gold:'option_chain',file:'options',
       note:'Thời điểm chụp. Mỗi dòng ứng với một mã, kỳ hạn, giá thực hiện và phía Call hoặc Put.',
       ...feedWindow(options?.map(r=>r.as_of))},
-    {name:'Radar · 5M',icon:RadioTower,count:alerts?.length,href:'#radar',gold:'realtime_alerts',file:null,
-      note:'Thời điểm phát hiện của tối đa 100 cảnh báo gần nhất.',...feedWindow(alerts?.map(r=>r.detected_at))},
+    {name:'Radar · 1H',icon:RadioTower,count:baseline.length,href:'#radar',gold:'asset_baseline_7d',file:'baseline',
+      note:'Tính mức tham chiếu bảy ngày cho Radar từ những giờ có nến.',...feedWindow(baseline.map(r=>r.last_hour))},
     {name:'Pipeline health',icon:Database,count:ops?.length,href:'#operations',gold:'pipeline_health',file:null,
       note:'Thời điểm công bố theo tập dữ liệu và mã. Watermark ghi nhận tiến độ nạp.',
       ...feedWindow(ops?.map(r=>r.published_at))},

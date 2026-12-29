@@ -98,12 +98,12 @@ test('optional sources distinguish preview, missing feeds and empty Serving tabl
   await page.route('**/api/dashboard',async route=>{
     const body=await (await route.fetch()).json()
     delete body.options
-    await route.fulfill({json:{...body,preview:false,alerts:[]}})
+    await route.fulfill({json:{...body,preview:false}})
   })
   await page.reload()
   await expect(atlas).toContainText('PostgreSQL')
   await expect(options).toContainText('Thiếu nguồn')
-  await expect(atlas.locator('[data-node="alerts"]')).toContainText('0 dòng')
+  await expect(atlas.locator('[data-node="alerts"]')).toHaveCount(0)
   await options.click()
   await expect(page.locator('.pipe-detail')).toContainText('serving.option_chain')
   await expect(page.locator('.inputs')).toHaveCount(0)

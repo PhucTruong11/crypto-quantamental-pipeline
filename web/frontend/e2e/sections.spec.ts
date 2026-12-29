@@ -14,7 +14,7 @@ test('section links switch pages and keep the active item visible', async ({page
   await expect(page.locator('.system-tabs [aria-current=page]')).toBeInViewport({ratio:0.95})
 })
 
-test('options keep the selected expiry and currency, radar switches between panels', async ({page})=>{
+test('options keep the selected expiry and currency, legacy pulse opens hourly radar', async ({page})=>{
   await page.goto('/#options')
   const tabs=page.locator('.system-tabs')
   await page.locator('.signal-controls').getByText('ETH').click()
@@ -26,11 +26,14 @@ test('options keep the selected expiry and currency, radar switches between pane
   await tabs.getByText('Vị thế mở').click()
   await expect(page.locator('.page h2')).toContainText('ETH')
   await expect(expiry).toHaveValue(selection)
-  await page.goto('/#radar')
-  await tabs.getByText('Đường cơ sở 7 ngày').click()
-  await expect(page.locator('.page h2')).toHaveText('Đường cơ sở 7 ngày')
-  await tabs.getByText('Tất cả').click()
-  await expect(page.locator('.page .panel')).toHaveCount(2)
+  await page.goto('/#pulse')
+  await expect(page.getByRole('heading',{name:'Đường cơ sở 7 ngày · 1H'})).toBeVisible()
+  const chart=page.locator('.radar-trend')
+  await chart.getByLabel('Cặp giao dịch').selectOption('ETH')
+  await chart.getByRole('button',{name:'72H'}).click()
+  await chart.getByRole('button',{name:'Dòng tiền ròng'}).click()
+  await expect(chart.getByRole('img',{name:'ETH · Dòng tiền ròng · 1H'})).toBeVisible()
+  await expect(page.locator('.page table')).toBeVisible()
 })
 
 test('toolbar stores notes locally and restores horizontal layout on desktop', async ({page,isMobile})=>{
