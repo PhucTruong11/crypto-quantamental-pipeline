@@ -20,7 +20,7 @@
 | Cùng nến bị gửi lại với hai giá | [Lúc nào dữ liệu đổi ở mỗi lớp?](architecture.md#khi-nào-người-dùng-thấy-dữ-liệu-mới) | [Thử A, A, B với Python](ingestion_design.md#thử-xung-đột-a-a-b-ngay-trong-bộ-nhớ) · [Lab dbt bốn lượt](dbt/README.md#8-bài-lab-độc-lập--viết-model-sửa-nến-rồi-gửi-lại-bản-cũ) |
 | Tổng đúng số dòng nhưng chỉ số sai | [Độ phủ và cửa sổ phụ thuộc](dbt_medallion_design.md#ví-dụ-thiết-kế-một-fact-có-thể-kiểm-chứng) | [Cách đọc manifest, compiled SQL và kết quả test](dbt/README.md#nhìn-vào-artifact-để-xác-nhận) |
 | Task báo thành công nhưng UI trống | [Đường đi từ máy host đến warehouse](docker-local.md#theo-dấu-một-container-từ-windows-đến-postgresql) | [Phạm vi thực của verify_runtime](airflow_orchestration_design.md#mổ-xẻ-task-verify_runtime) |
-| Muốn đưa dữ liệu đến người dùng | [Công bố và khôi phục phiên bản](dbt_medallion_design.md#thiết-kế-công-bố-một-phiên-bản) | [Kiểm trước khi phát hành](deployment.md#từ-một-thay-đổi-code-đến-quyết-định-phát-hành) · [Ghép Gold với sự kiện](kafka_streaming_design.md#hợp-đồng-giữa-gold-và-consumer) |
+| Muốn đưa dữ liệu đến người dùng | [Công bố và khôi phục phiên bản](dbt_medallion_design.md#thiết-kế-công-bố-một-phiên-bản) | [Kiểm trước khi phát hành](deployment.md#từ-một-thay-đổi-code-đến-quyết-định-phát-hành) |
 
 **Nếu chỉ có thời gian thực hành một bài**, chọn lab dbt bốn lượt. Bạn có thể quan sát một dòng đổi từ 60% lên 62% rồi giữ 62% khi đọc lại bản cũ, hoàn toàn trên dữ liệu mô phỏng.
 
@@ -35,9 +35,9 @@
 | Mô hình dữ liệu, dim, fact, SCD2 | [Thiết kế Medallion và kiểm chất lượng](dbt_medallion_design.md) | Join ngành theo thời gian thế nào để một nến không bị đếm hai lần? |
 | Docker, Compose, Postgres, Streamlit | [Môi trường và runbook](docker-local.md) | Mount nào chứa dữ liệu thật? Reader được đọc gì? |
 | Airflow và Cosmos | [Task, DAG, retry và lịch bù](airflow_orchestration_design.md) | Vì sao chạy lại DAG ngày cũ chưa chắc lấy lại được snapshot? |
-| Kafka, Redpanda, WebSocket | [Thiết kế radar 5 phút](kafka_streaming_design.md) | Nếu consumer dừng sau khi ghi DB, điều gì có thể bị lặp? |
-| Vận hành 24/7 | [Oracle và AWS](deployment.md#4-cloud-staging--phase-3-dự-kiến) · [CI](deployment.md#github-và-ci) | Khi nào chuyển máy chủ và khi nào phải quay lại? |
-| Phát triển tiếp | [Roadmap P0–P7](../tasks/roadmap.md) · [Radar S1–S4](../tasks/phase2-streaming-plan.md) · [AI/ML Harness](ai_ml_harness.md) | Khi nào đủ bằng chứng để mở cảnh báo, trả lời bằng AI và chạy backtest? |
+| Kafka cho batch | [Thiết kế và nghiệm thu](../tasks/batch-kafka-plan.md) | Khi nào gửi tác vụ, khi nào gửi tham chiếu Raw và phục hồi ra sao? |
+| Vận hành 24/7 | [AWS và phương án chuyển cloud](deployment.md#4-cloud-staging--phase-3-dự-kiến) · [CI](deployment.md#github-và-ci) | Khi nào chuyển máy chủ và khi nào phải quay lại? |
+| Phát triển tiếp | [Roadmap P0–P7](../tasks/roadmap.md) · [Batch + Kafka](../tasks/batch-kafka-plan.md) · [AI/ML Harness](ai_ml_harness.md) | Khi nào đủ bằng chứng để mở cảnh báo, trả lời bằng AI và chạy backtest? |
 
 ## Đọc theo việc đang làm
 
@@ -47,7 +47,7 @@
 
 ## Phạm vi đã kiểm chứng
 
-Trên local đã có ingestion, Bronze, Silver, Gold, Ops, các DAG Airflow, công bố PostgreSQL và hai giao diện. [Hướng dẫn toàn hệ thống](full-system-walkthrough.md) đi từ một nến BTC tới Serving. [Nhật ký 28/12](../HISTORY.md) ghi lần đối soát lịch sử DeFi và các view Serving. Kết quả một lần chạy không xác nhận lịch đang bật. Radar 5 phút mới có baseline, cấu hình broker và phần hiển thị. Luồng cảnh báo liên tục, AI/ML và triển khai cloud vẫn thuộc kế hoạch.
+Local đã có batch, dbt, Ops, các DAG Airflow, PostgreSQL và hai giao diện. [Hướng dẫn toàn hệ thống](full-system-walkthrough.md) đi từ nến BTC tới Serving. Luồng 5 phút đã nghỉ. Batch thật đi thẳng từ Raw qua kiểm tra tới Bronze. [Kết quả đo trên Docker](batch-runtime-20261228.md) tách hai DAG khỏi phép thử [Kafka P5](../tasks/batch-kafka-plan.md) trên kho cô lập. Harness và AWS vẫn trong kế hoạch.
 
 
 ## Bằng chứng đã lưu

@@ -278,7 +278,7 @@ Một phản hồi HTTP vừa đến có thể chỉ chứa nến cũ. Một mã
 | DefiLlama bulk | 26 / 48 giờ | 30 / 48 giờ |
 
 1. [dbt source freshness](../dbt/models/bronze/sources.yml) xét `max(_ingested_at)` của từng nguồn được chọn. Hourly kiểm Binance 1h, Daily kiểm cả bốn nguồn.
-2. [ops_symbol_freshness](../dbt/models/ops/ops_symbol_freshness.sql) so thời gian tham chiếu với giờ mở của nến đã đóng gần nhất hoặc 00:00 UTC ngày nhận snapshot. Vượt ngưỡng mới đổi mức. Chuỗi có cấu hình nhưng thiếu mốc là `STALE`. Chuỗi không có cấu hình là `NOT_CONFIGURED`.
+2. [ops_symbol_freshness](../dbt/models/ops/ops_symbol_freshness.sql) chỉ xét nến đã đóng. Binance 1h tính tuổi từ giờ mở. Binance và OKX 1d tính từ giờ đóng, tức 00:00 UTC ngày kế tiếp. DefiLlama tính từ 00:00 UTC ngày nhận snapshot. Vượt ngưỡng mới đổi mức. Chuỗi có cấu hình nhưng thiếu mốc là `STALE`. Chuỗi không có cấu hình là `NOT_CONFIGURED`.
 3. [ops_quality_summary](../dbt/models/ops/ops_quality_summary.sql) tổng hợp kết quả. `HEALTHY` vẫn có thể đi cùng WARN, chênh lệch giá giữa hai sàn hoặc lỗ hổng trong quá khứ. Watchdog còn kiểm tra độ mới của chính lần đánh giá và bản công bố.
 
 **Ví dụ độc lập với nến vừa tính.** Lúc 09:00, ETH đã có nến 08 giờ nhưng BTC dừng ở 05 giờ. Nguồn vừa được nạp nên lớp 1 có thể đạt. BTC trễ đúng 4 giờ nên vẫn là WARN. Đến 10:00 nếu chưa có nến mới thì tuổi là 5 giờ, chuyển sang STALE.
@@ -397,7 +397,7 @@ sequenceDiagram
 | Streamlit Preview | 8503 | Bản xem thử Gold local |
 | Airflow | 8080 | Thông tin điều phối, task và lượt chạy |
 
-Các cổng trên là cấu hình tham khảo khi dịch vụ tương ứng được bật. Xem [web](../web/README.md) và [Streamlit](../dashboard/README.md). Khi đọc QuantVision, dùng phần Thị trường để kiểm giá, Phân tích và Quant để kiểm phép tính, DeFi để phân biệt lịch sử với bản chụp, Hệ thống để xem độ mới và phụ thuộc. Radar có thể hiển thị mức nền từ batch trong lúc đường cảnh báo 5 phút vẫn chưa vận hành.
+Các cổng trên là cấu hình tham khảo khi dịch vụ tương ứng được bật. Xem [web](../web/README.md) và [Streamlit](../dashboard/README.md). Khi đọc QuantVision, dùng phần Thị trường để kiểm giá, Phân tích và Quant để kiểm phép tính, DeFi để phân biệt lịch sử với bản chụp, Hệ thống để xem độ mới và phụ thuộc. Radar hiển thị mức nền 7 ngày của batch 1H.
 
 ## Truy vết từ màn hình
 
@@ -437,33 +437,17 @@ Nếu người đọc không có quyền hoặc bảng chưa xuất hiện, dừ
 
 ## Hướng phát triển
 
-Các bước 15–18 giải thích cách mở rộng hệ thống theo [roadmap](../tasks/roadmap.md). Đây là hướng thiết kế. Việc có mức nền 7 ngày, UI Radar hoặc một bản thử kết nối không chứng minh toàn bộ dịch vụ thời gian thực, cloud hay mô hình đang chạy.
+Đến đây có thể kiểm chứng từ đầu đến cuối bằng [lượt chạy Hourly và Daily trên dữ liệu thật](batch-runtime-20261228.md). Trong QuantVision, chọn Radar để đối chiếu tỷ trọng mua từng giờ với trung bình 7 ngày. Chuyển sang Dòng tiền ròng để xem chênh lệch mua và bán theo USDT. Trang Vận hành cho biết mốc công bố và watermark từng nguồn.
 
-### Bước 15 · Nối cảnh báo 5 phút vào mức nền tính theo giờ
+Bước 15 đã chạy cô lập. Các bước 16–18 vẫn là kế hoạch.
 
-Batch trả lời câu hỏi “bảy ngày qua mã này giao dịch bình thường ở mức nào?”. Streaming dự kiến trả lời “nến 5 phút vừa đóng có gì khác thường?”. Một kết nối WebSocket có thể nhận nhiều cập nhật trong một nến. Thiết kế chỉ lấy sự kiện đóng với `k.x = true`. Nếu đủ 50 mã liên tục, có `50 × 12 × 24 = 14.400` nến đóng mỗi ngày trước khi tính bản trùng hoặc phần bù.
+### Bước 15 · Thử nghiệm Kafka cho batch
 
-```mermaid
-flowchart LR
-    B["Binance WebSocket"] --> P["Chọn nến 5m đã đóng"]
-    P --> T["Redpanda · raw.kline_5m"]
-    T --> D["Kiểm sự kiện và so mức nền"]
-    A["Serving · asset_baseline_7d"] --> D
-    D -->|lỗi theo chính sách| X["dlq.kline_5m"]
-    D -->|đạt luật| S["PostgreSQL · cảnh báo và outbox"]
-    S --> R["View đọc cho Radar"]
-    S --> N["Tiến trình gửi thông báo"]
-```
-
-- **Đã có** [model mức nền](../dbt/models/gold/asset_baseline_7d.sql) gắn `READY` từ 120 giờ khả dụng trong 168 giờ. Giá trị bình quân giờ chia 12 là ước lượng bình quân 5 phút. Cần kiểm thêm độ mới từng mã và bảo đảm mức nền không chứa dữ liệu tương lai.
-- **Đề xuất** dùng Redpanda qua giao thức Kafka, phân luồng theo mã. Ví dụ bình quân là 100.000 USDT, nến mới 350.000 USDT thì khối lượng tương đối `RVOL = 3,5`. Nếu giá tăng 2% và tỷ lệ mua 65%, nến thỏa cả ba ngưỡng `VOL_BREAKOUT` là 3 lần, 1,8% và 62%. Ba luật còn lại là `STEALTH_ACCUM`, `VOL_SPIKE` và `SELL_CLIMAX`.
-- **Khi mất kết nối hoặc ghi lỗi** cần phát hiện nến thiếu, bù đúng khoảng trống và chống trùng theo `(symbol, bar_ts, alert_type)`. Dự kiến ghi cảnh báo cùng yêu cầu gửi thông báo trong một giao dịch. Tiến trình gửi đọc hàng chờ đó, áp dụng khoảng cách 15 phút theo mã. Chỉ xác nhận tiến độ liên tục sau khi kết quả đã được lưu bền vững theo chính sách. Nhờ đó lần thử lại không được bỏ qua một sự kiện lỗi ở giữa.
-
-Xem [thiết kế streaming](kafka_streaming_design.md) và [kế hoạch kiểm chứng Phase 2](../tasks/phase2-streaming-plan.md).
+Airflow giữ điều phối theo cửa sổ UTC. P5 thử chuyển tham chiếu manifest qua outbox và raw.ready.v1 sau khi đã ghi Raw. Consumer xác minh checksum rồi gọi cùng đường ghi Bronze với batch trực tiếp. Đối soát đủ khóa trước khi cho dbt chạy. Xem [kế hoạch, xử lý lỗi và rollback](../tasks/batch-kafka-plan.md).
 
 ### Bước 16 · Chuyển từ local lên cloud có kiểm soát
 
-[Phương án triển khai](deployment.md) ưu tiên Oracle Cloud Infrastructure (OCI), giữ AWS Lightsail làm phương án thay thế. Mục tiêu là đo khả năng vận hành liên tục trong ngân sách. Khả năng cấp máy, tương thích kiến trúc CPU, dung lượng lưu trữ, sao lưu và chi phí thực tế đều cần kiểm tại thời điểm triển khai.
+[Phương án triển khai](deployment.md) ưu tiên AWS, sau đó thử GCP hoặc OCI. Kiểm quyền truy cập API, sao lưu, ngân sách và khả năng chạy liên tục trước khi chuyển.
 
 | Giai đoạn dự kiến | Điều kiện để đi tiếp |
 |---|---|

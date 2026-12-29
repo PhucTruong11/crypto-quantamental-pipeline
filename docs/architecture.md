@@ -23,7 +23,7 @@ flowchart TB
     QUAR["Quarantine"]
     BR["Bronze Parquet theo ngày"]
     RET["Lịch sử riêng · 119 ngày"]
-    ING --> RAW --> VAL
+    ING --> RAW -->|Batch mặc định| VAL
     VAL -->|Dòng lỗi| QUAR
     VAL -->|Hợp lệ| BR
   end
@@ -75,7 +75,7 @@ flowchart TB
   OPS --> WAP
 ```
 
-Sơ đồ nhóm các phụ thuộc dữ liệu. [Đồ thị Airflow](airflow_orchestration_design.md) cho biết thứ tự chạy. [Hợp đồng Serving](../src/load/tables.py) quy định bảng nào được chuyển cùng nhau. [Bộ hình thiết kế](diagrams/README.md) còn có luồng 5 phút, nền tảng ML và môi trường cloud dự kiến. Broker tùy chọn và baseline đã có, nhưng chưa có đường xử lý sự kiện 5 phút hoàn chỉnh trong batch này.
+Sơ đồ nhóm các phụ thuộc dữ liệu. [Đồ thị Airflow](airflow_orchestration_design.md) cho biết thứ tự chạy. [Hợp đồng Serving](../src/load/tables.py) quy định bảng nào được chuyển cùng nhau. [Bộ hình thiết kế](diagrams/README.md) có minh họa luồng 5 phút cũ đã nghỉ. P5 thử Kafka sau Raw, tách khỏi lịch chính.
 
 ## Hai luồng cập nhật
 
@@ -161,7 +161,6 @@ Trong một lượt `all`, mỗi mã tạo ba tác vụ nến và một tác v�
 |---|---|---|
 | 50 mã Binance đều hoạt động đủ 24 giờ | 50 × 24 = 1.200 nến giờ/ngày | So số khóa kỳ vọng với độ phủ thực tế sau khi trừ ngoại lệ đã xác minh |
 | 50 mã Binance ngày, 47 mã OKX ngày, 50 snapshot | 50 + 47 + 50 = 147 khóa/ngày | Cộng với nến giờ thành 1.347 khóa tối đa theo cấu hình ví dụ, trước khi xét ngày thiếu |
-| 50 mã radar 5 phút, mỗi nến đóng phát một lần | 50 × 12 × 24 = 14.400 sự kiện/ngày | Ước lượng luồng đề xuất. Không dùng số này để suy ra dung lượng đĩa khi chưa đo kích thước message |
 
 Tăng lên nhiều mã có ba chi phí khác nhau. API bị giới hạn theo host. Writer gom hàng trong bộ nhớ và có thể ghi lại cả partition khi chỉ một mã đổi. Silver có thể đọc nhiều file để tìm số ít receipt mới. Trước khi tăng worker hay đổi engine, tách thời gian HTTP, merge, audit và dbt. So trên cùng archive để tránh nhầm độ trễ mạng với tốc độ xử lý.
 
@@ -202,7 +201,13 @@ Ví dụ minh họa lúc 09:05 UTC, mã BTC, Binance Spot, khung 1h. Các con s�
 | PostgreSQL cho state, DuckDB cho phân tích | PostgreSQL quản lý giao dịch và khóa giữa tiến trình. DuckDB phục vụ quét và tổng hợp trong runtime. | Nếu file đã đổi còn state chưa commit, phải phục hồi qua merge theo khóa. Không có transaction chung cho cả hai. |
 | dbt với macro và test cục bộ | Công thức UTC, tỷ lệ và kiểm khóa ghép được dùng lại, ít phụ thuộc bổ sung | Khi số quy tắc tăng, so công bảo trì với package như dbt-utils và kiểm tương thích adapter trước khi thêm. |
 | Docker và Airflow dùng chung | Runtime nghiệp vụ tách dependency, dùng lại hạ tầng lập lịch | Cùng chia RAM, mạng và warehouse nên cần giới hạn tài nguyên, tách database và quyền. |
-| Batch REST và radar WebSocket dự kiến | Batch hỗ trợ bù lịch sử. Dòng sự kiện phục vụ cảnh báo ngay sau khi nến 5 phút đóng. | Streaming cần khôi phục khi mất kết nối, xử lý trùng và giám sát độ trễ. Chỉ có broker chưa đủ để tạo cảnh báo. |
+| Kafka P5, tùy chọn | Bàn giao manifest Raw đã lưu qua outbox | Đo lại chi phí vận hành và kiểm replay |
+
+### Cách phân biệt ba đường chạy
+
+- **Batch thật** dùng API, ghi Raw, kiểm và hợp nhất Bronze, sau đó chạy dbt và công bố theo scope. [Hai lượt đo](batch-runtime-20261228.md) chạy nối tiếp qua CLI Airflow, mỗi task có container riêng.
+- **Replay trực tiếp** đọc Raw đã đóng thay cho gọi API. Có thể dùng làm đối chứng phục hồi trên đích riêng.
+- **P5 cô lập** thêm outbox và Redpanda giữa Raw và consumer. Sau kiểm tra, consumer dùng lại bước hợp nhất Bronze. Xem [giao thức và giới hạn](../tasks/batch-kafka-plan.md). Cả hai DAG batch đều chạy được khi broker tắt.
 
 ## Khi số liệu lệch, kiểm từ đâu?
 
@@ -219,12 +224,12 @@ Ví dụ minh họa lúc 09:05 UTC, mã BTC, Binance Spot, khung 1h. Các con s�
 
 ## Kiến trúc dự kiến sau batch
 
-[Roadmap](../tasks/roadmap.md) ưu tiên một máy chủ OCI, dự phòng AWS Lightsail. Các sơ đồ cũ có thể minh họa BigQuery, GCS và nhiều dịch vụ managed. [Quyết định triển khai hiện tại](deployment.md#4-cloud-staging--phase-3-dự-kiến) giữ DuckDB, Parquet và PostgreSQL trên VM trước. Chỉ một môi trường ghi dữ liệu chính.
+[Roadmap](../tasks/roadmap.md) ưu tiên thử AWS, sau đó GCP hoặc OCI. Các sơ đồ cũ có thể minh họa BigQuery, GCS và nhiều dịch vụ managed. [Quyết định triển khai hiện tại](deployment.md#4-cloud-staging--phase-3-dự-kiến) giữ DuckDB, Parquet và PostgreSQL trên VM trước. Chỉ một môi trường ghi dữ liệu chính.
 
 | Phần mở rộng | Đọc gì? | Ghi gì và khi nào dừng? |
 |---|---|---|
-| [Radar 5m](kafka_streaming_design.md) | Nến Binance đã đóng và baseline Hourly hợp lệ | Ghi cảnh báo và outbox riêng trong `state`, công bố view chỉ đọc. Dừng phát tín hiệu khi thiếu nền hoặc chưa xử lý xong khoảng trống |
+| [Batch Kafka](../tasks/batch-kafka-plan.md) | Raw bất biến và định danh sự kiện | Kiểm dữ liệu trùng, thiếu và lỗi trước khi ghi |
 | [AI Copilot](ai_ml_harness.md) | Các view `serving` qua công cụ giới hạn quyền | Trả lời kèm nguồn. Từ chối số liệu không xác minh được. Không ghi vào pipeline |
 | [Nghiên cứu ML](ai_ml_harness.md) | Bản sao cô lập có thời gian khả dụng và danh mục lịch sử | Lưu kết quả thử nghiệm riêng. Chỉ đưa model lên VM khi đã qua kiểm ngoài mẫu và có phương án tắt độc lập |
 
-[Docker và PostgreSQL](docker-local.md) · [Airflow và Cosmos](airflow_orchestration_design.md) · [Kafka và Redpanda](kafka_streaming_design.md) · [GitHub CI và cloud](deployment.md)
+[Docker và PostgreSQL](docker-local.md) · [Airflow và Cosmos](airflow_orchestration_design.md) · [Kafka và Redpanda](../tasks/batch-kafka-plan.md) · [GitHub CI và cloud](deployment.md)
