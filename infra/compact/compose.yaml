@@ -1,0 +1,80 @@
+name: quant-compact
+services:
+  web:
+    image: crypto-quant-web-web-serving:latest
+    pull_policy: never
+    env_file: ../../.local/reader.env
+    environment:
+      DASHBOARD_SOURCE: serving
+    networks: [platform]
+    ports: ["127.0.0.1:3011:8000"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.15
+    pids_limit: 128
+  exporter:
+    image: crypto-quant-web-web-serving:latest
+    pull_policy: never
+    entrypoint: [python, -m, exporter]
+    networks: [default, platform]
+    volumes:
+      - ./exporter.py:/app/exporter.py:ro
+      - ../../.local/reader.env:/run/crypto/reader.env:ro
+      - ../../.local/compact-metrics:/metrics:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.05
+    pids_limit: 64
+  prometheus:
+    image: prom/prometheus@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+      - --storage.tsdb.retention.size=256MB
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - metrics:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 180MiB
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.05
+    pids_limit: 96
+  grafana:
+    image: grafana/grafana@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    ports: ["127.0.0.1:3012:3000"]
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 260MiB
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/quant/serving.json
+    volumes:
+      - ./datasource.yml:/etc/grafana/provisioning/datasources/quant.yml:ro
+      - ./dashboards.yml:/etc/grafana/provisioning/dashboards/quant.yml:ro
+      - ./serving.json:/etc/quant/serving.json:ro
+      - grafana:/var/lib/grafana
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.10
+    pids_limit: 128
+volumes:
+  metrics:
+  grafana:
+networks:
+  platform:
+    external: true
+    name: laplaptech-lab
