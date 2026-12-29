@@ -2,11 +2,13 @@
 
 [Kế hoạch kiểm chứng Gold](plan.md) · [Checklist sau PR #30](todo.md) · [Kế hoạch Airflow & Web](airflow-web/plan.md) · [Kế hoạch DAG & Cẩm nang Airflow](airflow-web/dag-plan-and-guide.md) · [Airflow mẫu](airflow-web/airflow-example.md)
 
-**Quyết định ngày 27/12/2026, sau PR #39.** Thử Oracle Cloud Infrastructure (OCI) trước để duy trì thu thập 24/7 với mục tiêu 0 USD tiền hạ tầng. AWS Lightsail là phương án thay thế có ngân sách. Chỉ một nơi được ghi dữ liệu chính. Xem [chi phí và tiêu chí chọn host](../docs/deployment.md#4-cloud-staging--phase-3-dự-kiến).
+**28/12/2026 · AWS trước.** Thử local, đo tài nguyên và phục hồi rồi mới chọn dịch vụ. Mốc 4–5 tháng phụ thuộc credit. Xem [kế hoạch chuyển cloud](batch-kafka-plan.md).
 
-**Việc tiếp theo** là đo dung lượng và kiểm chứng phục hồi trên bản sao, đồng thời thử luật Radar bằng fixture. Xem [kế hoạch S1–S4](phase2-streaming-plan.md) và [hai nhánh Harness](../docs/ai_ml_harness.md). Mốc tuần/tháng dưới đây tính từ lúc bắt đầu, có thể thay đổi theo kết quả thử. Tài liệu không xác nhận lịch đang mở hay cloud đã chạy.
+**P5 hạ tầng · phương án C.** Airflow giữ toàn bộ điều phối. Đã [đo replay trực tiếp và qua Kafka](../docs/batch-runtime-20261228.md) trên cùng dữ liệu. Batch trực tiếp vẫn là mặc định. P6 hạ tầng là staging AWS. Các mã trong lịch nghiên cứu bên dưới thuộc lộ trình riêng. Giữ [Harness](../docs/ai_ml_harness.md) ở giai đoạn sau.
 
-## Theo dõi hai cảnh báo dữ liệu (đã đối soát 27/12/2026)
+## Theo dõi hai cảnh báo dữ liệu
+
+**Cập nhật 28/12.** [Daily trên dữ liệu thật](../docs/batch-runtime-20261228.md) ghi nhận 15/18.029 cặp giá lệch, vẫn thiếu 18 ngày snapshot. Đã sửa cách tính độ trễ theo giờ đóng cho Binance và OKX 1D. Trên bản sao cùng cutoff, 97 WARN của Ops trở về FRESH. Sau lần publish tại mốc 12:00 UTC, đối soát đủ 14 view Serving, 186 chuỗi FRESH và 14 chuỗi ngoài cấu hình. Bảng dưới lưu mốc kiểm Raw trước đó.
 
 Hai cảnh báo vẫn mở theo chủ đích (`severity=warn`) để minh bạch dữ liệu — **đã đối soát bằng chứng Raw & kho pending** tại [báo cáo rà soát 27/12](../docs/reports/data-quality-warnings-review-2026-12-27.md). Không tăng ngưỡng hoặc điền dữ liệu để làm xanh kiểm thử.
 
@@ -28,33 +30,33 @@ Hai cảnh báo vẫn mở theo chủ đích (`severity=warn`) để minh bạch
 | **CI Silver/Gold & Idempotency** ([tests/integration/](../tests/integration/), [scripts/check_idempotency.py](../scripts/check_idempotency.py)) | Đã bổ sung | Đủ `test_dbt_bronze.py`, `test_dbt_silver.py`, `test_dbt_gold_and_freshness.py`, `test_freshness_ops.py`, `test_serving_wap_postgres.py` và `scripts/check_idempotency.py` (2 full + 1 incremental + phát hiện tráo `invocation_id`/node). |
 | **Serving Loader (WAP)** ([src/load/](../src/load/), [sql/serving/](../sql/serving/)) | Đã triển khai & vận hành local | Đủ DDL `sql/serving/`, CLI WAP `migrate`/`publish`/`rollback`/`status`, kiểm chứng cô lập PG 16 và đã publish thật vào `warehouse-laplaptech` (`daily-20261227T040000Z-d27feb7a9d23`). |
 | **Bộ sơ đồ C4 & Tài liệu** ([docs/diagrams/c4-suite/](../docs/diagrams/c4-suite/README.md)) | Đã hoàn thiện (PR #39) | Đủ 6 poster C4 SVG/PNG (`01`, `02`, `02a`, `02b`, `03`, `04`) + `05-wap-sequence-and-erd.md` gắn vào `README.md`. |
-| **Streaming Radar 5m** ([tasks/phase2-streaming-plan.md](phase2-streaming-plan.md)) | Đã chốt kế hoạch (`src/streaming/` chưa code) | Phase 2 (Binance WS 5m → Redpanda → Detector → `serving.realtime_alerts` + DLQ + outbox webhook). |
+| [Batch + Kafka](batch-kafka-plan.md) | P5 cô lập | Giữ broker tùy chọn. Đã nghỉ luồng BTC/ETH 5 phút. |
 
 ---
 
 ## 2. Thứ tự thực hiện và phụ thuộc
 
-Các mã P0–P7 dưới đây là thứ tự công việc. Trong [yêu cầu ban đầu](../docs/requirements.md), Phase 1 là batch, Phase 2 là streaming, Phase 3 là cloud. S1–S4 chỉ các bước của Radar.
+**Quy ước.** P2/P3 trong HISTORY là thử nghiệm local cũ. Mốc P0–P7 dưới đây mô tả lộ trình, chưa phải lịch chạy.
 
 | Mốc dự kiến | Bàn giao | Điều kiện chuyển bước |
 |---|---|---|
 | P0 · Tuần 1 | Đối soát cùng cutoff UTC, đo dung lượng, thử restore, bắt đầu lưu phiên bản để [replay](plan.md) | Khôi phục riêng lake, state và Serving, so khóa, checksum, watermark và con trỏ. Ghi rõ khoảng nào thiếu bằng chứng lịch sử |
-| P1 · Tuần 2–3 | [Radar 5m](phase2-streaming-plan.md) từ fixture đến thử trên dữ liệu thật có giới hạn | Replay không nhân đôi khóa hoặc yêu cầu gửi. Đứt mạng bù được nến đóng. Đối soát cả nến không phát tín hiệu |
-| P2 · Tuần 4–5 | [Staging và chuyển host](../docs/deployment.md) trên OCI, dự toán AWS song song | Đo 24–48 giờ, phục hồi thành công, chốt ngân sách và quyền mở lịch. Nếu Radar chưa đạt, chỉ đưa batch và web lên trước |
+| P1 · Tuần 2–3 | [Kafka cho batch](batch-kafka-plan.md) | Fixture, replay, khôi phục lỗi và đối soát với batch trực tiếp |
+| P2 · Tuần 4–5 | [Staging AWS](../docs/deployment.md) | Đo tài nguyên, kiểm backup, xác nhận ngân sách và quyền mở lịch |
 | P3 · Tháng 2 | Copilot đọc Serving, bộ câu hỏi có đáp án chuẩn | Đạt kiểm quyền, nguồn, độ chính xác và hạn mức chi phí. Nếu chưa đạt, giữ truy vấn mẫu nội bộ |
 | P4 · Tháng 2–3 | Research Lab, báo cáo độ phủ và giá trị dự báo của từng nhân tố | Thêm bản sửa tương lai không đổi kết quả quá khứ. Chốt tập mã, thời điểm khả dụng và baseline trước khi mở tập test |
-| P5 · Tháng 3–4 | Thử dự báo 24h qua nhiều cửa sổ thời gian | Tái lập được từng lần thử và so với baseline ngoài mẫu sau phí. Kết quả yếu vẫn lưu báo cáo |
+| P5 nghiên cứu · Tháng 3–4 | Thử dự báo 24h qua nhiều cửa sổ thời gian | Tái lập được từng lần thử và so với baseline ngoài mẫu sau phí. Kết quả yếu vẫn lưu báo cáo |
 | P6 · Tháng 4–5 | Chạy dự báo song song để quan sát, theo dõi dữ liệu và sai số | Chỉ đưa model đạt tiêu chí đã chốt sang chạy thử. Thử quay về bản trước và tắt dự báo độc lập với dashboard |
-| P7 · Tháng 5–6 | So sánh Radar 1m/5m/15m, mở rộng Copilot theo lỗi đo được | Đo độ trễ, cảnh báo sai và chi phí trên cùng tập sự kiện. Giữ 5m và một agent nếu phương án mới không cải thiện |
+| P7 · Trước hạn credit | Diễn tập chuyển GCP hoặc OCI | Đối soát khóa, chỉ một writer, kiểm rollback |
 
 ```mermaid
 flowchart LR
-    A["P0 · Phục hồi và phiên bản"] --> B["P1 · Radar 5m"]
+    A["P0 · Phục hồi và phiên bản"] --> B["P1 · Đánh giá P5 hạ tầng"]
     A --> C["P2 · Staging batch và web"]
-    B -.->|Chỉ bật nếu đạt S4| C
+    B -.->|Chỉ bật khi qua nghiệm thu| C
     C --> D["P3 · Copilot đọc Serving"]
     A -->|Replay đúng thời điểm| E["P4 · Nghiên cứu nhân tố"]
-    E --> F["P5 · Backtest"] --> G["P6 · Chạy thử model"]
+    E --> F["P5 nghiên cứu · Backtest"] --> G["P6 · Chạy thử model"]
     C --> G
     B --> H["P7 · Đánh giá mở rộng"]
     D --> H
@@ -120,18 +122,12 @@ Năm DAG có lịch và một [DAG kiểm tra thủ công](../infra/dags/crypto_
 
 ---
 
-### Chặng 4 (Phase 2) · Streaming Radar nến 5 phút & Redpanda
+### Chặng 4 · Batch + Kafka
 
-> Kế hoạch triển khai chi tiết (cây thư mục, hợp đồng DDL/RBAC, luồng vận hành, 4 lát cắt S1–S4 & DoD): [tasks/phase2-streaming-plan.md](phase2-streaming-plan.md) · [Thiết kế Kafka/Redpanda](../docs/kafka_streaming_design.md).
-
-**Mục tiêu:** Phát hiện bất thường giá/khối lượng ngay khi nến 5 phút đóng, đối chiếu trực tiếp với `asset_baseline_7d` do nhánh Batch công bố ở Chặng 2–3.
-
-- **Phạm vi file:**
-  - `src/streaming/` dự kiến nhận nến đóng 5m → Redpanda → kiểm baseline và bốn luật RVOL → ghi `state.realtime_alerts` theo khóa `(symbol, bar_ts, alert_type)` cùng outbox. Dashboard đọc view `serving.realtime_alerts`. Lỗi dữ liệu cần xác nhận ghi DLQ trước khi commit offset.
-  - Bật nguồn dữ liệu thật cho màn hình Radar 5 phút trên Dashboard (đảm bảo trần RAM không vượt ngân sách `airflow-platform` khi bật Redpanda `768 MiB`).
-- **Tiêu chí nghiệm thu (DoD):**
-  - [ ] Replay cùng sự kiện 5 phút không sinh cảnh báo trùng.
-  - [ ] Bản ghi lỗi schema/JSON đi vào DLQ và không chặn tiến trình tiêu thụ.
+- [x] Rút worker 5 phút khỏi hệ thống, bảo toàn lịch sử.
+- [x] Thử bàn giao manifest Raw theo [kế hoạch](batch-kafka-plan.md).
+- [x] Kiểm lỗi giữa các bước, watermark, tính lặp lại và tài nguyên trên cùng dữ liệu trong Docker cô lập.
+- [ ] Đo tải liên tục, diễn tập mất máy và phục hồi từ bản sao trước khi cân nhắc thay đường batch.
 
 ---
 

@@ -13,7 +13,7 @@
 | `FR-xxx-nn` | Functional Requirement (yêu cầu chức năng), nhóm `xxx`, số thứ tự `nn` |
 | `NFR-xxx-nn` | Non-Functional Requirement (yêu cầu phi chức năng) |
 | Ưu tiên `M` / `S` / `C` | Must (bắt buộc) / Should (nên có) / Could (có thì tốt) |
-| Phase `P1` / `P2` / `P3` | P1 · Batch local 1h/1d. P2 · Radar 5m tùy chọn. P3 · Thử trên OCI hoặc Lightsail sau khi nghiệm thu local |
+| Phase `P1` / `P2` / `P3` | P1 · Batch local 1h/1d. P2 · Thử Kafka cho batch. P3 · Thử AWS sau nghiệm thu local |
 
 ---
 
@@ -21,7 +21,7 @@
 
 ### 1.1 Bối cảnh dự án
 
-Project xây lakehouse cho danh mục mục tiêu 50 tài sản Crypto & DeFi. Binance cung cấp giá/orderflow, OKX phục vụ đối soát nến ngày và DefiLlama cung cấp TVL/fees/revenue. Batch `1h`/`1d` là phần cốt lõi; radar nến WebSocket `5m` là Phase 2 tùy chọn.
+Project xây lakehouse cho danh mục mục tiêu 50 tài sản Crypto & DeFi. Binance cung cấp giá/orderflow, OKX phục vụ đối soát nến ngày và DefiLlama cung cấp TVL/fees/revenue. Batch `1h`/`1d` là phần cốt lõi. P5 hạ tầng là thử nghiệm Kafka sau Raw.
 
 ### 1.2 Mục tiêu
 
@@ -57,10 +57,10 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 - **Universe:** **Curated 50 mã Crypto & DeFi** thuộc 5 nhóm ngành (`Layer1`, `DeFi`, `Layer2`, `Infra`, `Pay/Meme` đối chứng NULL), quản lý qua `seeds/dim_asset_universe.csv` (SCD2).
 - **Dữ liệu Batch (Phase 1):**
   - Binance `1h` & `1d` OHLCV + `quote_asset_volume`, `number_of_trades`, `taker_buy_quote_vol`.
-  - OKX `1d` (fallback và đối soát chéo giá).
+  - OKX `1d` dùng để đối soát chéo. Giá Binance vẫn là nguồn chính.
   - DefiLlama Bulk Daily: `/protocols`, `/v2/chains`, `/overview/fees` cho fees và revenue — 3 loại endpoint, 4 request. Chỉ có TVL, fees và revenue; không có dataset stablecoin/yield riêng trong phạm vi hiện tại.
-- **1 Insight Realtime (Phase 2 tùy chọn):** Binance WebSocket `5m` đóng (`x=true`) → Kafka/Redpanda → Anomaly Detector đối chiếu `asset_baseline_7d` → bảng `realtime_alerts` + cảnh báo Telegram/Discord.
-- **Triển khai dự kiến (Phase 3)** · Ưu tiên OCI, phương án thay thế AWS Lightsail. Dùng Docker, lake trên volume, dbt/DuckDB, PostgreSQL và QuantVision. Streamlit tùy chọn. Đọc [điều kiện chuyển môi trường](deployment.md).
+- **Thử nghiệm ingestion:** [Batch + Kafka](../tasks/batch-kafka-plan.md) giữ batch và chỉ chuyển tham chiếu đến Raw bất biến.
+- **Triển khai dự kiến (Phase 3)** · Thử AWS trước, sau đó đánh giá GCP hoặc OCI. Dùng Docker, lake trên volume, dbt/DuckDB, PostgreSQL và QuantVision. Streamlit tùy chọn. Đọc [điều kiện chuyển môi trường](deployment.md).
 - **Sau MVP** · [AI/ML Harness](ai_ml_harness.md) gồm Copilot chỉ đọc với bộ câu hỏi chuẩn và thử nghiệm ML theo thời gian. Nghiên cứu cần kiểm replay tại từng mốc trước khi backtest.
 
 ### 3.2 Ngoài phạm vi
@@ -86,7 +86,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 | Nghiệp vụ | **Fee / TVL (Capital Efficiency)** | `(fees_30d * 12) / tvl` — đo hiệu suất tạo dòng tiền trên mỗi USD khóa trong giao thức |
 | Nghiệp vụ | **Residual Return (BTC-Adjusted Alpha)** | `r_asset - beta * r_BTC` — tách sức mạnh nội tại của mã/ngành khỏi biến động chung của Bitcoin |
 | Nghiệp vụ | **Parent Protocol Aggregation** | Gộp TVL/Fees các phiên bản (`aave-v2 + v3`, `uniswap-v2 + v3 + v4`) theo `parentProtocol` của DefiLlama |
-| Streaming | **Lambda Pattern thu nhỏ (P2)** | Batch `1h` tạo bảng `asset_baseline_7d`; Streaming WebSocket `5m` → Kafka đối chiếu với baseline để phát hiện bất thường tức thời |
+| Kafka P5 | Claim-Check sau Raw | Gửi một tham chiếu cho mỗi archive. Giữ Airflow điều phối và dbt xử lý theo lô |
 
 ---
 
@@ -107,7 +107,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 | FR-ING-09 | Watermark theo `(symbol, dataset)` cập nhật bằng `GREATEST` sau khi ghi thành công; lookback `3h` (cho `1h`) và `5d` (cho `1d`) | M | P1 | Chạy lại hoặc gián đoạn nhiều giờ tự bù đủ không trùng |
 | FR-ING-10 | Cô lập lỗi theo mã: 1 mã lỗi/rỗng/stale không làm hỏng 49 mã còn lại | M | P1 | 49 mã còn lại vẫn vào Lake và dbt bình thường |
 | FR-ING-11 | Backfill theo khoảng ngày bằng cùng code path (`from`/`to`) | M | P1 | Chạy lại cho kết quả checksum y hệt |
-| FR-ING-12 | WebSocket Producer kết nối cổng `443` gộp 50 stream `@kline_5m`, chỉ đẩy nến đóng (`x=true`) vào Kafka/Redpanda `raw.kline_5m` | S | P2 | Tự reconnect qua mốc 24h; consumer commit offset sau khi ghi; lỗi vào `dlq.kline_5m` |
+| FR-ING-12 | Chỉ phát tham chiếu sau khi lưu Raw qua outbox | S | P2 | Lỗi khi bàn giao không làm mất khóa, không tiến watermark sai hoặc công bố thiếu |
 
 ### 5.2 Lưu trữ (FR-STO)
 
@@ -140,7 +140,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 | FR-ANA-02 | Xử lý `NULL` minh bạch: `data_completeness`, `RANKED` / `PARTIAL` / `NOT_RANKABLE` (chế độ Strict Fundamental) | M | P1 | Nhóm `Infra`/`Pay/Meme` không bị điền giả `0` |
 | FR-ANA-03 | `insight_sector`: hiệu suất, TVL, Fees/Revenue 30d, Taker Buy trung bình, hiệu ứng phiên Á–Âu–Mỹ | M | P1 | Trả lời đủ câu hỏi ở Phụ lục B |
 | FR-ANA-04 | `fact_sector_correlation`: tương quan 30d giữa 5 ngành + `beta_vs_btc_30d` & **Residual Return (Alpha riêng)** | M | P1 | Tách rõ sức mạnh nội tại khỏi BTC |
-| FR-ANA-05 | **Live 5m Anomaly Radar:** phát hiện `VOL_BREAKOUT`, `STEALTH_ACCUM`, `VOL_SPIKE` (Iceberg Absorption), `SELL_CLIMAX` so với `asset_baseline_7d` | S | P2 | Cảnh báo xuất hiện trên Postgres & Telegram trong < 15 giây sau khi nến 5m đóng |
+| FR-ANA-05 | Radar hiển thị mức nền từ nến giờ đã đóng | S | P1 | Hiển thị độ phủ 168 giờ. READY từ 120 giờ có dữ liệu |
 
 ### 5.5 Điều phối, Chất lượng, Quan sát & Phục vụ (FR-ORC / FR-DQ / FR-OPS / FR-SRV)
 
@@ -153,7 +153,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 | FR-DQ-02 | Cổng Write–Audit–Publish: dbt test `error` chặn publish sang Serving | M | P1 | Dashboard không bao giờ hiện dữ liệu hỏng |
 | FR-DQ-03 | Kiểm thử Idempotency tự động trong CI (chạy 2 lần so checksum) | M | P1 | PR không đạt checksum bị chặn merge |
 | FR-OPS-01 | `pipeline_run_log` (kèm `symbols_stale`), log JSON có `run_id`/`tick_id`/`symbol`, cảnh báo webhook P1/P2/P3 | M | P1 | Truy vết được 1 mã từ API tới Gold |
-| FR-SRV-01 | Các màn hình thị trường, ngành, Radar 5m, screener và vận hành | M | P1–P2 | Đọc Serving hoặc preview Parquet, hiển thị mốc dữ liệu và độ phủ. Cảnh báo trực tiếp cần view Serving |
+| FR-SRV-01 | Các màn hình thị trường, ngành, Radar theo giờ, screener và vận hành | M | P1 | Đọc Serving hoặc preview Parquet, hiển thị mốc dữ liệu và độ phủ |
 
 ---
 
@@ -163,7 +163,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 |---|---|---|---|
 | Độ tin cậy | NFR-REL-01 | Idempotency mọi bước | Chạy 2 lần trên fixtures cho số dòng và checksum giống hệt |
 | Độ tin cậy | NFR-REL-02 | Cô lập lỗi & chống chết ngầm | 1 mã lỗi/delist không ảnh hưởng 49 mã còn lại; `stale` phát hiện trong < 2h |
-| Hiệu năng | NFR-PERF-01 | Thời gian 1 vòng `batch_hourly` | Mục tiêu p95 < 30 giây, cần đo lại cả Cosmos, kiểm thử và publish trên VM |
+| Hiệu năng | NFR-PERF-01 | Thời gian 1 vòng `batch_hourly` | Mục tiêu p95 < 30 giây. [Mẫu local đơn lẻ](batch-runtime-20261228.md) vượt 30 giây. Cần đo nhiều lượt có cả Cosmos, kiểm thử và publish trên VM. |
 | Hiệu năng | NFR-PERF-02 | Thời gian `batch_daily` (kèm Cosmos) | p95 < 5 phút |
 | Hiệu năng | NFR-PERF-03 | Không khóa file `.duckdb` | 0 lỗi `Database locked` do dashboard đọc riêng từ Serving/Parquet |
 | Hiệu năng | NFR-PERF-04 | Truy vấn dashboard | p95 < 2 giây |
@@ -179,14 +179,14 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 
 | # | Chủ đề | Quyết định (v2.0) | Lý do chính (có số liệu kiểm chứng) | Phương án khác đã loại |
 |---|---|---|---|---|
-| 1 | Domain dữ liệu | **Crypto + DeFi (`Binance` + `OKX` + `DefiLlama`)** | Kết hợp giá/orderflow với hoạt động giao thức; Batch là cốt lõi và radar WebSocket là phase tùy chọn | Mở rộng domain hoặc thêm nguồn khi chưa có hợp đồng dữ liệu |
+| 1 | Domain dữ liệu | **Crypto + DeFi (`Binance` + `OKX` + `DefiLlama`)** | Kết hợp giá/orderflow với hoạt động giao thức; Radar dùng nến giờ từ batch | Mở rộng domain hoặc thêm nguồn khi chưa có hợp đồng dữ liệu |
 | 2 | Universe | **Curated 50 mã phân ngành rõ** | Tránh nhiễu stablecoin ẩn, wrapped token, cổ phiếu mã hóa, ký tự đặc biệt (`牛来USDT`) đã gặp khi test top 50 volume | Tự động lấy top 50 volume 24h |
 | 3 | Tần suất Batch | **`1h` (Giá/Orderflow) + `1d` (DefiLlama)** | Đủ sâu để học incremental/watermark/compaction & insight phiên Á–Âu–Mỹ; 6 tháng chỉ < 150 MB Parquet | `1m` (13 triệu dòng, quá nhiễu); Airflow `5m` (288 run/ngày nặng scheduler); chỉ `1d` (ít cơ hội tối ưu incremental) |
 | 4 | Fetch 50 mã trên Airflow | **1 task Python (`ThreadPoolExecutor`)** | Test thật mất **6,7 giây**; giữ cô lập lỗi qua `ingestion_task_state` | Dynamic Task Mapping 50 task Airflow (tốn 2–4 phút overhead fork process) |
 | 5 | Cosmos & dbt | Cosmos cho cả Hourly và Daily | Theo dõi từng model, dùng chung giới hạn writer DuckDB và đo chi phí khởi động | Dùng một lệnh chung khiến việc khoanh vùng lỗi theo model khó hơn |
 | 6 | DefiLlama Ingestion | Tách bulk snapshot và lịch sử 90 ngày trong DAG History | Giữ riêng thời gian thực thu, dùng 119 ngày đầu vào cho chỉ số cuốn chiếu | Dùng chuỗi tải sau thay bằng chứng snapshot tại ngày chốt |
 | 7 | Chống khóa DuckDB | **Dashboard chỉ đọc `gold_export/*.parquet` hoặc PostgreSQL** | Triệt tiêu xung đột khóa file `.duckdb` khi `batch_hourly` đang chạy | Streamlit mở thẳng file `.duckdb` |
-| 8 | Kafka / Streaming | **Tách riêng ở Phase 2 cho đúng 1 insight (`Live 5m Anomaly Radar`)** | Dùng Kafka/Redpanda đúng bản chất streaming (WS `:443` → Topic → Detector ghép `asset_baseline_7d`) | Dùng Kafka làm claim-check kéo batch 50 mã (gượng ép) |
+| 8 | Kafka cho batch | Thử trên fixture trước | Đánh giá khả năng replay, hồi phục và chi phí trên cùng đầu vào | Dùng offset để thay watermark hoặc chạy đồng thời hai writer |
 | 9 | Hosting | **Local trước, staging/production sau nghiệm thu** | Kiểm API tại region chọn, backup/restore, quyền và ngân sách trước khi mở lịch | Dùng runner CI để vận hành ingestion live |
 
 ---
@@ -197,7 +197,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
 2. Giao thức nào có **hiệu suất vốn (`Fee / TVL`)** cao nhất trong cùng nhóm ngành `DeFi` hoặc `Layer1`?
 3. Sau khi trừ ảnh hưởng **BTC-beta**, mã và ngành nào đang có **Alpha dương** thực sự? Mã nào có tương quan gần `0` với BTC để phòng thủ?
 4. Dòng tiền mua chủ động (**Taker Buy Ratio**) và kích thước lệnh trung bình (**Avg Trade Size**) đang tập trung ở mã nào và vào phiên nào (**Á / Âu / Mỹ**)?
-5. *(Phase 2)* Trong 3 giờ gần nhất, mã nào vừa có nến `5m` **nổ volume ≥ 3x baseline 7 ngày** hoặc **gom ngầm (`STEALTH_ACCUM` / `Iceberg Absorption`)**?
+5. Trong 168 giờ qua, những mã nào có đủ dữ liệu để tính mức nền và tỷ trọng mua chủ động là bao nhiêu?
 6. Mã nào đang bị `STALE`, thiếu dữ liệu on-chain (`PARTIAL` / `NOT_RANKABLE`), và tỷ lệ pass của các bài test đối soát chéo (`1h` vs `1d`, `Binance` vs `OKX`) hiện ra sao?
 
 ## Lịch sử chỉnh tài liệu

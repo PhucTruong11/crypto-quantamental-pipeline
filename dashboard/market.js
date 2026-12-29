@@ -18,7 +18,7 @@ export default function ({parentElement, data: d}) {
   const today = d.bars.filter(b=>b.day===end && active.has(b.symbol))
   const symbols = [...active.keys()]
   const sectors = [...new Set(d.assets.map(a=>a.sector))].sort()
-  const pages=["Thị trường","Tài sản","Screener","Ngành","DeFi","Radar 5 phút","Chất lượng","Orderflow","Options","So sánh"]
+  const pages=["Thị trường","Tài sản","Screener","Ngành","DeFi","Radar theo giờ","Chất lượng","Orderflow","Options","So sánh"]
   let dark=matchMedia("(prefers-color-scheme: dark)").matches
   try {
     const theme=localStorage.getItem("quantamental.theme")
@@ -232,10 +232,7 @@ export default function ({parentElement, data: d}) {
   }
 
   function radar(){
-    return `<section><div class="row"><h2>Cảnh báo nến 5 phút</h2>${badge(d.alerts?"Serving · tải lại để cập nhật":"Chưa kết nối luồng 5 phút","warn")}</div>
-      ${d.alerts?.length?table(["Mã","Nến UTC","Tín hiệu","Mức độ","Giá","RVOL"],d.alerts.map(r=>[esc(r.symbol),stamp(r.bar_ts),esc(r.alert_type),esc(r.severity),price(r.close_price),fmt(r.rvol_vs_7d)])):
-        note(d.alerts?"Chưa ghi nhận cảnh báo.":"Chỉ có đường cơ sở từ dữ liệu giờ. Chưa thể kết luận về bất thường 5 phút.")}</section>
-      <section><h2>Đường cơ sở 7 ngày · ${d.baseline.filter(r=>r.status==="READY").length} mã sẵn sàng</h2>
+    return `<section><h2>Đường cơ sở 7 ngày · ${d.baseline.filter(r=>r.status==="READY").length} mã sẵn sàng</h2>
       ${table(["Mã","Nến giờ cuối UTC","Số nến / 168","Mua chủ động","Trạng thái"],d.baseline.map(r=>[asset(r.symbol),stamp(r.last_hour),fmt(r.bars,0),pct(r.buy),badge(r.status,r.status==="READY"?"ok":"warn")]))}</section>`
   }
 
@@ -530,7 +527,7 @@ export default function ({parentElement, data: d}) {
       <div class="line">${badge(d.preview?(page===8?"Bản xem thử · Deribit":"Bản xem thử · Gold local"):"PostgreSQL · Serving")}<small>${symbols.length} mã · ${sectors.length} ngành</small>
         <button class="toggle" data-theme aria-label="Đổi giao diện" aria-pressed="${dark}">${dark?"Nền sáng":"Nền tối"}</button></div></header>
       <nav aria-label="Phân tích">${[0,1,9,2,3,4,7,8,5,6].map(i=>`<button data-page="${i}" aria-pressed="${i===page}">${pages[i]}</button>`).join("")}</nav>
-      <div class="row heading"><h1>${["Tổng quan thị trường","Chi tiết tài sản","Bộ lọc định lượng","Phân tích ngành","Chỉ số DeFi","Radar 5 phút","Chất lượng dữ liệu","Orderflow · Binance Spot","Quyền chọn · Deribit","So sánh định lượng"][page]}</h1>
+      <div class="row heading"><h1>${["Tổng quan thị trường","Chi tiết tài sản","Bộ lọc định lượng","Phân tích ngành","Chỉ số DeFi","Radar theo giờ","Chất lượng dữ liệu","Orderflow · Binance Spot","Quyền chọn · Deribit","So sánh định lượng"][page]}</h1>
       ${page===7?"<small>Nến 1 giờ · Đơn vị USDT</small>":page===8?"<small>Quyền chọn BTC & ETH · Giá thực hiện theo USD</small>":`<small>Giá đóng cửa · ${day(end)} UTC ${lag>1?badge("Dữ liệu cũ","warn"):""}</small>`}</div>${body}`
     if(hint&&$("details"))$("details").open=true
     if($(".hourly"))inspectFlow($(".hourly"))

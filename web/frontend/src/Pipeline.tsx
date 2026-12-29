@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Archive, Boxes, Layers3, Cable, Monitor, Database, ArrowRight, FileCheck2,
-  Pause, Play, ShieldCheck, History, ChartCandlestick, Waves, Landmark, ArrowLeftRight, ArrowUp, Server, RadioTower, Activity } from 'lucide-react'
+  Pause, Play, ShieldCheck, History, ChartCandlestick, Waves, Landmark, ArrowLeftRight, ArrowUp, Server, Activity } from 'lucide-react'
 import type { Snapshot } from './types'
 import { num } from './format'
 import { t } from './i18n'
@@ -139,14 +139,12 @@ export function lineage(path:number,data:Snapshot,replay:boolean) {
     description:t('Chuẩn hóa quyền chọn riêng khi xuất bản xem trước, không đi qua Bronze hay dbt.'),rule:'--options'},[])
   add('options',6,{name:t('Quyền chọn'),icon:Activity,sub:'BTC · ETH',info:preview?'options.parquet':'serving.option_chain',
     description:t('Một hợp đồng theo mã, kỳ đáo hạn, giá thực hiện và loại quyền. OI trễ 8 giờ.'),rule:'expiry · strike · side'},preview?['deribit']:[])
-  add('alerts',6,{name:t('Radar cảnh báo'),icon:RadioTower,sub:'Serving · 5m',info:'serving.realtime_alerts',
-    description:t('Cảnh báo 5 phút chỉ đến từ Serving. Đường cơ sở 7 ngày không phải danh sách cảnh báo.'),rule:'detected_at · LIMIT 100'},[])
   add('status',6,{name:t('Hệ thống vận hành'),icon:Server,sub:'Serving · UTC',info:'serving.pipeline_health',
     description:t('Bảng tùy chọn cho biết trạng thái, watermark và thời điểm công bố theo mã và tập dữ liệu.'),rule:'run_status · watermark_utc · published_at'},[])
   add('read',6,{info:preview?'Gold preview':'PostgreSQL · serving',rule:preview?'current → read_preview()':'READ ONLY · REPEATABLE READ'},[
     'fact_price_daily','screener_score',...(data.flow?['feature_orderflow_1h']:[]),
     'insight_sector','fact_sector_corr_matrix','asset_baseline_7d','prices','snapshots',
-    ...(data.options?['options']:[]),...(!preview&&data.alerts?['alerts']:[]),...(!preview&&data.ops?['status']:[]),
+    ...(data.options?['options']:[]),...(!preview&&data.ops?['status']:[]),
   ])
   add('api',7,{icon:Server,name:'FastAPI',sub:'GET · JSON',rule:'validate() · 60s · HTTP 503'},['read'])
   add('web',7,{name:'QuantVision',sub:'React',info:'Dashboard · '+data.release+' UTC',
@@ -177,7 +175,6 @@ function outputFor(data:Snapshot,id:string){
   }
   switch(id){
     case 'options': case 'deribit': return feed('#options','options',data.options)
-    case 'alerts': return feed('#radar','realtime_alerts',data.alerts)
     case 'status': return feed('#operations','pipeline_health',data.ops)
     case 'asset_baseline_7d': return feed('#radar','baseline',data.baseline)
     case 'prices': return feed('#health','exceptions',data.exceptions)

@@ -12,6 +12,69 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-29 — P0 kiểm tra phục hồi Bronze và bàn giao Kafka
+
+- Tái hiện trên fixture BTC việc mất cả dataset, mất ngày cũ và cửa sổ nạp ngắn ghi lại một phần ngày bị mất. Khi có cache hợp lệ, writer dừng trước khi thay mốc kiểm kê và watermark. Sau khôi phục, nạp thêm một nến cho đúng 7 khóa giờ. [Giới hạn và cách phục hồi](docs/ingestion_design.md).
+- Với snapshot DeFi, cho phép dựng lại ngày bị mất khi có đủ mã đã kiểm. Thử BTC và ETH, lô chỉ có BTC bị chặn, replay trọn archive khớp audit gốc và không gọi API. P5 từ chối ACK thiếu offset hoặc offset âm, chấp nhận offset 0.
+- Ruff đạt. Sau khi sửa lỗi chặn khôi phục snapshot trong lần chạy toàn bộ đầu tiên, 61 test chọn lọc về ingestion, P5, DAG và độ mới đều đạt. Web có 6 test API, 37 test frontend và 102 ca trình duyệt trên preview đạt, build thành công. Không chạy DAG thật, broker hay publish lại trong đợt rà soát này.
+
+## 2026-12-28 — Kiểm chứng bản sửa trên Serving lúc 12:00 UTC
+
+- Đã tạo lại riêng API server và DAG processor của Airflow với seed chỉ đọc. Cosmos không còn cảnh báo checksum. Chạy lần lượt Hourly 15/15 và Daily 29/29 bằng CLI với scheduler tắt. Hai DAG dùng batch trực tiếp. Không chạy History.
+- Hourly thêm 100 khóa Binance ở 10:00 và 11:00 UTC cho 50 mã, đạt 111.000 nến Bronze. Daily giữ nguyên giá trị nghiệp vụ đến 27/12 và dùng lại snapshot DeFi ngày 28/12. Bản Daily trỏ tới đúng bản Hourly. Reader đối chiếu 14 view Serving, 4/4 nguồn đạt freshness, 186 FRESH, 14 NOT_CONFIGURED, 0 WARN và 0 STALE.
+- Daily còn hai cảnh báo dbt về 15 cặp giá chênh trên 1% và 18 ngày thiếu snapshot DeFi. Không dùng dữ liệu lịch sử hồi cứu để lấp ngày thiếu bản chụp.
+- [Số đo và giới hạn](docs/batch-runtime-20261228.md#chạy-thật-sau-tối-ưu--1200-utc-ngày-28122026). Hourly từ 130,9 xuống 102,0 giây, Daily từ 225,4 xuống 221,8 giây. Lượt Hourly đầu bù 5 giờ, lượt sau bù 2 giờ. Mỗi mốc chỉ đo một lần.
+
+## 2026-12-28 — Tối ưu Hourly và sửa độ trễ nến ngày
+
+- [Đối chứng trên bản sao](docs/batch-runtime-20261228.md#kiểm-tra-bản-sửa-trên-bản-sao-sau-hai-lượt-thật) tại 10:00 UTC. Trung vị audit Bronze từ 14,94 xuống 3,39 giây, refresh Ops từ 7,82 xuống 4,71 giây. Hourly bỏ truy vấn metadata OKX, so SHA-256 từng file với kết quả ingest và dùng lại cache phân tích dbt. Daily giữ kiểm toán độc lập.
+- Binance và OKX 1D tính tuổi từ lúc đóng. Trên bản sao của 200 chuỗi, 97 WARN về FRESH, 14 chuỗi ngoài cấu hình giữ nguyên. Giữ ngưỡng 30/48 giờ. Hai cảnh báo kiểm thử về giá và snapshot vẫn còn.
+- Kiểm tra đạt 169 test offline và 5 test Serving trên PostgreSQL 16 tạm. Trên Docker, 4/4 nguồn đạt freshness, 107/107 test Hourly và 34/34 kiểm tra Ops đạt. Daily có 362 đạt và 2 cảnh báo. Manifest dbt 1.12.6 khớp code đóng gói. Parser Cosmos 1.15.1 thử với mount CSV chỉ đọc hết cảnh báo seed.
+- Đã cập nhật image local riêng của Crypto. Khi quay lại bản cũ, dùng đồng bộ DAG, manifest và image vì CLI cũ chưa có `--verify-cache`. Chưa tạo lại các dịch vụ Airflow chung, chạy lại DAG thật hoặc cập nhật Serving. Scheduler vẫn tắt. P5 tiếp tục chạy thử trên kho riêng khi được yêu cầu.
+
+## 2026-12-28 — Nghiệm thu Hourly và Daily với scheduler tắt
+
+- [Báo cáo và giới hạn phép đo](docs/batch-runtime-20261228.md). DAG thật chạy nối tiếp trên Docker bằng CLI Airflow. Hourly 15/15 task trong 130,9 giây, Daily 29/29 trong 225,4 giây tính từ task đầu đến hết publish. CPU Windows trung bình 29,6% và 21,4%. RAM khả dụng thấp nhất 572 và 2.003 MiB. Giữ chạy tuần tự.
+- Cutoff giờ 10:00 UTC, giá ngày đến hết 27/12. Thêm 250 khóa giờ, không thay đổi giá ngày, dùng lại snapshot 28/12. Cả 14 view khớp số dòng trong release, không trùng khóa. Daily trỏ đúng Hourly. Web nhận 8.400 dòng flow và 50 baseline READY.
+- Daily còn hai cảnh báo dbt về 15 cặp giá và 18 ngày thiếu snapshot. Ops báo 97 WARN do tuổi nến ngày tính từ giờ mở, không có chuỗi STALE. Không bật scheduler hay thay trạng thái pause.
+- Đã đo P5 riêng trên Docker và thử phục hồi trên kho cô lập. Hai DAG thật vẫn dùng batch trực tiếp. Chức năng xem P5 trên web chỉ minh họa. Cấu hình VS Code giới hạn dự án dbt trong `dbt/`, còn một bridge sau restart và sau lượt đo.
+
+## 2026-12-28 — Dừng luồng 5 phút và chuyển hướng sang Batch + Kafka
+
+- Bỏ ba worker và lệnh tạo topic nến khỏi runtime. Redpanda giữ profile tùy chọn `kafka`, không xóa volume. Không áp dụng DDL xóa bảng. Dữ liệu PostgreSQL cũ không còn là phụ thuộc của web.
+- Radar dùng mức nền giờ 7 ngày. Quant giữ các trang batch. Kiểm tra 24 test Python, 3 test JavaScript, 36 test frontend và 12 test Chrome preview trên desktop/mobile.
+- Mã thử nghiệm và migration 004 được lưu ngoài Git ở `.local/retired-5m-20261228/` trên máy thực hiện. Các mục P2/P3 dưới đây ghi nhận kết quả trước khi dọn.
+- [Kế hoạch mới](tasks/batch-kafka-plan.md) ưu tiên Kafka cho batch trên fixture rồi mới thử AWS. Chưa chạy các bước này.
+
+## 2026-12-28 — P3 local · Radar và Quant 5 phút
+
+- Worker `src/streaming/radar.py` đọc Parquet riêng, ghi qua migration `004_radar_5m.sql`. Web Serving có `#radar` và `#pulse`. Giữ scheduler tắt. Không đổi dữ liệu batch, không gửi thông báo ngoài.
+- Khởi tạo 4.032 dòng từ 21/12 06:55 đến 28/12 06:50 UTC, 135 cảnh báo lịch sử, chạy lại ghi thêm 0. Hai mốc đóng 07:00 và 07:05 UTC từ WebSocket thêm 4 dòng, 0 cảnh báo mới. Nhật ký sau commit cách giờ đóng 2,61 và 4,63 giây. Tổng 4.036 khóa, 6 mốc mỗi mã đủ nền 90D. Đối soát độc lập 20 trường/mã trên cả hai kỳ từ Parquet với Serving.
+- Docker local, lấy mẫu khoảng 1 giây từ 06:57:20 đến 07:05:28 UTC. RAM trừ inactive file, CPU theo chênh lệch thời gian xử lý, 100% bằng một lõi. Đỉnh là giá trị quan sát. Tách web vì có build lại giữa phiên.
+
+| Nhóm container | RAM TB / đỉnh (MiB) | CPU TB / đỉnh |
+| --- | ---: | ---: |
+| Redpanda + producer + consumer | 240,18 / 252,42 | 1,81% / 19,24% |
+| Radar | 36,74 / 64,18 | 0,38% / 47,48% |
+| Cả bốn cùng thời điểm | 276,93 / 304,45 | 2,19% / 48,45% |
+| Web Serving riêng, 88 giây cuối | 84,70 / 104,90 | 3,70% / 46,78% |
+
+31 kiểm thử Python liên quan, 37 kiểm thử frontend và build đạt. Chrome 390 và 1.440 px đọc 576 nến, 100 cảnh báo, đổi được các kỳ nền và chỉ số. Chưa đo tải dài hạn hay hiệu quả dự báo của ngưỡng.
+
+## 2026-12-28 — P2 · Binance Spot BTCUSDT và ETHUSDT 5 phút
+
+[Hợp đồng](docs/kafka_streaming_design.md) · [Runbook](docs/docker-local.md#broker-kafka-tùy-chọn). REST lấy 52 trang trong `[2026-09-29 06:35, 2026-12-28 06:35)` UTC. Đối chiếu SHA-256 phản hồi, từng khóa và 9 trường số của 51.840 nến. Gộp mỗi 12 nến theo giờ UTC khớp 2.158 nến 1H mỗi cặp trên phần giao với Bronze. Không đổi universe hay watermark batch.
+
+Khi đóng lúc 06:40, producer từ chối frame. Ghi nhận đồng hồ Docker chậm khoảng 330 ms so với sự kiện Binance. REST tự bù hai nến. Đã thêm ca hồi quy và chờ qua biên cục bộ tối đa 2 giây. Sau khi tạo lại worker, kiểm 25.920 khóa mỗi cặp và không ghi trùng. Lúc 06:45 cả hai nến đi qua WS → Redpanda → Parquet, khớp REST và lag về 0. Tổng 51.844 khóa, khoảng 8,35 MB gồm Parquet và bằng chứng REST. 110 unit test Python đạt.
+
+| Phạm vi Docker | Khoảng đo | Đỉnh RAM quan sát | CPU trung bình (% một lõi) |
+|---|---:|---:|---:|
+| Backfill, riêng container chạy một lần | 38 s | 99,67 MiB | 24,25% |
+| Hai worker bản sửa + Redpanda đang chạy | 235 s | 283,60 MiB | 3,29% |
+| Cùng lượt, bỏ 30 s đầu | 205 s | 282,05 MiB | 1,62% |
+
+Lấy mẫu Docker khoảng mỗi giây, RAM trừ inactive file cache, CPU tính bằng chênh lệch CPU tích lũy chia thời gian. Có 220 mẫu đủ cả ba container trong lượt 235 giây, một số lần đọc thiếu mẫu. Số đo không gồm batch và web. Chưa đo tải chạy đồng thời, độ bền 24 giờ hoặc cảnh báo P3. Đã dừng hai worker và broker sau thử nghiệm, giữ volume và `.local/stream-5m/`. Scheduler tắt, sáu DAG Crypto và hai DAG LapLapTech paused.
+
 ## 2026-12-28 — Tách lịch sử DefiLlama và kiểm chứng sáu DAG local
 
 **Phạm vi.** Airflow chạy thủ công Daily, History, Hourly và Watchdog qua Docker. Scheduler giữ tắt, cả sáu DAG Crypto vẫn paused. Số liệu dưới đây thuộc các lượt chạy trước khi siết kiểm tra khóa snapshot và tên ràng buộc SQL trong lần rà soát code.
@@ -36,7 +99,7 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - **Nguồn và kỳ dữ liệu** · [Bước nạp](src/ingestion/defillama_history.py) thu 117 phản hồi DefiLlama cho TVL, phí và doanh thu bằng USD. Đã kiểm checksum 236 tệp theo `.local/phase1a/2026-12-05/lake/history/defillama/2026-12-27/manifest.json`. Đầu vào có 5.950 khóa `(symbol, metric_date)` trong 119 ngày, gồm 29 ngày để tính tổng trượt. Cả 5.900 khóa giao với bản trước giữ nguyên.
 - **Gold và Serving** · [Kiểm tra dbt](dbt/tests/assert_defillama_history.sql) đạt. Đã đối chiếu 18.000 tổng trượt 7 và 30 ngày. Bản Daily `daily-20261227T040000Z-d27feb7a9d23` có 4.500 khóa duy nhất trong khoảng UTC `[2026-09-28, 2026-12-27)`, giữ nguyên 4.450 dòng cũ và thêm 50 dòng ngày 26/12. Có 3.510 khóa có ít nhất một chỉ số và 3.321 khóa đủ cả ba. Hourly và Ops giữ nguyên phiên bản.
 - **Độ phủ** · Ngày 26/12 có 37 mã đủ ba chỉ số, ONDO thiếu TVL, METIS thiếu doanh thu và 11 mã chưa ánh xạ. Giữ NULL cho chỉ số thiếu. Lịch sử hồi cứu tách riêng với 250 dòng snapshot thực thu trong 5 ngày, vẫn còn 18 ngày thiếu snapshot. Khi chuyển ngày, các dòng cũ có cùng ánh xạ được giữ nguyên nên dữ liệu nguồn cập nhật muộn chưa tự thay thế giá trị đã lưu.
-- **Kiểm chứng** · 142 kiểm thử Python đạt, 4 bỏ qua. Chạy lại 13 kiểm thử liên quan khi rà soát, tất cả đạt. Đối chiếu khóa và các cột chung của 14 view Serving với Gold và Ops, không phát hiện sai khác. QuantVision hiển thị 90 ngày và số liệu ngày đầu, ngày cuối khớp API. Xem [quy trình chạy lại](docs/airflow_orchestration_design.md#lịch-sử-defillama-trong-daily).
+- **Kiểm chứng** · 142 kiểm thử Python đạt, 4 bỏ qua. Chạy lại 13 kiểm thử liên quan khi rà soát, tất cả đạt. Đối chiếu khóa và các cột chung của 14 view Serving với Gold và Ops, không phát hiện sai khác. QuantVision hiển thị 90 ngày và số liệu ngày đầu, ngày cuối khớp API. Xem [quy trình chạy lại](docs/airflow_orchestration_design.md#lịch-sử-defillama-chạy-riêng-lúc-0145-utc).
 
 ## 2026-12-26 — Chốt sổ lúc 14:55 giờ Việt Nam
 

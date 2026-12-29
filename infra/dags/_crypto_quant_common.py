@@ -149,7 +149,13 @@ def cosmos_dbt(group_id, selectors, dbt_vars):
             ],
             mode="dbt",
             network="none",
-            extra_env={"CRYPTO_QUANT_MANIFEST_SHA256": digest},
+            extra_env={
+                "CRYPTO_QUANT_MANIFEST_SHA256": digest,
+                # The exclusive DuckDB lock also serializes dbt's partial-parse cache.
+                "DBT_TARGET_PATH": f"/data/duckdb/.dbt-target/{group_id}",
+                "DBT_WRITE_JSON": "false",
+                "MALLOC_ARENA_MAX": "2",
+            },
             **kwargs,
         )
 

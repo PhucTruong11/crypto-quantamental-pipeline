@@ -1,0 +1,6 @@
+FROM crypto-quant-runtime:local-v1
+USER root
+RUN pip install --no-cache-dir --only-binary=:all: confluent-kafka==2.12.2
+COPY src/ /app/src/
+COPY sql/ /app/sql/
+USER quant

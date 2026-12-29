@@ -51,7 +51,7 @@ const pages = {
   correlation: ['Tương quan tài sản', 'Quant · Correlation', Grid3X3, Correlation],
   portfolio: ['Mô phỏng danh mục', 'Quant · Portfolio lab', ChartPie, Portfolio],
   options: ['Quyền chọn', 'Deribit options', Activity, Options],
-  radar: ['Radar cảnh báo', 'Anomaly radar', RadarIcon, Radar],
+  radar: ['Radar theo giờ', 'Hourly baseline', RadarIcon, Radar],
   health: ['Chất lượng dữ liệu', 'Data health', CircleAlert, Health],
   operations: ['Hệ thống vận hành', 'Operations', Server, Operations],
   pipeline: ['Luồng dữ liệu', 'Data flow', Workflow, Pipeline],
@@ -76,6 +76,7 @@ const tabLabels:Partial<Record<Page,string>>={
 }
 const pageFromURL = () => {
   const page = location.hash.slice(1)
+  if (page === 'pulse') return 'radar'
   return Object.hasOwn(pages,page) ? page as Page : 'overview'
 }
 
@@ -340,7 +341,7 @@ function App() {
       <button className="btn" onClick={()=>refetch()}>{t('Thử lại')}</button></> : t('Đang tải dữ liệu thị trường…')}</div>
   const symbol = data.assets.some(a=>a.symbol===chosen) ? chosen : data.assets[0].symbol
   const props:PageProps & {readAt:number} = {data,symbol,watchlist,readAt:dataUpdatedAt,
-    onSymbol:s=>{setChosen(s); if(!['flow','terminal','asset','overview','risk','momentum','sessions','drivers','exposure'].includes(page)) location.hash='asset'},
+    onSymbol:s=>{setChosen(s); if(!['flow','terminal','asset','overview','risk','momentum','sessions','drivers','exposure','radar'].includes(page)) location.hash='asset'},
     toggleWatch:s=>saveWatchlist(watchlist.includes(s)?watchlist.filter(v=>v!==s):[...watchlist,s]),
   }
 

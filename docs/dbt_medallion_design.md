@@ -4,6 +4,8 @@
 
 **Bắt đầu từ câu hỏi.** Nếu cần biết lực mua của BTC theo giờ, một dòng phải là một nến tại một sàn. Nếu cần biết lực mua toàn ngành trong ngày, đầu ra đã đổi cả thời gian lẫn đối tượng. Viết rõ ý nghĩa của một dòng (*grain*) trước khi chọn cột, khóa, phép nối và cách lưu.
 
+[Ví dụ chạy thật](batch-runtime-20261228.md) minh họa ba kết quả có thể đồng thời xuất hiện. Freshness nguồn đạt, một số chuỗi theo mã ở mức WARN và bản Serving vẫn được công bố. Cần đọc mốc UTC, ngưỡng và khóa của từng phép kiểm.
+
 ## Bản đồ model đang có
 
 Python ghi [Parquet](ingestion_design.md). [Bronze](../dbt/models/bronze/) đặt view lên file. [Silver](../dbt/models/silver/) lưu nến hoặc snapshot đã chuẩn hóa và cung cấp hai dimension dùng chung. Cùng tên Bronze nhưng chỉ Python sửa file lake.
@@ -215,8 +217,9 @@ Hai test cảnh báo lưu kết quả trong schema audit. `assert_defillama_snap
 | DefiLlama bulk | 26 / 48 giờ | 30 / 48 giờ |
 
 - **Lớp 1** · [dbt source freshness](../dbt/models/bronze/sources.yml) xét giá trị lớn nhất của `_ingested_at` từng nguồn. Hourly chỉ chọn Binance 1h. Daily kiểm cả bốn nguồn. Một phản hồi mới có thể chứa dữ liệu sự kiện cũ.
-- **Lớp 2** · [ops_symbol_freshness](../dbt/models/ops/ops_symbol_freshness.sql) đếm chênh lệch theo giờ giữa mốc tham chiếu với giờ mở nến mới nhất hoặc 00:00 UTC ngày nhận snapshot. Vượt ngưỡng mới đổi mức. Có cấu hình nhưng thiếu mốc là `STALE`, không có cấu hình là `NOT_CONFIGURED`.
+- **Lớp 2** · [ops_symbol_freshness](../dbt/models/ops/ops_symbol_freshness.sql) chỉ xét nến đã đóng. `latest_ts` vẫn là giờ mở. Với Binance và OKX 1d, `lag_hours` tính từ **00:00 UTC hôm sau**, khi kỳ đã kết thúc. Binance 1h vẫn tính từ giờ mở và DefiLlama từ 00:00 UTC ngày nhận snapshot. Số giờ nguyên phải vượt ngưỡng mới đổi mức. Có cấu hình nhưng thiếu mốc là `STALE`, không có cấu hình là `NOT_CONFIGURED`.
 - **Đọc kết quả** · [ops_quality_summary](../dbt/models/ops/ops_quality_summary.sql) trả `HEALTHY` khi không có chuỗi stale. Vẫn có thể có WARN, giá hai sàn lệch nhau hoặc khoảng trống lịch sử. Watchdog kiểm thêm tuổi lần đánh giá và bản công bố. Lịch sử hồi cứu không làm mới mốc snapshot.
 
+**Nến ngày** · Lúc 10:00 UTC ngày 28/12, nến 27/12 đã đóng 10 giờ nên là `FRESH`. Nếu nến gần nhất là 26/12 thì độ trễ là 34 giờ (`WARN`), còn 25/12 là 58 giờ (`STALE`). Nạp lại cùng nến cũ không làm giảm độ trễ. Khi thiếu đúng một kỳ, hệ thống vẫn cho phép chờ đến hết giờ thứ 30 sau lần đóng gần nhất.
 
-**Ví dụ** · Lúc 09:00 UTC, ETH đã có nến 08:00, BTC dừng ở 05:00. Nếu nguồn vừa được nạp, lớp 1 có thể đạt. BTC có độ trễ 4 giờ nên vẫn là WARN. Nếu đến 10:00 không có thêm nến BTC thì độ trễ là 5 giờ và trạng thái đổi thành STALE.
+**Nến giờ** · Lúc 09:00 UTC, ETH đã có nến 08:00, BTC dừng ở 05:00. Nếu nguồn vừa được nạp, lớp 1 có thể đạt. BTC có độ trễ 4 giờ nên vẫn là WARN. Nếu đến 10:00 không có thêm nến BTC thì độ trễ là 5 giờ và trạng thái đổi thành STALE.

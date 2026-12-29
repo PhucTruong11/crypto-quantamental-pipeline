@@ -10,7 +10,7 @@ Dự án phân tích **50 tài sản crypto thuộc 5 nhóm ngành**. Binance cu
 
 **Đã triển khai local** · Airflow điều phối Hourly, Daily và lịch sử DefiLlama qua Docker. Python lưu phản hồi nguồn và ghi Parquet. Cosmos điều phối dbt trên DuckDB. Sau khi kiểm tra, bộ công bố chuyển các view PostgreSQL sang phiên bản mới. [QuantVision](web/README.md) và [Streamlit](dashboard/README.md) dùng chung [hợp đồng đọc](dashboard/data.py). Cả hai cũng có thể mở bản sao Parquet riêng.
 
-**Kiểm chứng local ngày 28/12/2026** · Lịch sử DefiLlama có 4.500 khóa từ 29/09 đến 27/12 UTC, gồm 3.510 khóa có dữ liệu và 3.317 khóa đủ ba chỉ số. Sau lượt Hourly, cả 186 chuỗi được cấu hình đều đạt độ mới. Xem [nhật ký](HISTORY.md) và [hướng dẫn toàn hệ thống](docs/full-system-walkthrough.md).
+**Kiểm chứng local ngày 28/12/2026** · [Lượt 12:00 UTC](docs/batch-runtime-20261228.md#chạy-thật-sau-tối-ưu--1200-utc-ngày-28122026) chạy Hourly và Daily nối tiếp, scheduler tắt. Sau publish, 186 chuỗi đạt độ mới và 14 chuỗi ngoài cấu hình. Hai cảnh báo dữ liệu còn mở liên quan đến 15 cặp giá và 18 ngày thiếu snapshot. Lịch sử DefiLlama riêng có 4.500 khóa từ 29/09 đến 27/12 UTC, gồm 3.510 khóa có dữ liệu và 3.317 khóa đủ ba chỉ số. Xem [nhật ký](HISTORY.md) và [hướng dẫn toàn hệ thống](docs/full-system-walkthrough.md).
 
 **Các mốc đo trước đó trong tháng 12/2026**
 
@@ -34,7 +34,7 @@ Dự án phân tích **50 tài sản crypto thuộc 5 nhóm ngành**. Binance cu
 | Dòng giao dịch mua chủ động tập trung ở đâu và khi nào? | Tính `taker_buy_ratio`, giá trị giao dịch trung bình từ quote volume/trade count và nhóm giờ UTC theo phiên Á–Âu–Mỹ. | `feature_orderflow_1h` |
 | Tài sản nào nổi bật trong cùng nhóm ngành? | Xếp hạng percentile theo momentum, taker flow, liquidity, low volatility, fees và Fee/TVL. Trả kèm `data_completeness` và trạng thái `RANKED`, `PARTIAL`, `NOT_RANKABLE`. | `screener_score` |
 | Số liệu đang xem mới đến đâu và đáng tin cậy đến mức nào? | Theo dõi freshness, khoảng thiếu, khóa trùng, mã stale, đối soát nến `1h`/`1d` và Binance/OKX. | `pipeline_health`, màn hình Data Quality & Pipeline Ops |
-| Mã nào vừa xuất hiện nến 5 phút có giá hoặc volume bất thường? | Phase 2 đối chiếu nến đóng với baseline 7 ngày do batch công bố, lưu loại tín hiệu và thời điểm phát hiện. | Live 5m Anomaly Radar, `realtime_alerts` |
+| Mã nào đủ mức nền 7 ngày? | Radar so số nến giờ có dữ liệu với cửa sổ 168 giờ, kèm tỷ trọng mua. | `asset_baseline_7d` |
 
 Danh mục trong [seed](dbt/seeds/dim_asset_universe.csv) gồm Layer1, Layer2, DeFi, Infrastructure và Payments/Meme. Các chỉ tiêu TVL, phí và doanh thu được áp dụng theo đặc điểm từng tài sản. Giá trị thiếu được giữ cùng lý do và độ phủ để người xem diễn giải kết quả. Thiết kế screener và các câu hỏi nghiệp vụ chi tiết nằm trong [tài liệu yêu cầu](docs/requirements.md).
 
@@ -48,7 +48,7 @@ Danh mục trong [seed](dbt/seeds/dim_asset_universe.csv) gồm Layer1, Layer2, 
 
 [![Deployment & Runtime Topology — cụm WSL2 Docker Data & Batch (trái) <-> Storage Spine LAKE_URI (giữa) <-> cụm Serving, Web UI, AI/ML Harness, CI/CD & Observability (phải).](docs/diagrams/c4-suite/04-deployment-and-runtime-topology.png)](docs/diagrams/c4-suite/04-deployment-and-runtime-topology.svg)
 
-Hai sơ đồ trên cập nhật đầy đủ trạng thái hiện hành (**Batch Medallion, Cosmos 23 node, DefiLlama 90d, PostgreSQL Serving WAP & QuantVision đã chạy local**; radar trực tiếp 5 phút, AI/ML Harness và Cloud Phase 3 được gắn nhãn riêng là kế hoạch).
+Hai sơ đồ ghi lại thiết kế trước đây. Luồng 5 phút đã nghỉ. Batch Hourly và Daily vẫn chạy theo cấu hình hiện có khi được kích hoạt. P5 thử Kafka sau Raw trên kho riêng. Cloud và Harness còn ở bước kế hoạch.
 
 **Bộ sơ đồ C4 đầy đủ ([c4-suite](docs/diagrams/c4-suite/README.md)):** [01 Overview (SVG)](docs/diagrams/c4-suite/01-platform-overview.svg) · [02 System Master](docs/diagrams/c4-suite/02-system-architecture-overview.svg) · [02a Layers 1–2](docs/diagrams/c4-suite/02a-system-architecture-layers-1-2.svg) · [02b Layer 3 Serving & Ops](docs/diagrams/c4-suite/02b-system-architecture-layer-3-serving-web-ops.svg) · [03 Table Lineage (50+ bảng)](docs/diagrams/c4-suite/03-medallion-and-wap-table-lineage.svg) · [04 Deployment Topology](docs/diagrams/c4-suite/04-deployment-and-runtime-topology.svg) · [05 WAP Sequence & ERD](docs/diagrams/c4-suite/05-wap-sequence-and-erd.md) · [Tất cả sơ đồ](docs/diagrams/README.md)
 
@@ -59,14 +59,14 @@ Hai sơ đồ trên cập nhật đầy đủ trạng thái hiện hành (**Batc
 | Biến đổi dữ liệu | dbt đọc Bronze qua bốn view. Silver chuẩn hóa và giữ lịch sử mã rời danh mục. Gold tạo chỉ tiêu orderflow, tương quan với BTC, screener và baseline 7 ngày. |
 | Kiểm định và công bố | Cổng Write–Audit–Publish kiểm khóa, độ mới và đối soát giữa nguồn. Khi test mức lỗi thất bại, người dùng tiếp tục đọc bản đã công bố gần nhất. |
 | Serving và phân tích | FastAPI phục vụ QuantVision. Streamlit đọc riêng. Hai giao diện chỉ đọc Serving hoặc bản preview được chọn trước. |
-| Radar 5 phút · kế hoạch | Đã có baseline 7 ngày, cấu hình broker và giao diện. Luồng WebSocket → Redpanda → detector → cảnh báo còn ở bước thiết kế. |
+| [Batch + Kafka](tasks/batch-kafka-plan.md) | P5 · Airflow điều phối batch, Kafka chỉ mang tham chiếu Raw bất biến. Web [Radar](http://127.0.0.1:3001/#radar) dùng mức nền theo giờ. |
 | Điều phối, state và vận hành | Airflow/Cosmos điều phối batch. PostgreSQL lưu version danh mục, run log và watermark sau khi Bronze đã ghi bền vững. Docker, CI, watchdog và backup hỗ trợ các lớp trên. |
 
-[Thiết kế luồng dữ liệu](docs/architecture.md) · [Mô hình dbt](docs/dbt_medallion_design.md) · [Hợp đồng realtime](docs/kafka_streaming_design.md) · [Triển khai local và cloud](docs/deployment.md)
+[Thiết kế luồng dữ liệu](docs/architecture.md) · [Mô hình dbt](docs/dbt_medallion_design.md) · [Kế hoạch Kafka](tasks/batch-kafka-plan.md) · [Triển khai local và cloud](docs/deployment.md)
 
 ### Lộ trình 3–6 tháng
 
-Theo [roadmap P0–P7](tasks/roadmap.md), bước tiếp theo là kiểm phục hồi, thử [Radar nến đóng 5 phút](tasks/phase2-streaming-plan.md) và chuẩn bị [Oracle Cloud, với AWS Lightsail dự phòng](docs/deployment.md#4-cloud-staging--phase-3-dự-kiến). Cloud vẫn ở bước đánh giá. Mục tiêu 0 USD phụ thuộc quota và tải đo được.
+Xem [hai lượt chạy thật, tài nguyên và đối soát Serving](docs/batch-runtime-20261228.md). P5 đã qua thử nghiệm replay cô lập. [Roadmap](tasks/roadmap.md) tiếp tục đánh giá chi phí và phục hồi trước khi thử [AWS](docs/deployment.md) trong khoảng 4–5 tháng nếu đủ ngân sách. Diễn tập chuyển cloud trước khi hết credit.
 
 [AI/ML Harness](docs/ai_ml_harness.md) có hai nhánh dự kiến. Copilot giải thích số liệu từ Serving và dẫn chứng theo phiên bản. Nhánh nghiên cứu kiểm tra khả năng dự báo ngoài mẫu bằng dữ liệu đã có tại từng thời điểm. Chỉ tiêu nghiệm thu nằm trong từng kế hoạch.
 

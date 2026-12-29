@@ -46,8 +46,9 @@ Theo [kế hoạch](plan.md). Các bước dưới đây dành cho lần triển
 - [x] Triển khai đủ 6 DAG `crypto_quant_*` dùng `BudgetDockerOperator` (gồm Cosmos 23 node, History riêng cho DefiLlama 90 ngày, `publish_hourly`/`publish_daily`, `watchdog --check-serving`, `maintenance` SHA-256).
 - [ ] Chạy nghiệm thu tự động liên tục 24–48h có lịch thật để đo SLA/p95 và mức RAM đỉnh.
 
-### Chặng 5 · Phase 2 — Streaming Radar nến 5 phút *(Đã chốt kế hoạch)*
-- [ ] Triển khai theo [tasks/phase2-streaming-plan.md](phase2-streaming-plan.md) (`S1 → S4`: `003_realtime_alerts.sql`, `ws-producer`, `anomaly-detector`, DLQ, outbox webhook) và bật tab Radar live.
+### Chặng 5 · Batch + Kafka
+- [x] [P5 · Thử Claim-Check sau Raw](batch-kafka-plan.md) trên đích cô lập, đối soát và [đo tài nguyên](../docs/batch-runtime-20261228.md).
+- [ ] Đo nhiều lượt Hourly trên cùng hạ tầng, tách thời gian nạp, audit, Cosmos và công bố. Kiểm p95 và bộ nhớ khả dụng trước khi bật lịch.
 
 ### Chặng 6 · Phase 3 — Cloud Promotion & Chụp DefiLlama liên tục
 - [ ] Tách tác vụ chụp DefiLlama `00:15 UTC` lên host luôn bật để không mất ngày snapshot khi tắt máy cá nhân; đưa Storage/Postgres lên Cloud và chốt Case Study với số đo p95 thật.

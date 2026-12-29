@@ -3,6 +3,13 @@ x-crypto-project: &project
     CRYPTO_QUANT_HOST_ROOT: ${CRYPTO_QUANT_HOST_ROOT:?Use platform.ps1}
   volumes:
     - ${CRYPTO_QUANT_REPO:?Use platform.ps1}/infra/dags:/opt/airflow/dags/crypto_quant:ro
+    # Cosmos reads the seed during DAG parsing, before the dbt container exists.
+    - type: bind
+      source: ${CRYPTO_QUANT_REPO:?Use platform.ps1}/dbt/seeds/dim_asset_universe.csv
+      target: /app/dbt/seeds/dim_asset_universe.csv
+      read_only: true
+      bind:
+        create_host_path: false
 services:
   airflow-api-server: *project
   airflow-scheduler: *project

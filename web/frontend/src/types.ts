@@ -43,7 +43,6 @@ export interface Snapshot {
   defi_history?: {symbol:string; day:string; tvl:Metric; fees:Metric; revenue:Metric; fees_30d:Metric; revenue_30d:Metric;
     tvl_status:string; fees_status:string; revenue_status:string}[]
   options?: {currency:string; expiry:string; strike:number; side:string; as_of:string; oi:Metric; iv:Metric; underlying:Metric}[]
-  alerts?: {symbol:string; bar_ts:string; alert_type:string; severity:string; close_price:Metric; rvol_vs_7d:Metric; detected_at:string}[]
   ops?: {dataset:string; symbol:string; watermark_utc:string|null; run_status:string; published_at:string|null}[]
 }
 export interface PageProps {

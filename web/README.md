@@ -52,7 +52,7 @@ Dùng khi cổng 3000 đang trống và Docker đã chạy. Từ gốc repo, ch�
 
 Dùng **Ctrl+K** hoặc **⌘+K** để tìm mã, tên tài sản hoặc trang. Gõ `du lieu`, dùng ↑ ↓ chọn trang rồi nhấn Enter. Bấm sao để theo dõi mã. Trên điện thoại, thanh dưới mở nhanh Tổng quan, Biểu đồ, Bộ lọc, Quant và Hệ thống.
 
-Hàng tab dưới tiêu đề chuyển giữa các trang cùng nhóm. Trên màn hình hẹp, vuốt ngang hoặc dùng mũi tên. Trong **Quyền chọn**, đổi tab vẫn giữ mã và ngày đáo hạn. Chọn **Tất cả** để trở về bố cục đầy đủ của Quyền chọn hoặc Radar.
+Hàng tab dưới tiêu đề chuyển giữa các trang cùng nhóm. Trên màn hình hẹp, vuốt ngang hoặc dùng mũi tên. Trong **Quyền chọn**, đổi tab vẫn giữ mã và ngày đáo hạn. Chọn **Tất cả** để trở về bố cục đầy đủ của Quyền chọn.
 
 - **Tổng quan** dùng ngày chốt giá UTC. Nhấn một thẻ chỉ số để xem phân tích liên quan. Danh sách theo dõi có biểu đồ 14 ngày và cột thay đổi 1 ngày.
 - **Bản đồ thị trường** tô màu theo lợi suất 1, 7 hoặc 30 ngày. Diện tích ô không biểu thị vốn hóa. Tỷ lệ cạnh tên ngành cho biết số mã có lợi suất trên tổng số mã. Chuyển sang **Xếp hạng** để so sánh trung bình không trọng số, số mã tăng trên số mã có dữ liệu và mã dẫn đầu. Nhấn mã để mở hồ sơ.
@@ -60,7 +60,7 @@ Hàng tab dưới tiêu đề chuyển giữa các trang cùng nhóm. Trên màn
 - **[Bộ lọc](http://127.0.0.1:3000/#screener)** lưu theo tên trên trình duyệt, gồm từ khóa, ngành, trạng thái xếp hạng, tùy chọn chỉ xem mã theo dõi và thứ tự sắp xếp. Danh sách theo dõi luôn lấy theo lựa chọn hiện tại. **[Hồ sơ tài sản](http://127.0.0.1:3000/#asset)** hiển thị điểm theo thang 100 và thứ hạng trong ngành. `PARTIAL` nghĩa là mới có một phần yếu tố.
 - **Phân tích** có ma trận tương quan giữa ngành, DeFi, so sánh tối đa 5 mã và dòng tiền theo giờ. Lợi suất tích lũy dùng giá đóng cửa đầu kỳ của từng mã. Kỳ 30 ngày cần 31 giá. Ngày thiếu giá chung sẽ ngắt đường. Chỉ số DeFi có ngày quan sát riêng và có thể khác ngày dùng chấm điểm. Dấu — biểu thị thiếu dữ liệu, số 0 là giá trị thật.
 - **Quyền chọn** dùng ảnh chụp Deribit theo BTC hoặc ETH và ngày đáo hạn. OI trễ 8 giờ theo hợp đồng dữ liệu hiện tại. IV là phần trăm. Nếu bản sao thiếu quyền chọn, web hiện trạng thái thiếu nguồn.
-- **Radar** chỉ hiển thị tín hiệu 5 phút từ bảng cảnh báo của Serving. Đủ 168 giờ cho đường cơ sở chưa chứng minh có nguồn cảnh báo.
+- **Radar theo giờ** đọc `asset_baseline_7d` từ Serving hoặc preview. READY cần 120/168 giờ có nến. Liên kết cũ `#pulse` mở trang Radar. Chọn 24 giờ, 72 giờ hoặc 7 ngày trên biểu đồ. Tỷ trọng mua so với trung bình 7 ngày và dòng tiền ròng USDT lấy từ `feature_orderflow_1h`. Sáu mã lệch nhiều nhất được xếp theo trị tuyệt đối của chênh lệch điểm phần trăm. Chỉ so các mã READY cùng giờ cuối, có nến và khối lượng dương. Chọn một mã để đổi biểu đồ.
 
 ## Hệ thống
 
@@ -71,7 +71,9 @@ Trên máy tính, rê chuột lên **Hệ thống** ở thanh điều hướng h
 - [Luồng dữ liệu](http://127.0.0.1:3000/#pipeline) mở bằng **Bản đồ hệ thống**. Chọn từng nút để xem phản hồi gốc ở Raw, tệp Parquet và view ở Bronze, bảng chuẩn hóa ở Silver. Danh mục CSV đi qua `snap_dim_asset` đến `dim_asset` ở Silver.
 - Rê chuột hoặc dùng Tab để tô sáng một tuyến. Lăn chuột tại điểm cần xem hoặc dùng **− / +** để thu phóng. Kéo, vuốt hoặc dùng mũi tên trên màn hình nhỏ để di chuyển. **Vừa khung** hiện đủ bảy cột. Nhấn **↑ Bản đồ hệ thống** để quay lại nút vừa chọn.
 - Chọn **Xếp hạng & ngành** để xem các đầu vào của `screener_score`. Từ thẻ bên trái, chọn `feature_orderflow_1h` rồi lần về `stg_ohlcv_1h`. Thẻ giữa giải thích bước đang xem, hai bên là các phụ thuộc trực tiếp. Với luồng nạp, thanh tám bước cho phép chuyển tầng.
-- Các nhánh phụ tách riêng đối soát sau ghi, dữ liệu lỗi, dbt Ops và nguồn tùy chọn. `ops_quality_summary` là tổng hợp nội bộ của dbt. Trang Chất lượng đọc số liệu đối soát từ `fact_price_daily`. Quyền chọn trong preview có đường xuất riêng từ Deribit. Cảnh báo 5 phút và trạng thái nạp chỉ đọc từ Serving.
+- Các nhánh phụ tách riêng đối soát sau ghi, dữ liệu lỗi, dbt Ops và nguồn tùy chọn. `ops_quality_summary` là tổng hợp nội bộ của dbt. Trang Chất lượng đọc số liệu đối soát từ `fact_price_daily`. Quyền chọn trong preview có đường xuất riêng từ Deribit. Trạng thái nạp chỉ đọc từ Serving.
+
+Trong **Từ Raw đến Bronze**, chuyển Batch ↔ P5 để xem outbox, topic, kiểm tra checksum và khi nào consumer xác nhận offset. **Xem số đo P5** dẫn tới biểu đồ Hourly/Daily. Đây là [trung vị replay ngày 28/12](../docs/batch-runtime-20261228.md), chỉ đo Raw đến Bronze. CPU cộng worker và broker theo từng lượt trước khi lấy trung vị. RAM broker hiển thị riêng.
 
 Hai chế độ **Nạp từ API** và **Phát lại Raw** chỉ minh họa đường đi, không gửi lệnh chạy. Số dòng và mốc UTC thuộc cửa sổ dashboard. Sơ đồ mô tả quan hệ giữa các bước, không báo tiến độ chạy. Nút tạm dừng áp dụng cho cả bản đồ và nhánh chi tiết. Khi thiết bị yêu cầu giảm chuyển động, hiệu ứng tự tắt.
 

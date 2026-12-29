@@ -49,11 +49,12 @@ combined as (
     from active_assets a
     left join bn_1h h on a.symbol = h.symbol
 
+    -- Nến ngày của cả hai sàn có cùng biên đóng 00:00 UTC hôm sau, latest_ts vẫn là giờ mở.
     union all
     select
         a.symbol, a.sector, 'binance_ohlcv_1d' as dataset, true as is_configured,
         d.latest_ts, d.latest_ingested_at,
-        datediff('hour', d.latest_ts, {{ reference_utc() }}) as lag_hours,
+        datediff('hour', d.latest_ts + interval '24 hours', {{ reference_utc() }}) as lag_hours,
         30 as warn_hours, 48 as stale_hours
     from active_assets a
     left join bn_1d d on a.symbol = d.symbol
@@ -62,7 +63,7 @@ combined as (
     select
         a.symbol, a.sector, 'okx_ohlcv_1d' as dataset, a.has_okx as is_configured,
         o.latest_ts, o.latest_ingested_at,
-        datediff('hour', o.latest_ts, {{ reference_utc() }}) as lag_hours,
+        datediff('hour', o.latest_ts + interval '24 hours', {{ reference_utc() }}) as lag_hours,
         30 as warn_hours, 48 as stale_hours
     from active_assets a
     left join okx_1d o on a.symbol = o.symbol

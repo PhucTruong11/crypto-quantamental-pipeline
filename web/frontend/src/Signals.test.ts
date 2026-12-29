@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
-import { dailyCheck, flowTotals, Health, optionTerm, Radar } from './Signals'
+import { dailyCheck, flowTotals, Health, optionTerm, Radar, radarLeaders } from './Signals'
 import { flowWindow } from './market'
 import { dbtParents, lineage, sourceStats } from './Pipeline'
 import { atlas } from './FlowMap'
@@ -26,7 +26,7 @@ test('lineage matches direct dbt references in each mapped model',()=>{
 test('system map resolves every branch, with distinct preview and Serving inputs',()=>{
   for(const preview of [true,false]){
     const data={preview,bars:[],assets:[],defi:[],sectors:[],matrix:[],snapshot_days:[],baseline:[],
-      quality:[],exceptions:[],release:'2026-12-23',options:[],alerts:[],ops:[]}
+      quality:[],exceptions:[],release:'2026-12-23',options:[],ops:[]}
     const {columns,extra}=atlas(data)
     for(const [path,source] of sourceStats(data).entries()){
       const [origin,raw,bronze,silver]=columns.slice(0,4).map(column=>column.find(tile=>tile.path===path&&tile.row!==2)!)
@@ -42,7 +42,8 @@ test('system map resolves every branch, with distinct preview and Serving inputs
       for(const step of tile.steps) expect(nodes[step],tile.id).toBeDefined()
       for(const parent of Object.values(parents).flat()) expect(nodes[parent],parent).toBeDefined()
       expect(parents.options).toEqual(preview?['deribit']:[])
-      expect(parents.read.includes('alerts')).toBe(!preview)
+      expect(parents.read).not.toContain('alerts')
+      expect(parents.read).toContain('asset_baseline_7d')
       expect(parents.read).not.toContain('ops_quality_summary')
       expect(parents.read).not.toContain('feature_orderflow_1h')
     }
@@ -125,12 +126,25 @@ test('a missing date, invalid OHLCV and absent OKX close are different issues', 
     .toEqual({ missing: 1, invalid: 2, unpaired: 1, spreads: 1 })
 })
 
-test('a READY baseline cannot substitute for a missing five-minute feed', () => {
-  const baseline = [{ symbol: 'BTC', last_hour: first.bar_ts, bars: 120, status: 'READY', buy: 0 }]
-  const unavailable = renderToStaticMarkup(createElement(Radar, { data: { baseline } }))
-  const empty = renderToStaticMarkup(createElement(Radar, { data: { baseline, alerts: [] } }))
-  expect(unavailable).toContain('Chưa kết nối nguồn cảnh báo')
-  expect(unavailable).toContain('120 / 168')
-  expect(unavailable).not.toContain('Chưa ghi nhận cảnh báo')
-  expect(empty).toContain('Chưa ghi nhận cảnh báo')
+test('Radar uses the hourly baseline without an alert feed', () => {
+  const baseline = [{symbol:'BTC',last_hour:first.bar_ts,bars:120,status:'READY',buy:0}]
+  const html = renderToStaticMarkup(createElement(Radar, {data:{baseline},symbol:'BTC',onSymbol:()=>{}}))
+  expect(html).toContain('120 / 168')
+  expect(html).toContain('Đường cơ sở 7 ngày')
+  expect(html).not.toContain('5 phút')
+})
+
+test('Radar compares aligned hours in percentage points, preserving zero buys and excluding missing metrics',()=>{
+  const symbols=['BTC','ETH','A','B','C','D','E','F']
+  const base=symbols.map(symbol=>({symbol,last_hour:second.bar_ts,bars:168,status:'READY',buy:.5}))
+  const flow=symbols.map(symbol=>({...second,symbol,sell:25}))
+  flow[1].sell=100
+  flow[2].volume=0
+  flow[3].is_missing=true
+  base[4].status='WARMUP'
+  base[5].last_hour=first.bar_ts
+  flow[6].bar_ts=first.bar_ts
+  expect(radarLeaders(base,[...flow.slice(0,7),{...flow[7],sell:null}]))
+    .toEqual([{symbol:'ETH',delta:-50},{symbol:'BTC',delta:25}])
+  expect(radarLeaders(base,[])).toEqual([])
 })

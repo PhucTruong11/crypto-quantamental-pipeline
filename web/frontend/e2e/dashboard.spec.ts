@@ -141,7 +141,7 @@ test('watchlist, chart type, symbol search, settings and source state', async ({
   await page.keyboard.press('Escape')
   await expect(page.locator('.wave')).toHaveCount(0)
   await page.goto('/#radar')
-  await expect(page.getByText('Chưa kết nối nguồn cảnh báo 5 phút')).toBeVisible()
+  await expect(page.getByText('Đường cơ sở 7 ngày · 1H')).toBeVisible()
 })
 
 test('analysis controls work across pages', async ({ page })=>{
@@ -175,12 +175,12 @@ test('missing optional data and unavailable sources stay distinct', async ({page
     const snapshot = await (await route.fetch()).json()
     delete snapshot.flow
     delete snapshot.options
-    snapshot.alerts = []
+    snapshot.baseline = []
     snapshot.preview = false
     await route.fulfill({json:snapshot})
   })
   await page.goto('/#radar')
-  await expect(page.getByText('Chưa ghi nhận cảnh báo trong bản dữ liệu này.')).toBeVisible()
+  await expect(page.getByText('Chưa có dữ liệu đường cơ sở.')).toBeVisible()
   await page.goto('/#flow')
   await expect(page.getByText('Chưa có dữ liệu dòng lệnh')).toBeVisible()
   await page.goto('/#options')

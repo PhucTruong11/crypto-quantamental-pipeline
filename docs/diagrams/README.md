@@ -2,7 +2,9 @@
 
 **Bộ sơ đồ hiện hành ([C4 Architecture Suite](c4-suite/README.md)):** [01 Overview](c4-suite/01-platform-overview.png) · [02 System Master](c4-suite/02-system-architecture-overview.png) · [02a Layers 1–2](c4-suite/02a-system-architecture-layers-1-2.png) · [02b Layer 3 Serving & Ops](c4-suite/02b-system-architecture-layer-3-serving-web-ops.png) · [03 Table Lineage](c4-suite/03-medallion-and-wap-table-lineage.png) · [04 Deployment Topology](c4-suite/04-deployment-and-runtime-topology.png) · [05 WAP Sequence & ERD](c4-suite/05-wap-sequence-and-erd.md)
 
-## 1. Bộ sơ đồ hiện hành — C4 Architecture Suite (`c4-suite/`)
+**Đọc sơ đồ theo phiên bản.** Các poster ngày 27/12 còn nhánh 5 phút đã nghỉ. Xem [kiến trúc batch](../architecture.md) và [luồng được kiểm chứng ngày 28/12](../batch-runtime-20261228.md) trước khi dùng sơ đồ để vận hành.
+
+## 1. Bộ sơ đồ — C4 Architecture Suite (`c4-suite/`)
 
 Bộ 6 poster SVG/PNG sắc nét cùng tài liệu Sequence & ERD phản ánh đúng trạng thái sau PR #36–#38 (Serving WAP chạy local, DefiLlama 90 ngày, Watchdog `--check-serving`, QuantVision 20 màn hình):
 

@@ -3,8 +3,6 @@ from datetime import date, datetime
 from decimal import Decimal
 from math import isfinite
 
-import pyarrow.parquet as pq
-
 PRICE_DAYS = 730
 MAX_BARS = PRICE_DAYS * 100
 
@@ -53,8 +51,6 @@ OPTIONAL = {
                order by bar_ts, symbol limit 16801""",
     "options": """select currency, expiry, strike, side, as_of, oi, iv, underlying
                   from serving.option_chain where currency in ('BTC', 'ETH') limit 10001""",
-    "alerts": """select symbol, bar_ts, alert_type, severity, close_price, rvol_vs_7d, detected_at
-                 from serving.realtime_alerts order by detected_at desc limit 100""",
     "ops": """select dataset, symbol, watermark_utc, run_status, published_at
               from serving.pipeline_health order by dataset, symbol limit 500""",
     "hourly_days": """select symbol, bar_date as day, hours, net_by_hour, net, volume, trades
@@ -98,16 +94,18 @@ def read_serving(db):
         if "screener_score" not in tables:
             return {}
         queries = dict(QUERIES)
-        for key, table in [("alerts", "realtime_alerts"), ("ops", "pipeline_health"),
+        for key, table in [("ops", "pipeline_health"),
                            ("flow", "feature_orderflow_1h"), ("options", "option_chain"),
                            ("hourly_days", "feature_orderflow_daily"),
                            ("defi_history", "fact_defillama_history")]:
             if table in tables:
                 queries[key] = OPTIONAL[key]
-        return {name: records(cur.execute(sql).fetchall()) for name, sql in queries.items()}
+        return {name: records(cur.execute(sql)) for name, sql in queries.items()}
 
 
 def read_preview(folder):
+    import pyarrow.parquet as pq
+
     extra = [k for k in ("flow", "options", "hourly_days", "defi_history") if (folder / f"{k}.parquet").is_file()]
     return {key: records(pq.ParquetFile(folder / f"{key}.parquet").read().to_pylist())
             for key in [*QUERIES, *extra]}

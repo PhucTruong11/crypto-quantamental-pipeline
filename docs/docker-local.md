@@ -10,8 +10,7 @@ Airflow, Cosmos và PostgreSQL 16 dùng chung với `airflow-platform`. Project 
 | Lake | `file:///data/lake` trong container. Đường dẫn host tùy theo cách chạy, xem bảng dưới |
 | QuantVision | [Serving 3001](http://127.0.0.1:3001) · [Preview 3000](http://127.0.0.1:3000) · [Hướng dẫn](../web/README.md) |
 | Streamlit | [Dashboard Serving](http://127.0.0.1:8502) qua reader. Có thể [xem thử Gold local](../dashboard/README.md) trên cổng 8503. |
-| Redpanda | `crypto-quant-redpanda:9092` trên Docker network, profile `streaming` |
-| Topic | `raw.kline_5m` có 3 partition, 3 ngày / 256 MiB; `dlq.kline_5m` có 1 partition, 14 ngày. Replication 1 cho broker local |
+| Redpanda | `crypto-quant-redpanda:9092` trên Docker network, profile `kafka` |
 
 ## Xác định đúng bộ dữ liệu
 
@@ -64,7 +63,7 @@ limit 1;
 |---|---|---|
 | Image | Dockerfile cài dependency rồi copy `src`, `config`, SQL, dbt và runtime vào `/app`. Tiến trình chạy bằng user `quant`. | Sửa SQL hoặc Python trên host cần build lại image nếu chạy bản copy bên trong container. dbt chạy trực tiếp bằng venv thì đọc file host. |
 | Container | Một lần chạy image. Entrypoint đọc settings rồi chuyển cho lệnh được truyền. Mặc định chạy `check.py`. | Xóa container làm mất file chỉ nằm ở lớp ghi tạm. Dữ liệu cần giữ phải ở mount. |
-| Service và profile | `runtime` thuộc `tools`, `ui` thuộc `ui`, Redpanda thuộc `streaming`. Runtime và UI dùng chung image, khác lệnh và quyền. | Chọn dịch vụ theo nhu cầu. Xem `mem_limit`, `memswap_limit`, `cpus`, `pids_limit` trước khi chạy đồng thời. |
+| Service và profile | `runtime` thuộc `tools`, `ui` thuộc `ui`, Redpanda thuộc `kafka`. Runtime và UI dùng chung image, khác lệnh và quyền. | Chọn dịch vụ theo nhu cầu. Xem `mem_limit`, `memswap_limit`, `cpus`, `pids_limit` trước khi chạy đồng thời. |
 | Bind mount | `./.local/lake:/data/lake` và `./.local/duckdb:/data/duckdb` nối thư mục host với container. `:ro` giới hạn ghi từ container. | Kiểm đường dẫn bên trái khi lake trống. Thay đường dẫn host có thể làm cùng đường dẫn trong container trỏ sang bộ khác. |
 | Named volume | `broker-data` lưu dữ liệu Redpanda, Docker quản lý vị trí. | Khi dừng broker phải giữ volume. Tránh lệnh dọn volume để xử lý lỗi kết nối. |
 | Network và port | UI lắng nghe 8501 trong container, host mặc định dùng 8502. Runtime gọi warehouse qua DNS nội bộ. | `localhost` trong runtime trỏ về runtime. Kiểm network trước khi đổi mật khẩu hay vai trò. |
@@ -112,6 +111,27 @@ flowchart LR
 | Runtime không kết nối được warehouse | DNS → port → login → quyền schema | Tách lỗi phân giải host, từ chối kết nối, identity guard và thiếu quyền. Giữ nguyên role trong lúc chẩn đoán. |
 | UI mở được nhưng không có số liệu | [ui.py](../infra/runtime/ui.py) → [hợp đồng đọc](../dashboard/data.py) | Kiểm reader nhìn thấy các bảng Gold trong `serving` và chúng có cùng ngày chốt. Mặc định không chuyển sang dữ liệu xem thử khi lỗi. |
 
+### Checksum seed khi Cosmos nạp DAG
+
+Cosmos 1.15.1 đọc trực tiếp `/app/dbt/seeds/dim_asset_universe.csv` khi dựng đồ thị Hourly và Daily. [Overlay](../infra/platform.overlay.yaml) gắn riêng [CSV của Crypto](../dbt/seeds/dim_asset_universe.csv) ở chế độ chỉ đọc cho các tiến trình Airflow nạp DAG. Task dbt vẫn dùng bản trong image. Khi đổi seed, tạo lại manifest và build runtime từ cùng phiên bản rồi chạy `tests/unit/test_airflow_dags.py` để kiểm tra tính nhất quán. DAG Hourly cần image có lệnh `audit --verify-cache`. Dựng lại bằng `docker compose --profile tools build runtime` trước khi dùng DAG mới trên máy còn image cũ.
+
+Kiểm tra overlay và nạp DAG trong container CLI tạm khi scheduler đang tắt. `PYTHONPATH` giúp CLI tìm được `crypto_quant` và `budget_docker`. Xác nhận có cả hai DAG và log không còn cảnh báo checksum.
+
+```powershell
+./platform.ps1 config --quiet
+./platform.ps1 run --rm --no-deps -e PYTHONPATH=/opt/airflow/dags airflow-dag-processor dags list --local
+```
+
+Container đang chạy chỉ nhận mount mới sau khi tạo lại. Khi được phép và đã kiểm tra toàn platform không còn công việc chờ hoặc đang chạy theo `ONBOARDING.md`, áp dụng [lệnh cập nhật dịch vụ](#bật-các-thành-phần-cần-dùng) cho các dịch vụ đang bật. Giữ scheduler tắt nếu hiện đang tắt.
+
+### Bộ nhớ và cache dbt cho batch
+
+Profile `dev` dùng một thread và đặt `memory_limit` của DuckDB ở mức 384 MB. Đây là ngân sách của bộ quản lý bộ nhớ DuckDB. Python, Arrow và các cấp phát khác vẫn chịu trần container của platform. Nếu cần đổi khi chạy dbt trực tiếp, đặt `DBT_DUCKDB_MEMORY_LIMIT` trong môi trường tiến trình. Khi sửa profile cho DAG, build lại image runtime trước khi chạy.
+
+Các task Cosmos dùng chung cache phân tích trong `/data/duckdb/.dbt-target/dbt_hourly` hoặc `dbt_daily` dưới khóa ghi DuckDB. Chỉ dùng thư mục cục bộ tin cậy, không đưa cache và SQL biên dịch vào Git. dbt vẫn thực thi model và test. Đổi `--vars` như mốc UTC sẽ khiến dbt phân tích lại. Các task Cosmos tắt xuất JSON, giữ log trong Airflow. `refresh_ops_hourly` dùng chung target của nhóm giờ dưới cùng khóa. Freshness và History vẫn dùng target tạm.
+
+Nếu nghi cache lỗi, chờ tất cả writer dừng, đổi tên riêng thư mục cache của DAG liên quan rồi chạy lại trong cửa sổ được phép. Không di chuyển file DuckDB hoặc thay đổi watermark. Khi so tài nguyên, cố định cutoff, ghi riêng thời gian API và số lần phân tích toàn bộ, đối chiếu khóa và giá trị Serving sau mỗi lượt.
+
 ### Vì sao 1 GiB cho runtime vẫn có thể thiếu?
 
 Giới hạn là cho cả tiến trình và các thư viện bên trong. [Writer](../src/common/lake_writer.py) giữ hàng cũ và khóa mới khi merge, tạo bảng Arrow rồi tạo buffer Parquet nén. Kích thước file sau nén trên đĩa không đại diện bộ nhớ đỉnh. Ở khâu khác, runner có thể giữ nhiều nhóm ngày trước khi ghi.
@@ -155,7 +175,7 @@ python infra/init_env.py
 python -B infra/register.py
 python infra/provision.py
 docker compose --profile tools build runtime
-docker compose --profile tools --profile ui --profile streaming config --quiet
+docker compose --profile tools --profile ui --profile kafka config --quiet
 ./platform.ps1 config --quiet
 ```
 
@@ -170,6 +190,16 @@ docker compose --profile tools run --rm --no-deps runtime
 ./platform.ps1 run --rm --no-deps airflow-scheduler dags test crypto_quant_platform_check
 python -B ../airflow-platform/check_resources.py
 ```
+
+### Chạy hai batch khi scheduler tắt
+
+1. Kiểm `./platform.ps1 config --quiet`, resource audit, import DAG, trạng thái pause, hàng đợi và task đang chạy trên toàn platform. Kiểm tra client SQL và writer ngoài Airflow. Chỉ chạy khi đã được giao đúng cửa sổ, scheduler tắt và không có writer khác. Giữ nguyên pool, khóa và giới hạn Docker.
+2. Chốt H là biên giờ UTC đã đóng gần nhất, D là 00:00 UTC cùng ngày. Ghi lại release hiện tại, watermark và RAM nền. Dùng `./platform.ps1 run --rm --no-deps airflow-scheduler dags test -c <JSON> <dag_id>` với JSON đã được serialize thành **một đối số**. Service này chỉ cung cấp container CLI dùng một lần. Lệnh ghi lake, state, DuckDB và Serving thật.
+3. Với `crypto_quant_batch_hourly`, truyền `cutoff_utc=H`. Chờ kiểm tra và publish hoàn tất. Đọc lại bản hiện hành bằng reader, kiểm nến mở H−1 giờ và khóa mã/giờ. Nếu thất bại, dừng chuỗi và kiểm report, khóa, watermark và release trước khi tính chuyện chạy lại.
+4. Với `crypto_quant_batch_daily`, truyền `cutoff_utc=D` và `as_of_utc=H`. Đối chiếu ngày D−1, liên kết Hourly, thời điểm đánh giá Ops và nguồn snapshot. DAG History có lịch riêng. Không gọi lại khi chỉ kiểm hai batch.
+5. Đọc lại `/api/dashboard` sau vòng cache 60 giây. Kiểm tra scheduler, pause, task còn treo, OOM và restart. Xem [kết quả và cách đo](batch-runtime-20261228.md).
+
+Khi mở repo trong VS Code, [cấu hình workspace](../.vscode/settings.json) giới hạn Power User for dbt ở `dbt/`. Giữ bản sao kiểm thử ngoài thư mục này. Nếu thư mục hợp lệ bị đổi tên, cập nhật allowlist trước khi mở lại, vì extension 0.74.2 bỏ qua đường dẫn không tồn tại.
 
 ### Ingestion Phase 1A
 
@@ -213,15 +243,8 @@ docker run --rm --network laplaptech-lab --memory 1024m --memory-swap 1024m --cp
 
 Kết nối `project_warehouse` chỉ đọc Serving. Muốn xem tình trạng nạp từ phía reader, dùng `serving.pipeline_health`. Khi kiểm Parquet đã có, xem [hướng dẫn Bronze](dbt/README.md#2-bronze-đọc-parquet-như-thế-nào).
 
-### Profile streaming và RAM
+### Broker Kafka tùy chọn
 
-Khi bật toàn bộ Airflow, baseline theo policy là 7424/8192 MiB, đã tính pool task và headroom. Redpanda một mình dùng hết 768 MiB còn lại. Kiểm tra cả các service tùy chọn của project khác trước khi bật. Lệnh dưới đây chuyển từ UI của Crypto sang broker và giữ nguyên dữ liệu topic sau khi dừng.
+Redpanda vẫn có giới hạn 768 MiB và 1 CPU. Cấu hình được kiểm bằng `docker compose --profile kafka config --quiet`. Batch hiện hành không cần broker đang chạy. Khi toàn bộ Airflow dùng ngân sách 7.424/8.192 MiB, riêng Redpanda đã chiếm phần dự phòng còn lại, chưa tính worker và web. Kiểm ngân sách thực trước mọi thử nghiệm.
 
-```powershell
-docker compose --profile ui stop ui
-docker compose --profile streaming up -d --wait redpanda
-./infra/topics.ps1
-docker compose --profile streaming stop redpanda
-```
-
-Để dừng riêng UI, dùng `docker compose --profile ui stop ui`. Khi cần dừng dịch vụ chung, kiểm tra và chờ các tác vụ đang chạy kết thúc theo quy trình của platform. Hourly và Daily đã có DAG riêng. Producer và detector 5 phút còn ở [bước thiết kế](kafka_streaming_design.md).
+Các worker nến 5 phút đã nghỉ. Giữ nguyên volume broker, dữ liệu tại `.local/stream-5m` và bảng PostgreSQL lịch sử trên máy cũ. Không dùng topic cũ để nhận việc batch. Xem [kế hoạch và cách phục hồi](../tasks/batch-kafka-plan.md).
