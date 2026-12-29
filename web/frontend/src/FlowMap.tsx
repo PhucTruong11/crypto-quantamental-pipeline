@@ -5,6 +5,7 @@ import { Activity, Archive, ArrowLeftRight, Boxes, ChartCandlestick, ChartNoAxes
 import { t } from './i18n'
 import { num } from './format'
 import { motionAllowed } from './motion'
+import { SlidingTabs } from './SectionTabs'
 import type { Snapshot } from './types'
 import './flow-map.css'
 
@@ -144,6 +145,44 @@ function useMapZoom(){
   return {scroller,board,scale,initial,min,max,resize,fit:()=>setZoom('fit'),start,pan,end}
 }
 
+function RawHandoff(){
+  const [pilot,setPilot]=useState(false)
+  const [focus,pick]=useState(1)
+  const steps=[
+    {name:'Raw', note:'manifest.jsonl', icon:Archive, info:'Mỗi lần nạp Hourly hoặc Daily lưu phản hồi gốc, cửa sổ UTC và danh sách tệp.'},
+    ...(pilot?[
+      {name:'Outbox',note:'PostgreSQL',icon:Database,info:'Lưu ID và checksum trong cùng giao dịch với trạng thái bàn giao. Phát lại đúng bản Raw khi còn sự kiện chờ.'},
+      {name:'Redpanda',note:'raw.ready.v1',icon:RadioTower,info:'Kafka chỉ chuyển tham chiếu tới manifest. Nếu chưa có ACK, dừng trước Bronze và giữ nguyên watermark.'},
+      {name:'Consumer',note:'SHA-256',icon:ShieldCheck,info:'Đối chiếu ID, manifest và từng phản hồi Raw. Nếu thiếu tệp hoặc sai checksum, gửi lỗi tới raw.dlq.v1.'},
+    ]:[{name:'Kiểm tra',note:'SHA-256',icon:ShieldCheck,info:'Đọc trực tiếp Raw, kiểm nguồn và checksum từng phản hồi trước khi ghi Bronze.'}]),
+    {name:'Bronze',note:'Parquet',icon:Boxes,info:'Gộp dữ liệu theo khóa, kiểm trùng và đối soát phân vùng trước khi cập nhật tiến độ.'},
+    {name:'Watermark',note:pilot?'DB → offset':'PostgreSQL',icon:Clock3,info:pilot?
+      'Ghi watermark và kết quả trước khi xác nhận offset. Khi phát lại, kết quả đã ghi giúp tránh ghi Bronze lần nữa.':
+      'Ghi trạng thái theo mã và tập dữ liệu. Batch mặc định hoạt động khi broker tắt.'},
+  ]
+  return <div className="handoff">
+    <div className="signal-controls">
+      <h3>{t('Từ Raw đến Bronze')}</h3>
+      <SlidingTabs label={t('So sánh luồng ghi')}>
+        {[false,true].map(mode=><button key={String(mode)} className={pilot===mode?'active':''}
+          aria-pressed={pilot===mode} onClick={()=>{setPilot(mode);pick(mode?2:1)}}>
+          {t(mode?'P5 · Thử nghiệm':'Batch · Mặc định')}
+        </button>)}
+      </SlidingTabs>
+    </div>
+    <div className="handoff-path">
+      {steps.map(({name,note,icon:Icon},i)=><button key={name} aria-pressed={i===focus} onClick={()=>pick(i)}>
+        <Icon size={17}/><b>{t(name)}</b><small>{note}</small>
+      </button>)}
+    </div>
+    <div className="handoff-info" aria-live="polite"><b>{t(steps[focus].name)}</b>
+      <span>{t(steps[focus].info)}</span>
+      {pilot&&<a className="text-link" href="#operations">{t('Xem số đo P5')} →</a>}
+    </div>
+    <small>{t('Sơ đồ minh họa. Chọn nhánh chỉ thay đổi cách xem, không bật Kafka hay lịch Airflow.')}</small>
+  </div>
+}
+
 export function FlowMap({data,paused,control,onOpen,selected='',clear}:Props) {
   const {columns,extra}=atlas(data)
   const [hover,setHover]=useState('')
@@ -214,5 +253,6 @@ export function FlowMap({data,paused,control,onOpen,selected='',clear}:Props) {
       </div>
     </div>
     <div className="atlas-extra" role="group" aria-label={t('Nhánh bổ sung')}>{extra.map(button)}</div>
+    <RawHandoff/>
   </section>
 }

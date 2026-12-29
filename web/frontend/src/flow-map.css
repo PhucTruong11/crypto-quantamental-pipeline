@@ -60,6 +60,28 @@ html .page .panel.flow-atlas {padding:0;overflow:hidden}
 .atlas-board[data-tracing=true] g[data-lit=false] {opacity:.24}
 .atlas-links g[data-lit=true] path {opacity:1}
 .atlas-extra {--ink:var(--gold);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:14px var(--pad);border-top:1px solid var(--line)}
+.handoff {padding:20px var(--pad);border-top:1px solid var(--line)}
+.handoff h3 {font-size:16px}
+.handoff-path {display:flex;gap:clamp(18px,3vw,48px);margin:18px 0}
+.handoff-path button {position:relative;flex:1;min-width:0;display:grid;gap:6px;justify-items:start;
+  padding:14px;border:1px solid var(--line);border-radius:12px;font-size:13px;background:color-mix(in srgb,var(--bg) 38%,transparent)}
+.handoff-path svg,.handoff-info b {color:var(--gold)}
+.handoff-path button:is(:hover,[aria-pressed=true]) {border-color:var(--gold);background:color-mix(in srgb,var(--gold) 8%,transparent)}
+.handoff-path button+button:before {content:'';position:absolute;right:100%;top:50%;height:2px;width:clamp(18px,3vw,48px);
+  background:linear-gradient(to right,transparent 25%,var(--gold) 48%,transparent 55%) 0 0/200% 100%,var(--line)}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=off]) .flow-atlas[data-paused=false] .handoff-path button+button:before {animation:handoff 2s linear infinite}
+}
+@keyframes handoff {from {background-position:100% 0} to {background-position:-100% 0}}
+.handoff-info {display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;font-size:13px;margin-bottom:10px;line-height:1.6}
+.handoff-info a {margin-left:auto}
+.handoff small {color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+@media(max-width:960px){
+  .handoff-path {flex-direction:column;gap:12px}
+  .handoff-path button {grid-template-columns:20px 1fr auto;align-items:center;padding:10px 12px}
+  .handoff-path button+button:before {width:12px;top:-8px;left:16px;transform:rotate(90deg)}
+  .handoff-info {gap:6px}
+}
 .atlas-extra .atlas-node {position:static;transform:none;height:52px;background:color-mix(in srgb,var(--bg) 33%,transparent);border-color:var(--line)}
 .atlas-extra .atlas-node b {font-size:12px}
 .atlas-extra .atlas-node>svg:first-child {background:none;padding:0;width:16px}

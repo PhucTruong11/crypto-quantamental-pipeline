@@ -590,6 +590,36 @@ function feedWindow(times:(string|null)[] = []) {
   } : {first:'',latest:''}
 }
 
+// Frozen Docker replay measurements, not telemetry from the current environment.
+function ReplayCost(){
+  const [daily,setDaily]=useState(false)
+  const measurements = daily ? [[4.556,5.447],[260.7,267.5],[2.554,2.984]] :
+    [[2.748,3.061],[157.5,164.6],[1.515,1.738]]
+  return <section className="panel replay-cost">
+    <div className="panel-head">
+      <h2><Activity size={18}/>P5 · {t('Chi phí phát lại Raw')}</h2>
+      <SlidingTabs label={t('So sánh theo kỳ')}>
+        {[false,true].map(mode=><button key={String(mode)} className={mode===daily?'active':''}
+          aria-pressed={mode===daily} onClick={()=>setDaily(mode)}>{mode?'Daily':'Hourly'}</button>)}
+      </SlidingTabs>
+    </div>
+    <p className="signal-info">{t('Thử nghiệm Docker ngày 28/12/2026 · 50 mã · Trung vị 3 lần chạy. Không phải số liệu trực tiếp.')}</p>
+    <div className="cost-plots">
+      {measurements.map(([before,after],i)=><div key={i}>
+        <b>{t(['Thời gian chạy','RAM đỉnh worker','CPU worker và broker'][i])} · {['s','MiB','CPU-s'][i]}</b>
+        {[before,after].map((v,j)=><div key={j}>
+          <span>{j?'P5':'Batch'}</span><i><i style={{width:(v/Math.max(before,after))*100+'%'}}/></i>
+          <strong>{num(v,i===1?1:3)}</strong>
+        </div>)}
+      </div>)}
+    </div>
+    <div className="ops-checks">
+      <small>Redpanda · {daily?'173.2':'173.4'} MiB {t('sau lượt chạy, tính riêng với RAM worker.')}</small>
+      <small>{t('Chỉ đo Raw → Bronze. CPU broker là ước tính. Không gồm gọi API, dbt và publish.')}</small>
+    </div>
+  </section>
+}
+
 export function Operations({data,readAt}:{data:Snapshot; readAt:number}) {
   const probe=useQuery({queryKey:['web-health'],queryFn:checkApi,retry:false})
   const [dataset,select]=useState('')
@@ -627,6 +657,7 @@ export function Operations({data,readAt}:{data:Snapshot; readAt:number}) {
       <div className="kpi"><label>{t('Baseline sẵn sàng')}</label><strong>{baseline.length?baseline.filter(row=>row.status==='READY').length+' / '+baseline.length:'—'}</strong>
         <small>asset_baseline_7d</small></div>
     </div>
+    <ReplayCost/>
     <Board id="operations">
       <section className="panel">
         <div className="panel-head">

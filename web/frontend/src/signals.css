@@ -35,6 +35,13 @@
 .radar-scale {position:relative;height:6px;background:var(--line);border-radius:3px}
 .radar-scale:before {content:'';position:absolute;left:50%;top:-4px;height:14px;border-left:1px solid var(--muted)}
 .radar-scale i {position:absolute;height:100%;background:currentColor;border-radius:3px}
+.cost-plots {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,4vw,62px);margin:22px 0;font-size:13px}
+.cost-plots>div>div {display:grid;grid-template-columns:46px 1fr 52px;gap:10px;align-items:center;margin-top:12px;color:var(--muted)}
+.cost-plots>div>div:last-child {color:var(--gold)}
+.cost-plots strong {text-align:right;font-variant-numeric:tabular-nums}
+.cost-plots i {display:block;height:7px;border-radius:5px;background:var(--line)}
+.cost-plots i i {background:currentColor;transition:width .32s ease}
+@media(max-width:850px){.cost-plots {grid-template-columns:1fr}}
 .signal-inline { display: inline-flex; gap: 8px; vertical-align: middle; }
 .signals td .signal-inline { flex-wrap: nowrap; font-weight: 550; }
 .signal-info, .signal-message p, .signal-controls { font-size: 13px; line-height: 1.65; }
