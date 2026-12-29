@@ -1,5 +1,7 @@
 # Python ingestion · Từ HTTP đến Raw, Bronze và watermark
 
+[Đối soát thực tế ngày 28/12](batch-runtime-20261228.md) phân biệt khóa mới, dòng làm mới metadata và snapshot được dùng lại. [Thử nghiệm P5](../tasks/batch-kafka-plan.md) dùng cùng hợp đồng Raw trên kho riêng.
+
 [Mục lục](README.md) · [Trình tự ghi](#trình-tự-một-lượt-ghi) · [Thử validator](#thử-xung-đột-a-a-b-ngay-trong-bộ-nhớ) · [Xem Raw BTC](#xem-raw-btc) · [CLI và replay](#cli-và-replay) · [Docker](docker-local.md#ingestion-phase-1a) · [Bài tiếp theo về dbt](dbt/README.md)
 
 **Mục tiêu** — Giải thích được một dòng Bronze đến từ request nào, lý do chỉ có một dòng dù API trả nhiều lần và cách tiếp tục sau khi máy tắt. Khi đọc code, tách ba việc ra giấy. Lấy gì từ mạng? Giữ bằng chứng nào trên đĩa? Khi nào được ghi tiến độ?
@@ -449,11 +451,15 @@ Business hash loại trường `_...`. Receipt/run có thể đổi nên checksu
 | State | `rows` và `rows_written` | `rows` đếm dòng được nhận. `rows_written` bằng `inserted + changed + metadata_refreshed` theo mã trên các partition đã ghi thành công. `skipped` là bản cũ hoặc giống hệt. `unmerged` là dòng chưa xử lý xong do lỗi. |
 | Độ mới | Chất lượng lô và độ trễ hiện tại | `stale_hours` theo config tại lúc capture, archive cũ dùng 3 giờ. `freshness[dataset][symbol].lag_intervals` so lần ghi nhận mới nhất trong Bronze với nến vừa đóng theo UTC hoặc ngày nhận snapshot. Replay lịch sử có thể thành công và vẫn trễ. |
 
-**Kiểm toán độc lập.** Lệnh `audit` luôn đọc lại Bronze, trả mã khác 0 khi thiếu lake, dataset hiện diện nhưng trống, sai partition hoặc trùng khóa. Chỉ kiểm các dataset có trong lake, không mặc định phải đủ cả bốn khi mới chạy hourly. Đối chiếu thêm danh mục và khoảng ngày kỳ vọng để phát hiện mất hẳn một dataset hoặc thiếu ngày.
+**Kiểm toán độc lập.** Daily và lệnh `audit` mặc định đọc lại toàn bộ Bronze, trả mã khác 0 khi thiếu lake, dataset hiện diện nhưng trống, sai partition hoặc trùng khóa. Chỉ kiểm các dataset có trong lake, không mặc định phải đủ cả bốn khi mới chạy hourly. Đối chiếu thêm danh mục và khoảng ngày kỳ vọng để phát hiện mất hẳn một dataset hoặc thiếu ngày.
 
-**Tái sử dụng audit.** Khi chạy job, writer kiểm SHA-256 của từng file. File đổi được kiểm tiếp theo nội dung nghiệp vụ. Nếu chỉ đổi metadata thì giữ kết quả cũ. Đổi dữ liệu nghiệp vụ hoặc tập ngày sẽ tính lại toàn dataset bằng thứ tự khóa toàn cục. SQLite tạm sắp xếp hàng trên đĩa khi cần. `audit_stats` đếm partition riêng biệt cần đọc nội dung và partition tái sử dụng. Mọi lượt vẫn đọc byte của file để kiểm checksum.
+**Kiểm tra sau ingest Hourly.** Bước lấy mới chỉ hỏi metadata của sàn có trong phạm vi nạp. Hourly kiểm tra Binance và bỏ lệnh hỏi danh sách cặp OKX. Replay vẫn xác minh mọi phản hồi trong manifest cũ. Sau khi writer kiểm dữ liệu, task `audit_bronze` chạy `audit --verify-cache` trên mount chỉ đọc. Task kiểm checksum của cache, so tập dataset, phân vùng và SHA-256 của mọi file Parquet với kết quả writer. Đọc tối đa bốn file cùng lúc. Thiếu cache, sai checksum hoặc tập file thay đổi đều chặn bước tiếp theo. Kiểm toán độc lập và xử lý nguyên nhân trước khi chạy lại ingest cùng cutoff để writer tạo lại cache.
 
-**Phục hồi.** `.bronze-audit-v1.json` là cache dẫn xuất tại gốc lake. Thiếu cache hoặc sai checksum sẽ tính lại. Khi nghi ngờ, chạy `audit` độc lập trước. Nếu cần tạo lại cache, dừng writer của đúng project và đổi tên file cache để giữ bản đối chứng trước lượt kế tiếp. Không thay đổi `.lake-id`, Raw hay watermark. Khi quay lại phiên bản cũ, lưu ý `rows_written` cũ đếm đầu vào, kết quả lịch sử không được sửa hồi tố.
+**Tái sử dụng audit.** Writer kiểm SHA-256 từng file. Nếu chỉ đổi metadata thì giữ kết quả cũ. Thay đổi dữ liệu nghiệp vụ hoặc thêm ngày sẽ tính lại toàn dataset theo thứ tự khóa toàn cục. SQLite tạm sắp xếp hàng trên đĩa khi cần. `audit_stats` đếm phân vùng đã đọc nội dung và phân vùng tái sử dụng.
+
+**Mất phân vùng.** Khi còn cache hợp lệ, writer kiểm tra các ngày sắp ghi trước khi merge. Nếu file đã kiểm trước đó biến mất, dừng để tránh dựng lại cả ngày bằng cửa sổ lookback ngắn. Sau merge, audit chặn cả ngày hoặc dataset bị mất ngoài cửa sổ. Giữ cache cũ khi audit không hợp lệ. Khôi phục đầy đủ từ bản sao đã đối soát, kiểm tra độc lập rồi thử lại cùng cutoff. Không xóa cache để bỏ qua lỗi. Nếu không có cache hợp lệ, phải dùng nguồn đối chứng khác để phát hiện thiếu lịch sử.
+
+**Phục hồi.** `.bronze-audit-v1.json` là cache dẫn xuất tại gốc lake. Chỉ writer tính lại khi thiếu cache hoặc sai checksum. Khi nghi ngờ, chạy `audit` độc lập trước. Nếu cần tạo lại cache, dừng writer của đúng project và đổi tên file cache để giữ bản đối chứng trước lượt kế tiếp. Không thay đổi `.lake-id`, Raw hay watermark. Khi quay lại phiên bản cũ, lưu ý `rows_written` cũ đếm đầu vào, kết quả lịch sử không được sửa hồi tố.
 
 ## Test và bằng chứng
 
@@ -513,3 +519,11 @@ Watermark Binance 1h tiến 07:00 → 10:00 UTC ngày 13/12 rồi giữ nguyên 
 Giới hạn phép đo gồm một lượt mỗi cửa sổ mỗi bản, ảnh hưởng độ trễ mạng và phạm vi 5 mã. Initial chậm hơn do chi phí khởi tạo và kiểm tra bổ sung. Chưa chạy DAG end-to-end. Scheduler chung thực tế đang bật lúc kiểm tra và được giữ nguyên. Toàn bộ test dùng lake cùng PostgreSQL riêng, container đã dọn sau khi xuất kết quả. Dữ liệu chính không được cập nhật.
 
 Bằng chứng cục bộ tại DE_Foundation/tmp/stock-review/live13 gồm benchmark.md, verification.log, run.py, check.py và out/{before,after}/state-evidence.txt. Các file này ngoài gói Git, không đưa Raw, credentials hay log chi tiết lên GitHub.
+
+## P5 · Bàn giao sau Raw
+
+CLI yêu cầu `--claim-check`, `--lake-uri` riêng và `--state-table-prefix` bắt đầu bằng `p5_`. Chỉ nhận Hourly, Daily hoặc replay trọn archive. Dùng [image thử nghiệm](../infra/runtime/Dockerfile.kafka), hai topic `raw.ready.v1` và `raw.dlq.v1` trên partition 0. ACK phải trả offset không âm, kể cả offset 0. Không có ACK hợp lệ thì dừng.
+
+Nếu bị ngắt, xem archive đang chờ trong outbox của kho thử. Phát lại đúng archive, cùng lake và prefix. Nếu đã lưu kết quả cùng watermark, consumer chỉ hoàn tất bước xác nhận offset. Khi chưa có kết quả, consumer kiểm lại Raw và hợp nhất theo khóa. Lỗi dữ liệu trong bước xử lý vẫn làm lượt chạy thất bại sau khi gửi DLQ.
+
+[Phương án C](../tasks/batch-kafka-plan.md) dùng một manifest cho mỗi archive. Airflow tiếp tục quản lý việc gọi API. Replay đối chứng dùng kho riêng, giữ nguyên validator, khóa ghi và ranh giới Bronze. Offset chỉ phục vụ bàn giao.
