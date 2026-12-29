@@ -38,7 +38,7 @@ services:
       retries: 10
   redpanda:
     <<: *limits
-    profiles: [streaming]
+    profiles: [kafka]
     image: redpandadata/redpanda:v24.3.1
     command: [redpanda, start, --mode, dev-container, --smp, "1", --memory, 512M,
               --kafka-addr, internal://0.0.0.0:9092, --advertise-kafka-addr, internal://crypto-quant-redpanda:9092]
