@@ -6,10 +6,12 @@ import sys
 import types
 from datetime import UTC, datetime, timedelta
 from enum import Enum
+from hashlib import sha256
 from pathlib import Path
 
 import jinja2
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 DAGS_DIR = ROOT / "infra" / "dags"
@@ -349,6 +351,27 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
                 assert env["TZ"] == "UTC"
                 assert env["DBT_TARGET_PATH"] == "/tmp/target"
                 assert env["DBT_LOG_PATH"] == "/tmp/logs"
+
+
+def test_cosmos_parsers_can_checksum_the_runtime_seed(monkeypatch):
+    dags, _, _ = _load_dags(monkeypatch)
+    overlay = yaml.safe_load((ROOT / "infra/platform.overlay.yaml").read_text(encoding="utf-8"))
+    for period in ("daily", "hourly"):
+        group = dags[f"crypto_quant_batch_{period}"].task_groups[f"dbt_{period}"]
+        manifest = json.loads(group.project_config.manifest_path.read_text(encoding="utf-8"))
+        seed = manifest["nodes"]["seed.crypto_quant.dim_asset_universe"]
+        path = seed["original_file_path"]
+        # dbt hashes normalized text, whereas Cosmos opens the CSV itself.
+        content = (ROOT / "dbt" / path).read_text(encoding="utf-8").strip()
+        assert sha256(content.encode()).hexdigest() == seed["checksum"]["checksum"]
+        for service in ("airflow-api-server", "airflow-scheduler", "airflow-dag-processor"):
+            assert {
+                "type": "bind",
+                "source": "${CRYPTO_QUANT_REPO:?Use platform.ps1}/dbt/" + path,
+                "target": (group.execution_config.dbt_project_path / path).as_posix(),
+                "read_only": True,
+                "bind": {"create_host_path": False},
+            } in overlay["services"][service]["volumes"]
 
 
 @pytest.mark.parametrize("period,count", [("daily", 23), ("hourly", 9)])
