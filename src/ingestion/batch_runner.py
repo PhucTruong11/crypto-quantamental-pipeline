@@ -12,7 +12,7 @@ from src.common.lake_writer import LocalLakeWriter, atomic_write, json_bytes
 from src.common.lock import project_write_lock
 from src.common.logging import log_event
 from src.common.rate_limit import request_hook
-from src.ingestion.audit import audit_lake, freshness, invalid
+from src.ingestion.audit import audit_lake, freshness, invalid, read_cache
 from src.ingestion.schemas import CANDLE_ARROW_SCHEMA, DEFILLAMA_ARROW_SCHEMA
 from src.ingestion.validator import fundamental_row, validate_candles
 from src.ingestion.universe import build_snapshot, context_snapshot, save_snapshot
@@ -273,6 +273,13 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
             except Exception as exc:
                 report["errors"].append({"symbol": symbol, "dataset": "defillama_daily", "reason": str(exc)})
                 stage_rows(asset, "defillama_daily", [], DEFILLAMA_ARROW_SCHEMA, (), {"reason": str(exc)}, "error")
+    # A lookback may cover only the last few hours of a previously complete day.
+    previous = read_cache(cfg.lake_root / ".bronze-audit-v1.json")
+    for dataset, day in groups:
+        partition = f"dt={day}"
+        if partition in previous.get(dataset, {}).get("files", {}):
+            if not (cfg.lake_root / "bronze" / dataset / partition / "part-0.parquet").is_file():
+                raise ValueError(f"Missing audited Bronze partition: {dataset}/{partition}")
     failed_datasets = set()
     report["partition_merges"] = {}
     committed = defaultdict(Counter)

@@ -3,6 +3,7 @@ import hashlib
 import json
 import sqlite3
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 
@@ -73,11 +74,41 @@ def file_hash(path):
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
+def file_hashes(paths):
+    # Overlap bind-mount reads only. Keep the business digest in global key order.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return {p.parent.name: digest for p, digest in zip(paths, pool.map(file_hash, paths), strict=True)}
+
+
 def partition_hash(path):
     digest = hashlib.sha256()
     for _, body in partition_rows(path):
         digest.update(body)
     return digest.hexdigest()
+
+
+def bronze_partitions(root):
+    for dataset in sorted((root / "bronze").glob("*")):
+        if dataset.is_dir():
+            yield dataset, [day / "part-0.parquet" for day in sorted(dataset.glob("dt=*")) if day.is_dir()]
+
+
+def verify_audit(root):
+    """Verify the locked writer's audit against all current files, without updating it."""
+    previous = read_cache(root / ".bronze-audit-v1.json")
+    if not previous:
+        raise ValueError("Missing or invalid Bronze audit cache")
+    result = {}
+    for dataset, paths in bronze_partitions(root):
+        if dataset.name not in previous:
+            raise ValueError(f"Unaudited dataset: {dataset.name}")
+        old = previous[dataset.name]
+        if not paths or old["files"] != file_hashes(paths):
+            raise ValueError(f"Bronze partitions changed after ingestion: {dataset.name}")
+        result[dataset.name] = old["summary"]
+    if result.keys() != previous.keys():
+        raise ValueError("Missing audited Bronze dataset")
+    return result
 
 
 def audit_lake(root, *, reuse=False, stats=None, latest=None):
@@ -86,12 +117,11 @@ def audit_lake(root, *, reuse=False, stats=None, latest=None):
     previous = read_cache(cache) if reuse else {}
     current, result = {}, {}
     reused = scanned = 0
-    for dataset in sorted((root / "bronze").glob("*")):
-        if not dataset.is_dir():
-            continue
-        paths = [day / "part-0.parquet" for day in sorted(dataset.glob("dt=*")) if day.is_dir()]
-        files = {path.parent.name: file_hash(path) for path in paths} if reuse else {}
+    for dataset, paths in bronze_partitions(root):
+        files = file_hashes(paths) if reuse else {}
         old = previous.get(dataset.name)
+        if old and old["files"].keys() - files.keys():
+            raise ValueError(f"Missing audited Bronze partition: {dataset.name}")
         # A newer receipt changes the file but may leave every business row identical.
         # Never combine per-day hashes to approximate the globally ordered SHA-256.
         same_days = old and old["files"].keys() == files.keys()
@@ -108,7 +138,9 @@ def audit_lake(root, *, reuse=False, stats=None, latest=None):
             latest[dataset.name] = times
         if reuse and not invalid(summary):
             current[dataset.name] = {"files": files, "partitions": partitions, "summary": summary, "latest": times}
-    if reuse and current != previous:
+    if previous.keys() - result.keys():
+        raise ValueError("Missing audited Bronze dataset")
+    if reuse and len(current) == len(result) and current != previous:
         atomic_write(cache, json_bytes({"datasets": current, "sha256": hashlib.sha256(json_bytes(current)).hexdigest()}))
     if stats is not None:
         stats.update(reused_partitions=reused, scanned_partitions=scanned)

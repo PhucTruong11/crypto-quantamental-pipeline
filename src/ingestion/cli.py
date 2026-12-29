@@ -6,7 +6,7 @@ from pathlib import Path
 
 from src.common.config import PipelineConfig, lake_path
 from src.common.lake_writer import atomic_write, json_bytes
-from src.ingestion.audit import audit_lake, invalid
+from src.ingestion.audit import audit_lake, invalid, verify_audit
 from src.ingestion.batch_runner import run, validate_job
 from src.ingestion.state_store import StateStore, connect
 
@@ -23,6 +23,7 @@ def main(argv=None):
     parser.add_argument("--replay-run", type=Path)
     parser.add_argument("--source-lake", type=Path)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--verify-cache", action="store_true", help="Verify the writer's Bronze audit against every file")
     parser.add_argument("--claim-check", action="store_true", help="P5 Kafka handoff for an isolated p5_ scope")
     parser.add_argument("--inject-fault", choices=["before_bronze", "before_commit", "after_state"])
     parser.add_argument(
@@ -31,6 +32,8 @@ def main(argv=None):
         help="Re-fetch DefiLlama bulk fundamentals on daily runs even if today's UTC snapshot is already committed.",
     )
     args = parser.parse_args(argv)
+    if args.verify_cache and args.job != "audit":
+        parser.error("--verify-cache requires audit")
     if args.claim_check and not (args.job in {"hourly", "daily", "replay-from-raw"} and
                                  args.lake_uri and args.state_table_prefix.startswith("p5_")):
         parser.error("--claim-check requires an explicit isolated --lake-uri and p5_ state prefix")
@@ -46,7 +49,7 @@ def main(argv=None):
     cfg = PipelineConfig.load(args.symbols, args.lake_uri, args.state_table_prefix, archived_universe=archived)
     if args.job == "audit":
         try:
-            report = audit_lake(cfg.lake_root)
+            report = verify_audit(cfg.lake_root) if args.verify_cache else audit_lake(cfg.lake_root)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             parser.error(f"Cannot audit Bronze: {exc}")
     else:

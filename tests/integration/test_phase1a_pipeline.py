@@ -321,7 +321,77 @@ def test_noop_replay_verifies_once_and_cached_audit_detects_external_changes(tmp
     assert damaged["audit"] == audit_lake(tmp_path)
 
 
-@pytest.mark.parametrize("args", [["hourly", "--replay-run", "x"], ["daily", "--from", "2025-01-01"],
+def test_short_lookback_cannot_replace_a_lost_day(tmp_path):
+    cfg, state = config(tmp_path), MemoryState()
+    cfg.values["windows"]["hourly_lookback_hours"] = 1
+    with fixture_client([]) as client:
+        run(cfg, state, "hourly", datetime(1970, 1, 3, 6, tzinfo=UTC), client=client)
+        marks = state.marks.copy()
+        day = tmp_path / "bronze/binance_ohlcv_1h/dt=1970-01-03"
+        parked = day.rename(tmp_path / "parked")
+        end = datetime(1970, 1, 3, 7, tzinfo=UTC)
+        with pytest.raises(ValueError, match="Missing audited"):
+            run(cfg, state, "hourly", end, client=client)
+        assert state.marks == marks and not day.exists()
+        parked.rename(day)
+        recovered = run(cfg, state, "hourly", end, client=client)
+        assert recovered["audit"]["binance_ohlcv_1h"]["rows"] == 7
+        assert state.marks["BTC", "binance_ohlcv_1h"] == datetime(1970, 1, 3, 6, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("missing", ["day", "dataset"])
+def test_writer_cannot_certify_a_missing_bronze_partition(tmp_path, missing):
+    from src.ingestion.audit import audit_lake, verify_audit
+
+    with fixture_client([]) as client:
+        first = run(config(tmp_path), MemoryState(), "hourly", datetime(1970, 1, 3, 2, tzinfo=UTC), client=client)
+    cache = tmp_path / ".bronze-audit-v1.json"
+    original = cache.read_bytes()
+    dataset = tmp_path / "bronze/binance_ohlcv_1h"
+    target = dataset if missing == "dataset" else dataset / "dt=1970-01-02"
+    parked = target.rename(tmp_path / "parked")
+    with pytest.raises(ValueError, match="Missing audited"):
+        audit_lake(tmp_path, reuse=True)
+    assert cache.read_bytes() == original
+    parked.rename(target)
+    assert audit_lake(tmp_path, reuse=True) == verify_audit(tmp_path) == first["audit"]
+
+
+def test_hourly_verifies_every_bronze_file_without_rebuilding_audit(tmp_path, monkeypatch):
+    from src.ingestion import audit, cli
+
+    requests = []
+    with fixture_client(requests) as client:
+        report = run(config(tmp_path), MemoryState(), "hourly", datetime(1970, 1, 3, 2, tzinfo=UTC), client=client)
+    assert len(requests) == 2 and all("binance" in url for url in requests)
+    cache = tmp_path / ".bronze-audit-v1.json"
+    original = cache.read_bytes()
+    monkeypatch.setattr(audit, "scan_dataset", lambda *_: pytest.fail("unexpected Parquet decode"))
+    assert audit.verify_audit(tmp_path) == report["audit"]
+    args = ["audit", "--lake-uri", str(tmp_path), "--verify-cache"]
+    assert cli.main(args) == 0
+    assert cache.read_bytes() == original
+    file = next(tmp_path.rglob("*.parquet"))
+    content = file.read_bytes()
+    file.write_bytes(content[:-1] + b"!")
+    with pytest.raises(SystemExit, match="2"):
+        cli.main(args)
+    file.write_bytes(content)
+    assert cli.main(args) == 0
+    file.parent.rename(file.parent.with_name("other"))
+    with pytest.raises(ValueError, match="partition"):
+        audit.verify_audit(tmp_path)
+    file.parent.with_name("other").rename(file.parent)
+    file.parent.parent.rename(tmp_path / "moved")
+    with pytest.raises(ValueError, match="dataset"):
+        audit.verify_audit(tmp_path)
+    (tmp_path / "moved").rename(file.parent.parent)
+    cache.write_bytes(b"{}")
+    with pytest.raises(ValueError, match="cache"):
+        audit.verify_audit(tmp_path)
+
+
+@pytest.mark.parametrize("args", [["hourly", "--verify-cache"], ["hourly", "--replay-run", "x"], ["daily", "--from", "2025-01-01"],
                                  ["all", "--source-lake", "x"], ["audit", "--symbols", "BTC"],
                                  ["replay-from-raw", "--replay-run", "x", "--to", "2025-01-01"],
                                  ["backfill", "--dataset", "binance_1d", "--from", "2025-01-01T00:00Z",
