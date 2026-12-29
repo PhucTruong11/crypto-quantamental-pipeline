@@ -31,7 +31,8 @@ import { Wave } from './Wave'
 import { motionAllowed, useSlidingMarker } from './motion'
 import './motion.css'
 import './noir.css'
-import type { PageProps, Snapshot } from './types'
+import type { PageProps } from './types'
+import { fetchSnapshot, freshnessWarnings } from './snapshot'
 
 const pages = {
   overview: ['Tổng quan thị trường', 'Market overview', PanelTop, Overview],
@@ -273,10 +274,21 @@ function Appearance({prefs,update,editColors}:{prefs:Preferences;update:(change:
   </div>
 }
 
-async function fetchSnapshot({signal}:{signal:AbortSignal}):Promise<Snapshot> {
-  const response = await fetch('/api/dashboard',{signal})
-  if (!response.ok) throw new Error((await response.json()).detail)
-  return response.json()
+function FreshnessNotice({cutoffs}:{cutoffs:Record<string,string>}) {
+  const [now,setNow]=useState(Date.now)
+  useEffect(()=>{
+    const timer=window.setInterval(()=>setNow(Date.now()),30000)
+    return ()=>window.clearInterval(timer)
+  },[])
+  const issues=freshnessWarnings(cutoffs,now)
+  if (!issues.length) return null
+  return <p role="status" className="warning">
+    {t('Dữ liệu trễ hoặc thiếu mốc hợp lệ')} · {issues.map(scope=>{
+      const value=Date.parse(cutoffs[scope])
+      const stamp=Number.isFinite(value)?new Date(value).toISOString().slice(0,16).replace('T',' ')+' UTC':'—'
+      return scope.toUpperCase()+' '+stamp
+    }).join(' · ')}
+  </p>
 }
 
 function App() {
@@ -313,7 +325,8 @@ function App() {
     return ()=>window.removeEventListener('storage',syncWatchlist)
   },[])
   const {data,dataUpdatedAt,isFetching,isError,refetch,error} = useQuery({queryKey:['snapshot'],queryFn:fetchSnapshot,
-    retry:1,staleTime:60_000,refetchInterval:query=> query.state.data?.preview === false ? 60_000 : false})
+    select:result=>result.snapshot,
+    retry:1,staleTime:60_000,refetchInterval:query=> query.state.data?.snapshot.preview === false ? 60_000 : false})
   const [heading,kicker,,View] = pages[page]
   const section = sections.find(([,ids])=>ids.includes(page))
   const titles={settings:'Cài đặt',watch:'Danh sách theo dõi',search:'Tìm tài sản hoặc trang',colors:'Màu biểu đồ',
@@ -373,6 +386,7 @@ function App() {
       </div>
       {section && <SectionTabs key={section[0]} label={section[0]} selected={section[1].indexOf(page)}
         items={section[1].map(id=>[tabLabels[id]??pages[id][0],pages[id][2],id])}/>}
+      {!data.preview && <FreshnessNotice cutoffs={data.cutoffs??{}}/>}
       {isError && <p role="alert" className="warning">{t('Không thể làm mới. Đang hiển thị lần tải thành công gần nhất.')}</p>}
       {storageError && <p className="warning" role="alert">{t('Không thể lưu thay đổi. Bạn có thể mất thay đổi khi tải lại trang.')}</p>}
       <div className="page" key={page} onPointerDown={panTable} onPointerMove={e=>{

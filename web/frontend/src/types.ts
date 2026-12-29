@@ -27,6 +27,7 @@ export interface Asset {
   position: Metric
 }
 export interface Snapshot {
+  cutoffs?: Record<string,string>
   preview: boolean
   release: string
   bars: Bar[]
