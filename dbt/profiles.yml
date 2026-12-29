@@ -6,6 +6,7 @@ crypto_quant:
       path: "{{ env_var('DUCKDB_PATH', '/data/duckdb/crypto_quant.duckdb') }}"
       threads: 1
       settings:
+        parquet_metadata_cache: "{{ env_var('DBT_CACHE_PARQUET_METADATA', 'false') }}"
         memory_limit: "{{ env_var('DBT_DUCKDB_MEMORY_LIMIT', '384MB') }}"
     smoke:
       type: duckdb
