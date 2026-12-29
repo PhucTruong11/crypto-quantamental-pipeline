@@ -89,7 +89,9 @@ Các bằng chứng hạ tầng và dữ liệu có ngày riêng trong [HISTORY.
 
 ## 4. Cloud staging — Phase 3 dự kiến
 
-**Ưu tiên Oracle Cloud Infrastructure (OCI).** Mục tiêu là chạy 50 mã trong 3–6 tháng với chi phí hạ tầng bằng 0 USD nếu đủ điều kiện. Dùng một VM Linux, Docker Compose, Parquet trên volume bền vững, DuckDB và PostgreSQL. Phương án B là AWS Lightsail với cùng ứng dụng. Chọn một nhà cung cấp cho mỗi lần triển khai. Đây là [P2 trong roadmap](../tasks/roadmap.md), chưa có môi trường cloud hay workflow CD trong repo.
+**AWS trước, GCP hoặc OCI sau.** Dự kiến thử 4–5 tháng nếu đủ ngân sách. Xác minh chi phí và thời hạn thực trong tài khoản. Chuẩn bị sao lưu ngoài tài khoản, phục hồi và [diễn tập chuyển cloud](../tasks/batch-kafka-plan.md) khi vẫn còn credit. Bảng dưới là so sánh tại thời điểm lập kế hoạch.
+
+[Mốc đo local ngày 28/12](batch-runtime-20261228.md) gồm hai DAG nối tiếp với web và PostgreSQL hoạt động. Scheduler và broker đều tắt. Trước khi chọn máy cloud, đo lại với scheduler hoạt động, lưu lượng API đại diện, snapshot mới và tải của History. Đo cả tài nguyên hệ điều hành và thời gian chờ writer. Không dùng tổng RAM container trong một lần lấy mẫu làm dung lượng máy tối thiểu.
 
 ### So sánh cùng khối lượng công việc
 
@@ -107,28 +109,28 @@ Mốc tham khảo 27/12/2026, USD. Kiểm lại giá, quota, kiến trúc CPU v�
 
 ### Thành phần tối thiểu và phương án thay thế
 
-| Thành phần | A · OCI ưu tiên | B · AWS dự phòng |
+| Thành phần | OCI · phương án chuyển tiếp | AWS · thử trước |
 |---|---|---|
 | Máy và mạng | A1 Flex, VCN, subnet và quy tắc mạng. Thử ARM64 cho cả image lẫn thư viện native | Lightsail Linux, kiểm kiến trúc image, firewall và IP. Thử 8 GB trước nếu đáp ứng tải, chỉ nâng 16 GB khi duyệt chi phí |
 | Lưu trữ | Gợi ý 50 GB boot + 150 GB data, tối đa 5 volume backup trong hạn mức. Tài khoản Always Free-only sau trial có 20 GB Object Storage tổng cộng | Đĩa gói VM, dự toán snapshot và bản sao S3 hoặc tải về máy riêng trước khi bật |
-| Dịch vụ | PostgreSQL 16, Airflow + Cosmos, runtime Python/dbt, web-serving. Redpanda và worker sau nghiệm thu Radar | Giữ Compose và hợp đồng dữ liệu. Chưa cần RDS, MWAA, MSK hay Redshift |
+| Dịch vụ | PostgreSQL 16, Airflow + Cosmos, runtime Python/dbt, web-serving. Redpanda và worker sau nghiệm thu Kafka | Giữ Compose và hợp đồng dữ liệu. Chưa cần RDS, MWAA, MSK hay Redshift |
 | Lối vào | Chỉ mở web HTTPS qua reverse proxy có kiểm soát truy cập nếu cần public. Giới hạn SSH theo nguồn | Cùng chính sách. Giữ UI Airflow, DB, broker, Docker socket và công cụ quản trị trong mạng riêng |
 
-**Khi nào chuyển sang AWS?** Nếu OCI hết chỗ, image ARM không qua kiểm thử, API nguồn không khả dụng hợp lệ tại region hoặc VM không đạt tải sau tối ưu, thử cùng bộ kiểm trên AWS với ngân sách được duyệt. Nếu trần chi vẫn là 0 USD và không đủ quota, giữ local và báo phần thời gian không thu được dữ liệu. Không tự bật dịch vụ trả phí.
+**Điểm dừng.** Nếu ngân sách không đủ, thử trên local và giảm phạm vi trước khi đề xuất tài nguyên trả phí. Chỉ vận hành một writer khi đổi cloud.
 
 ### Khối lượng dữ liệu và giới hạn tài nguyên
 
 [Dự toán batch cũ](../tasks/airflow-web/storage.md) là 61,24 MB/ngày. [History lưu thêm lịch sử DeFi theo ngày chốt](../src/ingestion/defillama_history.py). Hai thư mục ngày 26 và 27/12/2026 lần lượt chiếm 39,51 và 43,73 MB. Giữ mọi phiên bản theo mẫu lớn hơn cho ra khoảng **105 MB/ngày**, tăng 9,45 GB trong 90 ngày, 18,9 GB trong 180 ngày và 38,3 GB trong 365 ngày. Cửa sổ hiển thị 90 ngày không giới hạn dung lượng Raw.
 
-- Số trên chưa gồm dung lượng ban đầu, PostgreSQL, OS, image, log, streaming, backup và chỗ trống khi rebuild. Đo riêng từng nhóm ít nhất 7 ngày, gồm cả retry. Dự báo lại theo tốc độ thực và số ngày còn lại.
+- Số trên chưa gồm dung lượng ban đầu, PostgreSQL, OS, image, log, broker, backup và chỗ trống khi rebuild. Đo riêng từng nhóm ít nhất 7 ngày, gồm cả retry. Dự báo lại theo tốc độ thực và số ngày còn lại.
 - Đề xuất cảnh báo đĩa ở 70%, rà retention ở 85%, hoãn backfill và rebuild lớn ở 95%. Xoay log, giới hạn broker, kiểm checksum và khả năng replay trước mọi đề xuất giảm bản lưu. Giữ bằng chứng Raw, manifest và thời điểm nhận.
-- Chạy từng tác vụ nặng, giữ khóa writer và pool. Đo RAM đỉnh, CPU, độ trễ Hourly khi Daily chạy, tuổi release và p95 API cả khi bật Radar. Nếu thiếu tài nguyên, dừng workload thử nghiệm và UI phụ trước. Huấn luyện model trên máy nghiên cứu.
+- Chạy từng tác vụ nặng, giữ khóa writer và pool. Đo RAM đỉnh, CPU, độ trễ Hourly khi Daily chạy, tuổi release và p95 API cả khi thử Kafka. Nếu thiếu tài nguyên, dừng workload thử nghiệm và UI phụ trước. Huấn luyện model trên máy nghiên cứu.
 
 ### Kiểm chứng và chuyển nơi chạy
 
 1. **Chuẩn bị bản phát hành.** Kiểm image theo CPU đích, pin digest và phiên bản manifest Cosmos. Tách cấu hình Linux khỏi [wrapper local](../platform.ps1). Đóng gói riêng operator, registry tài nguyên, pool và mount của Crypto. Tách metadata Airflow khỏi state/Serving. Không sao chép dự án dùng chung, mật khẩu local hoặc dữ liệu thật vào image.
-2. **Staging cô lập.** Thử kết nối REST, WebSocket và khả năng truy cập hợp lệ từng nguồn từ region đã chọn. Dùng database, volume, credential riêng và lịch tắt. Kiểm import đủ 6 DAG, chạy fixture, thử reader bị từ chối ghi và kiểm cách khởi động lại sau sự cố. Chưa bật webhook.
-3. **Đối soát.** Phát lại cùng đầu vào và cutoff UTC trên hai môi trường. So song phương tập khóa, giá trị, NULL, checksum Raw, watermark, 14 view dữ liệu và metadata release theo scope. ID phát sinh riêng có thể khác. Thử lỗi giữa publish và retry. Bản reader thấy phải nguyên vẹn. [Radar S4](../tasks/phase2-streaming-plan.md) có tiêu chí riêng.
+2. **Staging cô lập.** Thử kết nối REST và khả năng truy cập hợp lệ từng nguồn từ region đã chọn. Dùng database, volume, credential riêng và lịch tắt. Kiểm import đủ 6 DAG, chạy fixture, thử reader bị từ chối ghi và kiểm cách khởi động lại sau sự cố. Chưa bật webhook.
+3. **Đối soát.** Phát lại cùng đầu vào và cutoff UTC trên hai môi trường. So song phương tập khóa, giá trị, NULL, checksum Raw, watermark, 14 view dữ liệu và metadata release theo scope. ID phát sinh riêng có thể khác. Thử lỗi giữa publish và retry. Bản reader thấy phải nguyên vẹn. [Kafka cho batch](../tasks/batch-kafka-plan.md) có tiêu chí riêng.
 4. **Chạy thử 24–48 giờ khi được phép.** Tách hẳn đích thử khỏi đích chính. Ghi số kỳ dự kiến/thực nhận, gap, cảnh báo đã giải trình, p95 và chi phí. Yêu cầu không OOM, không trùng khóa, không mất kỳ không giải thích được và không còn lỗi audit chặn publish. Chỉ chuyển khi đã diễn tập phục hồi. Giữ `platform_check` thủ công.
 5. **Chuyển quyền ghi.** Ghi lại trạng thái lịch trước chuyển. Chờ hết task và khóa ghi, tạm ngưng riêng writer Crypto tại nguồn theo phạm vi duyệt. Đồng bộ phần chênh cuối, xác minh lại cutoff rồi chuyển web và bật từng lịch đã duyệt trên đích. Chỉ một nơi gửi thông báo. Theo dõi cả kỳ Hourly và Daily đầu tiên.
 6. **Quay lại.** Nếu đích lỗi, chặn writer đích và giữ bằng chứng. Dùng release sạch gần nhất để phục vụ đọc. Đồng bộ các kỳ phát sinh về nguồn, xác minh lại khóa và watermark trước khi khôi phục writer và lịch cũ. Không cho hai scheduler cùng ghi một đích.
@@ -146,7 +148,7 @@ BigQuery, GCS hoặc adapter S3 cho lake là lựa chọn nghiên cứu sau này
 - Có log theo run/symbol/dataset, cảnh báo freshness/gap và theo dõi dung lượng, tài nguyên, chi phí thực tế.
 - Quyền reader/writer đúng scope; chỉ bật lịch đã được chấp thuận sau run có kiểm soát.
 
-Producer/detector realtime chỉ thêm khi [Phase 2](kafka_streaming_design.md) đạt kiểm chứng riêng; broker local đã có không đồng nghĩa luồng streaming đã triển khai.
+Chỉ đưa broker và worker vào staging khi [thử nghiệm Kafka](../tasks/batch-kafka-plan.md) đạt kiểm tra phục hồi và ngân sách.
 
 ## Từ một thay đổi code đến quyết định phát hành
 
