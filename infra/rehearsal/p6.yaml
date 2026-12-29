@@ -1,0 +1,18 @@
+# Keep databases alive until their clients have stopped. Quotas stay at P5-D.
+services:
+  api:
+    depends_on:
+      metadata: {condition: service_healthy}
+  processor:
+    depends_on:
+      metadata: {condition: service_healthy}
+  exporter:
+    depends_on:
+      warehouse: {condition: service_healthy}
+  console:
+    depends_on: [broker]
+  web:
+    depends_on:
+      warehouse: {condition: service_healthy}
+    image: crypto-quant-web:p6
+    pull_policy: never
