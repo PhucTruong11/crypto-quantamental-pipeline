@@ -23,13 +23,17 @@ def main(argv=None):
     parser.add_argument("--replay-run", type=Path)
     parser.add_argument("--source-lake", type=Path)
     parser.add_argument("--report", type=Path)
-    parser.add_argument("--inject-fault", choices=["before_bronze", "before_commit"])
+    parser.add_argument("--claim-check", action="store_true", help="P5 Kafka handoff for an isolated p5_ scope")
+    parser.add_argument("--inject-fault", choices=["before_bronze", "before_commit", "after_state"])
     parser.add_argument(
         "--force-fundamentals",
         action="store_true",
         help="Re-fetch DefiLlama bulk fundamentals on daily runs even if today's UTC snapshot is already committed.",
     )
     args = parser.parse_args(argv)
+    if args.claim_check and not (args.job in {"hourly", "daily", "replay-from-raw"} and
+                                 args.lake_uri and args.state_table_prefix.startswith("p5_")):
+        parser.error("--claim-check requires an explicit isolated --lake-uri and p5_ state prefix")
     if args.force_fundamentals and args.job not in {"all", "daily"}:
         parser.error("--force-fundamentals is only supported for 'daily' or 'all' jobs")
     try:
@@ -51,7 +55,7 @@ def main(argv=None):
                 args.dataset, args.replay_run.resolve() if args.replay_run else None,
                 lake_path(args.source_lake) if args.source_lake else None,
                 fault=args.inject_fault, replay_symbols=args.symbols if args.job == "replay-from-raw" else None,
-                force_fundamentals=args.force_fundamentals)
+                force_fundamentals=args.force_fundamentals, claim_check=args.claim_check)
     if args.report:
         atomic_write(args.report, json_bytes(report))
     print(json.dumps(report if args.job == "audit" else {k: report[k] for k in

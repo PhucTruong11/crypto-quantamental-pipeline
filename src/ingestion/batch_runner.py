@@ -350,14 +350,32 @@ def capture_raw(cfg, context, run_id, client=None):
 
 
 def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=None, source_root=None,
-        client=None, fault=None, replay_symbols=None, *, force_fundamentals=False):
+        client=None, fault=None, replay_symbols=None, *, force_fundamentals=False, claim_check=False):
     validate_job(job, end, start, dataset, replay_run, source_root)
+    if claim_check:
+        from src.ingestion.claim_check import handoff, prepare
+        if job not in {"hourly", "daily", "replay-from-raw"} or replay_symbols:
+            raise ValueError("P5 requires a whole Hourly or Daily archive")
+        if not state.prefix.startswith("p5_"):
+            raise ValueError("P5 requires an isolated p5_ state prefix")
+    elif fault == "after_state":
+        raise ValueError("after_state requires --claim-check")
     getcontext().prec = 76
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:10]
     with project_write_lock(cfg.lake_root):
+        marker = cfg.lake_root / ".p5-scope"
+        if claim_check:
+            if not marker.exists() and not any(p.name != ".writer.lock" for p in cfg.lake_root.iterdir()):
+                atomic_write(marker, state.prefix.encode())
+            if not marker.exists() or marker.read_text() != state.prefix:
+                raise ValueError("P5 requires an empty or matching isolated lake")
+        elif marker.exists():
+            raise ValueError("Use --claim-check for a P5 lake")
         state.acquire(cfg.lake_root)
         try:
             state.begin(run_id)
+            if claim_check:
+                prepare(state, replay_run.name if replay_run else run_id)
             if replay_run:
                 context = json.loads((replay_run / "context.json").read_text(encoding="utf-8"))
                 snapshot = context_snapshot(context)
@@ -378,7 +396,10 @@ def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=No
                 folder, source_report = capture_raw(cfg, context, run_id, client)
                 replay_run, source_root = folder, cfg.lake_root
                 archive = RawReplayCapture(folder, cfg.lake_root, snapshot["version"])
-            report = publish(cfg, state, archive, context, source_report, run_id, fault)
+            if claim_check:
+                report = handoff(cfg, state, replay_run, source_root, run_id, fault)
+            else:
+                report = publish(cfg, state, archive, context, source_report, run_id, fault)
             report |= {"archive": str(replay_run), "source_root": str(source_root), "replay": job == "replay-from-raw"}
             report["source_api_requests"] = 0 if job == "replay-from-raw" else len(archive.manifest)
             state.finish(run_id, report)
