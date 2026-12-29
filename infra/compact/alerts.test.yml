@@ -1,0 +1,74 @@
+rule_files: [/etc/prometheus/alerts.yml]
+evaluation_interval: 15s
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'quant_workspace_free_bytes'
+        values: '1024+0x5 5368709120'
+      - series: 'quant_dashboard_requests_total{status="503"}'
+        values: '0 1+0x5'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: QuantDiskLow
+        exp_alerts:
+          - exp_labels: {}
+      - eval_time: 6m
+        alertname: QuantDiskLow
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: QuantDashboardErrors
+        exp_alerts:
+          - exp_labels: {}
+      - eval_time: 6m
+        alertname: QuantDashboardErrors
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'quant_publish_failed{scope="daily"}'
+        values: '0 1 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: QuantPublishFailed
+        exp_alerts:
+          - exp_labels: {scope: daily}
+      - eval_time: 2m
+        alertname: QuantPublishFailed
+        exp_alerts: []
+  - interval: 15s
+    input_series:
+      - series: 'up{job="quant"}'
+        values: '1+0x8'
+      - series: 'up{job="web"}'
+        values: '0+0x4 1+0x3'
+      - series: 'quant_release_timestamp_seconds{scope="daily"}'
+        values: '0+0x8'
+      - series: 'quant_release_timestamp_seconds{scope="ops"}'
+        values: '0+0x8'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: QuantTargetDown
+        exp_alerts:
+          - exp_labels: {job: web}
+      - eval_time: 2m
+        alertname: QuantTargetDown
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: QuantReleaseMissing
+        exp_alerts:
+          - exp_labels: {scope: hourly}
+  - interval: 1m
+    input_series:
+      - series: 'quant_release_timestamp_seconds{scope="hourly"}'
+        values: '0+0x181 10920'
+    alert_rule_test:
+      - eval_time: 180m
+        alertname: QuantReleaseStale
+        exp_alerts: []
+      - eval_time: 181m
+        alertname: QuantReleaseStale
+        exp_alerts:
+          - exp_labels: {scope: hourly}
+            exp_annotations: {summary: 'Kiểm tra mốc UTC của hourly'}
+      - eval_time: 182m
+        alertname: QuantReleaseStale
+        exp_alerts: []

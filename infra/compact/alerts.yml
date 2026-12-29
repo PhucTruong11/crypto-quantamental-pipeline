@@ -1,0 +1,28 @@
+groups:
+  - name: quantvision
+    rules:
+      - alert: QuantTargetDown
+        expr: up{job=~"quant|web"} == 0
+        for: 1m
+      - alert: QuantReleaseMissing
+        expr: |
+          (absent(quant_release_timestamp_seconds{scope="hourly"})
+          or absent(quant_release_timestamp_seconds{scope="daily"})
+          or absent(quant_release_timestamp_seconds{scope="ops"}))
+          and on() (up{job="quant"} == 1)
+        for: 1m
+      - alert: QuantReleaseStale
+        expr: |
+          time() - quant_release_timestamp_seconds{scope=~"hourly|ops"} > 10800
+          or time() - quant_release_timestamp_seconds{scope="daily"} > 108000
+          or time() - quant_release_timestamp_seconds{scope="history"} > 194400
+          or quant_release_timestamp_seconds > time() + 900
+        annotations:
+          summary: 'Kiểm tra mốc UTC của {{ $labels.scope }}'
+      - alert: QuantPublishFailed
+        expr: quant_publish_failed == 1
+      - alert: QuantDashboardErrors
+        expr: sum(increase(quant_dashboard_requests_total{status=~"5.."}[5m])) > 0
+      - alert: QuantDiskLow
+        expr: quant_workspace_free_bytes < 5368709120
+        for: 5m
