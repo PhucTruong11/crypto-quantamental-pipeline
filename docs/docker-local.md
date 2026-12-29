@@ -4,13 +4,17 @@ Airflow, Cosmos và PostgreSQL 16 dùng chung với `airflow-platform`. Project 
 
 | Thành phần | Địa chỉ hoặc cấu hình local |
 |---|---|
-| Airflow / Cosmos | [Airflow UI](http://127.0.0.1:8080) · [4 DAG theo lịch và 1 DAG kiểm tra](airflow_orchestration_design.md) |
+| Airflow / Cosmos | [Airflow UI](http://127.0.0.1:8080) · [5 DAG theo lịch và 1 DAG kiểm tra](airflow_orchestration_design.md) |
 | Warehouse | Host `127.0.0.1:55434` trên máy này. Trong Docker dùng `warehouse-laplaptech:5432`, database `crypto_quant_dev` |
 | DuckDB + dbt | Một thread. DAG đặt `DUCKDB_PATH=/data/duckdb/crypto_quant_gold.duckdb` cho model. [Profile](../dbt/profiles.yml) không có biến này dùng `crypto_quant.duckdb` |
 | Lake | `file:///data/lake` trong container. Đường dẫn host tùy theo cách chạy, xem bảng dưới |
 | QuantVision | [Serving 3001](http://127.0.0.1:3001) · [Preview 3000](http://127.0.0.1:3000) · [Hướng dẫn](../web/README.md) |
 | Streamlit | [Dashboard Serving](http://127.0.0.1:8502) qua reader. Có thể [xem thử Gold local](../dashboard/README.md) trên cổng 8503. |
 | Redpanda | `crypto-quant-redpanda:9092` trên Docker network, profile `kafka` |
+
+## Cấu hình thử nghiệm riêng
+
+[Compact · chạy thủ công và theo dõi Prometheus/Grafana](compact.md). Không thay registry hay bật scheduler.
 
 ## Xác định đúng bộ dữ liệu
 
@@ -244,6 +248,8 @@ docker run --rm --network laplaptech-lab --memory 1024m --memory-swap 1024m --cp
 Kết nối `project_warehouse` chỉ đọc Serving. Muốn xem tình trạng nạp từ phía reader, dùng `serving.pipeline_health`. Khi kiểm Parquet đã có, xem [hướng dẫn Bronze](dbt/README.md#2-bronze-đọc-parquet-như-thế-nào).
 
 ### Broker Kafka tùy chọn
+
+Xem [chế độ bật outbox](kafka_streaming_design.md) và [cấu hình thử P5](rehearsal-p5-20261229.md) để chạy với Redpanda 640 MiB trên mạng riêng. Khởi động riêng broker không tự bật việc phát sự kiện trong DAG dùng chung.
 
 Redpanda vẫn có giới hạn 768 MiB và 1 CPU. Cấu hình được kiểm bằng `docker compose --profile kafka config --quiet`. Batch hiện hành không cần broker đang chạy. Khi toàn bộ Airflow dùng ngân sách 7.424/8.192 MiB, riêng Redpanda đã chiếm phần dự phòng còn lại, chưa tính worker và web. Kiểm ngân sách thực trước mọi thử nghiệm.
 
