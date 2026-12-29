@@ -220,6 +220,14 @@ def test_old_raw_cannot_revert_new_price_or_watermark(tmp_path):
     assert replayed["tasks"][0]["merge_counts"]["skipped"] == 6
 
 
+def test_hourly_outage_extends_beyond_lookback(tmp_path):
+    cfg, state = config(tmp_path), MemoryState()
+    state.marks["BTC", "binance_ohlcv_1h"] = datetime(1970, 1, 2, 3, tzinfo=UTC)
+    cfg.values["windows"]["hourly_lookback_hours"] = 3
+    context = make_context(cfg, state, "hourly", datetime(1970, 1, 2, 9, tzinfo=UTC))
+    assert context["asset_windows"]["BTC"]["binance_1h"] == [DAY, DAY + 9 * HOUR]
+
+
 def test_binance_and_okx_have_independent_watermark_windows(tmp_path):
     cfg, state = config(tmp_path), MemoryState()
     cfg.values["windows"]["daily_init_days"] = 365
