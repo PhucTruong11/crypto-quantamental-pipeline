@@ -346,8 +346,10 @@ def probe(capture, context):
             return None
 
     bn = ok = None
-    if context.get("datasets") != []:
+    datasets = context.get("datasets", ["binance_1h", "binance_1d", "okx_1d"])
+    if any(key.startswith("binance_") for key in datasets):
         bn = attempt("binance/exchangeInfo", BASES["binance"] + "/api/v3/exchangeInfo")
+    if "okx_1d" in datasets:
         ok = attempt("okx/instruments", BASES["okx"] + "/api/v5/public/instruments", {"instType": "SPOT"})
     binance_info = {r["symbol"]: r for r in bn["symbols"]} if bn else {}
     okx_info = {r["instId"]: r for r in ok["data"]} if ok else {}
@@ -366,7 +368,7 @@ def probe(capture, context):
             ready = status == ("TRADING" if venue == "binance" else "live") and base == symbol and quote == "USDT"
             for interval in (["1h", "1d"] if venue == "binance" else ["1d"]):
                 key = f"{venue}_{interval}"
-                if key not in context.get("datasets", ["binance_1h", "binance_1d", "okx_1d"]):
+                if key not in datasets:
                     continue
                 if not ready:
                     item["candles"][key] = {"status": "not_configured" if not instrument else "instrument_unavailable"}

@@ -305,7 +305,7 @@ def test_noop_replay_verifies_once_and_cached_audit_detects_external_changes(tmp
     monkeypatch.setattr(state, "record", track)
     monkeypatch.setattr(LocalLakeWriter, "read_raw", staticmethod(lambda p: calls.append(p) or read_raw(p)))
     replay = run(cfg, state, "replay-from-raw", replay_run=Path(first["archive"]))
-    assert len(calls) == replay["raw_checksums_verified"] == 3
+    assert len(calls) == replay["raw_checksums_verified"] == 2
     assert writes == [0] and replay["tasks"][0]["rows"] == 6
     assert replay["audit"] == first["audit"] == audit_lake(tmp_path)
     assert replay["audit_stats"]["reused_partitions"] == 2
@@ -364,7 +364,7 @@ def test_retry_and_conflict_preserve_existing_price_and_watermark(tmp_path):
             return httpx.Response(200, content=source.send(request).content)
         with httpx.Client(transport=httpx.MockTransport(handle)) as client:
             report = run(cfg, state, "hourly", datetime(1970, 1, 3, 3, tzinfo=UTC), client=client)
-    assert len(attempts) == 2 and report["raw_checksums_verified"] == 4
+    assert len(attempts) == 2 and report["raw_checksums_verified"] == 3
     assert report["status"] == "partial" and state.marks == marks
     task = report["tasks"][0]
     assert task["rows_written"] == 4 and task["profile"]["quarantined_rows"] == 2
