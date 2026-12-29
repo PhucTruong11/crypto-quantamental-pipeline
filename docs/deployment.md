@@ -89,31 +89,49 @@ Các bằng chứng hạ tầng và dữ liệu có ngày riêng trong [HISTORY.
 
 ## 4. Cloud staging — Phase 3 dự kiến
 
-**AWS trước, GCP hoặc OCI sau.** Dự kiến thử 4–5 tháng nếu đủ ngân sách. Xác minh chi phí và thời hạn thực trong tài khoản. Chuẩn bị sao lưu ngoài tài khoản, phục hồi và [diễn tập chuyển cloud](../tasks/batch-kafka-plan.md) khi vẫn còn credit. Bảng dưới là so sánh tại thời điểm lập kế hoạch.
+**P7 · AWS 0.01, chưa có Harness.** Sau [P6](p6-local.md), thử Lightsail Linux IPv4 4 GB, 2 vCPU, SSD 80 GB trong mạng hạn chế. Chạy batch trực tiếp, PostgreSQL và web. Để scheduler, broker, relay và consumer tắt. Không mang metadata, tài khoản hay dữ liệu LapLapTech lên máy thử. Chỉ chuyển bản sao Quant đã được phép, kiểm phục hồi và phân quyền reader trước khi nhận người dùng.
 
-[Mốc đo local ngày 28/12](batch-runtime-20261228.md) gồm hai DAG nối tiếp với web và PostgreSQL hoạt động. Scheduler và broker đều tắt. Trước khi chọn máy cloud, đo lại với scheduler hoạt động, lưu lượng API đại diện, snapshot mới và tải của History. Đo cả tài nguyên hệ điều hành và thời gian chờ writer. Không dùng tổng RAM container trong một lần lấy mẫu làm dung lượng máy tối thiểu.
+### Giám sát theo môi trường
 
-### So sánh cùng khối lượng công việc
+Ở local, mặc định tắt bộ giám sát. Chỉ bật khi cần đo tải hoặc chẩn đoán, rồi tắt sau khi dùng. Trên AWS 0.01, mục tiêu là giám sát liên tục ngay cả khi lịch Airflow tắt. Cấu hình AWS dưới đây cần được kiểm chứng trên máy thật.
 
-Mốc tham khảo 27/12/2026, USD. Kiểm lại giá, quota, kiến trúc CPU và quyền sử dụng ở region thực trước khi tạo tài nguyên. Tính VM chạy cả tháng, chưa trừ credit AWS, chưa cộng thuế, tên miền, lưu lượng vượt mức, backup tính phí hoặc API LLM.
+| Thành phần | Local | AWS 4 GB |
+|---|---|---|
+| Prometheus | Bật khi cần | Luôn bật |
+| Grafana | Bật khi cần | Luôn bật |
+| Quant Exporter | Bật cùng Prometheus | Luôn bật |
+| Resource Collector | Bật khi cần đo tài nguyên | Luôn bật |
+| Chu kỳ thu thập của Prometheus | 30 giây | 30–60 giây |
+| Thời gian lưu số liệu | 3 ngày | 7 ngày, có giới hạn dung lượng |
+| Cảnh báo | Tùy chọn | Nên bật |
+| RAM mục tiêu cho cả bộ giám sát | ≤350 MiB | ≤350 MiB |
 
-| Phương án | CPU · RAM · đĩa | 1 tháng | 3 tháng | 6 tháng | 12 tháng |
-|---|---|---:|---:|---:|---:|
-| OCI A1 Always Free | 2 OCPU ARM · 12 GB · 200 GB tổng boot và data | 0* | 0* | 0* | 0* |
-| Lightsail Linux IPv4 | 2 vCPU · 8 GB · 160 GB SSD | 44 | 132 | 264 | 528 |
-| Lightsail Linux IPv4 | 4 vCPU · 16 GB · 320 GB SSD | 84 | 252 | 504 | 1.008 |
+Khi triển khai AWS, dùng bộ thu thập tài nguyên tương thích Linux, bật xác thực Grafana và giữ các cổng giám sát trong mạng riêng. Kiểm tra dữ liệu có cập nhật, thử cảnh báo khi mất nguồn và đo tổng RAM của bốn thành phần khi chạy batch. Mốc 350 MiB là mục tiêu dựa trên [phép đo Compact](compact.md), cần đo lại trên AWS.
 
-**Điều kiện cho 0 USD trên OCI.** Theo [Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), A1 được 1.500 OCPU-giờ và 9.000 GB-giờ/tháng. Một VM 2 OCPU, 12 GB chạy 31 ngày dùng 1.488 OCPU-giờ và 8.928 GB-giờ. Phần dư rất ít. Không dự toán thêm VM staging chạy song song cả tháng. Dùng môi trường thử tách dữ liệu theo từng đợt, trong home region. Kiểm tra quota còn lại của cả tài khoản. [Free Tier không có SLA](https://www.oracle.com/cloud/free/faq/), có thể hết chỗ và VM ít hoạt động có thể bị thu hồi.
+### Ngân sách dự kiến
 
-**Điều kiện cho AWS.** [Giá Lightsail](https://aws.amazon.com/lightsail/pricing/) áp dụng cho gói Linux có IPv4. [AWS Free Tier](https://aws.amazon.com/free/) dành cho khách mới đủ điều kiện, 100 USD ban đầu và tối đa 100 USD bổ sung. [Free Plan](https://aws.amazon.com/free/free-tier-faqs/) hết khi hết credit hoặc sau 6 tháng, tùy mốc sớm hơn. Khi đó tài khoản bị tạm ngưng nếu chưa nâng cấp. Ngay cả khi đủ 200 USD và dùng trọn cho gói 44 USD, sáu tháng vẫn thiếu 64 USD. Trước khi hết credit phải sao lưu ra ngoài và quyết định tiếp tục trả phí hay trở về local.
+Dùng [giá Lightsail](https://aws.amazon.com/lightsail/pricing/) 24 USD/tháng làm giả định cho máy 4 GB. Dành riêng 3–6 USD/tháng cho snapshot, log và lưu lượng. Kiểm region, thuế, hạn mức, giá thực tế và quyền áp dụng credit trước khi tạo máy. Không bao gồm tên miền hay dịch vụ ML.
+
+| Thời gian | Máy | Tổng dự trù (USD) |
+|---|---:|---:|
+| 1 tháng | 24 | 27–30 |
+| 3 tháng | 72 | 81–90 |
+| 5 tháng | 120 | 135–150 |
+| 6 tháng | 144 | 162–180 |
+
+Theo [AWS Free Tier](https://aws.amazon.com/free/free-tier-faqs/), kiểm số dư thực, ngày mở tài khoản, loại gói và hạn credit. Không mặc định được đủ 200 USD. Nếu đủ 200 USD và dịch vụ hợp lệ, lên kế hoạch 5–6 tháng trong giới hạn Free Plan (tối đa 6 tháng từ khi mở hoặc đến khi cạn credit). Với 100 USD chỉ dự trù 3 tháng. Đặt cảnh báo 50/80/100%, kiểm hóa đơn tuần đầu, sao lưu ra ngoài trước khi hết hạn. Nếu phải nâng lên 8 GB, tính lại với mốc 44 USD/tháng tiền máy.
+
+**P8 · Điều kiện vận hành.** Đo cả OS, CPU burst, độ trễ lúc mới khởi động, publish, backup và lượt đọc đồng thời. Chạy thử 24–48 giờ có scheduler sau khi được phép. Kiểm lại [mốc P4](rehearsal-p4-20261229.md) và [P5](rehearsal-p5-20261229.md) trên VM thật trước khi chốt. Không dùng tổng RAM container thay cho RAM máy.
+
+**P10 · Diễn tập chuyển sang Oracle.** Chuẩn bị từ tháng 4 hoặc sớm hơn nếu credit ngắn. Thử image ARM64, khôi phục vào bản sao riêng, đối soát release, watermark, số dòng và checksum. Chỉ chuyển writer sau khi dừng writer cũ và có đường quay lại. Theo [OCI Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm), kiểm lại quota ở home region. Với mức 1.500 OCPU-giờ, 9.000 GB-giờ và 200 GB đĩa tổng, A1 2 OCPU, 10 GB trong 31 ngày dùng 1.488 OCPU-giờ và 7.440 GB-giờ. Chỉ dự kiến 0 USD nếu còn máy, đủ điều kiện và mọi tài nguyên nằm trong hạn mức. [Free Tier không có SLA](https://www.oracle.com/cloud/free/faq/), VM ít hoạt động có thể bị thu hồi.
 
 ### Thành phần tối thiểu và phương án thay thế
 
 | Thành phần | OCI · phương án chuyển tiếp | AWS · thử trước |
 |---|---|---|
-| Máy và mạng | A1 Flex, VCN, subnet và quy tắc mạng. Thử ARM64 cho cả image lẫn thư viện native | Lightsail Linux, kiểm kiến trúc image, firewall và IP. Thử 8 GB trước nếu đáp ứng tải, chỉ nâng 16 GB khi duyệt chi phí |
-| Lưu trữ | Gợi ý 50 GB boot + 150 GB data, tối đa 5 volume backup trong hạn mức. Tài khoản Always Free-only sau trial có 20 GB Object Storage tổng cộng | Đĩa gói VM, dự toán snapshot và bản sao S3 hoặc tải về máy riêng trước khi bật |
-| Dịch vụ | PostgreSQL 16, Airflow + Cosmos, runtime Python/dbt, web-serving. Redpanda và worker sau nghiệm thu Kafka | Giữ Compose và hợp đồng dữ liệu. Chưa cần RDS, MWAA, MSK hay Redshift |
+| Máy và mạng | A1 Flex, VCN, subnet và quy tắc mạng. Thử ARM64 cho cả image lẫn thư viện native | Lightsail Linux, kiểm kiến trúc image, firewall và IP. Thử 4 GB trước nếu đáp ứng tải, chỉ nâng 8/16 GB khi duyệt chi phí |
+| Lưu trữ | Gợi ý 50 GB boot + 100 GB data, tối đa 5 volume backup trong hạn mức. Tài khoản Always Free-only sau trial có 20 GB Object Storage tổng cộng | Đĩa gói VM, dự toán snapshot và bản sao S3 hoặc tải về máy riêng trước khi bật |
+| Dịch vụ | PostgreSQL 16, Airflow + Cosmos, runtime Python/dbt, web-serving. Relay và broker sau nghiệm thu D | Giữ Compose và hợp đồng dữ liệu. Chưa cần RDS, MWAA, MSK hay Redshift |
 | Lối vào | Chỉ mở web HTTPS qua reverse proxy có kiểm soát truy cập nếu cần public. Giới hạn SSH theo nguồn | Cùng chính sách. Giữ UI Airflow, DB, broker, Docker socket và công cụ quản trị trong mạng riêng |
 
 **Điểm dừng.** Nếu ngân sách không đủ, thử trên local và giảm phạm vi trước khi đề xuất tài nguyên trả phí. Chỉ vận hành một writer khi đổi cloud.
@@ -148,7 +166,7 @@ BigQuery, GCS hoặc adapter S3 cho lake là lựa chọn nghiên cứu sau này
 - Có log theo run/symbol/dataset, cảnh báo freshness/gap và theo dõi dung lượng, tài nguyên, chi phí thực tế.
 - Quyền reader/writer đúng scope; chỉ bật lịch đã được chấp thuận sau run có kiểm soát.
 
-Chỉ đưa broker và worker vào staging khi [thử nghiệm Kafka](../tasks/batch-kafka-plan.md) đạt kiểm tra phục hồi và ngân sách.
+Chỉ đưa broker và relay vào staging khi [phương án D](kafka_streaming_design.md) đạt kiểm tra phục hồi và ngân sách.
 
 ## Từ một thay đổi code đến quyết định phát hành
 
