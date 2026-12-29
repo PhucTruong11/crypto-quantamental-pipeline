@@ -5,6 +5,8 @@ crypto_quant:
       type: duckdb
       path: "{{ env_var('DUCKDB_PATH', '/data/duckdb/crypto_quant.duckdb') }}"
       threads: 1
+      settings:
+        memory_limit: "{{ env_var('DBT_DUCKDB_MEMORY_LIMIT', '384MB') }}"
     smoke:
       type: duckdb
       path: "{{ env_var('SMOKE_DUCKDB_PATH', ':memory:') }}"
