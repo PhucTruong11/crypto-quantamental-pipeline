@@ -507,6 +507,22 @@ def test_metadata_only_refresh_checks_changed_partition_but_price_change_rebuild
     assert changed["audit_stats"]["scanned_partitions"] == 2
 
 
+def test_missing_snapshot_requires_all_previously_audited_symbols(tmp_path):
+    cfg = PipelineConfig.load("BTC,ETH", str(tmp_path))
+    state = MemoryState()
+    with fixture_client([]) as client:
+        first = run(cfg, state, "defillama", client=client)
+        assert first["audit"]["defillama_daily"]["symbols"] == {"BTC": 1, "ETH": 1}
+        part = next((tmp_path / "bronze/defillama_daily").rglob("part-0.parquet"))
+        part.rename(tmp_path / "parked")
+        marks = state.marks.copy()
+        with pytest.raises(ValueError, match="Missing audited"):
+            run(config(tmp_path), state, "defillama", client=client)
+        assert not part.exists() and state.marks == marks
+        replay = run(cfg, state, "replay-from-raw", replay_run=Path(first["archive"]))
+        assert replay["audit"] == first["audit"] and replay["source_api_requests"] == 0
+
+
 def test_daily_skips_same_utc_day_defillama_unless_forced_or_partition_missing(tmp_path):
     from src.ingestion.cli import main
 

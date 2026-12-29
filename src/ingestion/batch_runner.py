@@ -275,11 +275,17 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
                 stage_rows(asset, "defillama_daily", [], DEFILLAMA_ARROW_SCHEMA, (), {"reason": str(exc)}, "error")
     # A lookback may cover only the last few hours of a previously complete day.
     previous = read_cache(cfg.lake_root / ".bronze-audit-v1.json")
-    for dataset, day in groups:
+    for (dataset, day), group in groups.items():
         partition = f"dt={day}"
-        if partition in previous.get(dataset, {}).get("files", {}):
-            if not (cfg.lake_root / "bronze" / dataset / partition / "part-0.parquet").is_file():
-                raise ValueError(f"Missing audited Bronze partition: {dataset}/{partition}")
+        old = previous.get(dataset)
+        if not old or partition not in old["files"]:
+            continue
+        if (cfg.lake_root / "bronze" / dataset / partition / "part-0.parquet").is_file():
+            continue
+        # A daily snapshot can restore the whole partition with one row per symbol.
+        if dataset == "defillama_daily" and old["summary"]["symbols"].keys() <= {r["symbol"] for r in group["rows"]}:
+            continue
+        raise ValueError(f"Missing audited Bronze partition: {dataset}/{partition}")
     failed_datasets = set()
     report["partition_merges"] = {}
     committed = defaultdict(Counter)
