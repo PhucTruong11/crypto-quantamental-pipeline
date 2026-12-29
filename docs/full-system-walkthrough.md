@@ -320,21 +320,23 @@ flowchart TB
     subgraph HR["Hourly · đầu giờ cộng 5 phút"]
         H1["ingest_hourly"] --> H2["audit_bronze và freshness_hourly"]
         H2 --> H3["Cosmos · +tag:hourly"]
-        H3 --> H4["dbt_hourly_tests"]
+        H3 --> HM["dbt_hourly_models · 6 model"] --> H4["dbt_hourly_tests"]
         H4 --> H5["refresh_ops_hourly"] --> H6["publish_hourly"]
     end
     subgraph DY["Daily · 00:15 UTC"]
         D0["import_pending_defi"] --> D1["ingest_daily"]
         D1 --> D2["audit_bronze và freshness_daily"]
         D2 --> D3["Cosmos · +tag:daily và +tag:ops"]
-        D3 --> D4["dbt_daily_tests"] --> D7["publish_daily"]
+        D3 --> DM["dbt_daily_models · 17 model"] --> D4["dbt_daily_tests"] --> D7["publish_daily"]
     end
     subgraph HIST["History · 01:45 UTC"]
         A["ingest_defillama_history"] --> B["dbt_defillama_history"] --> C["publish_defillama_history"]
     end
 ```
 
-**Cả Hourly và Daily đều dùng Cosmos.** Dấu `+` phía trước selector kéo theo các model đầu vào. Daily cần cả dữ liệu giờ để tính yếu tố dòng tiền, dữ liệu ngày để tính kỹ thuật và dữ liệu DeFi cho chấm điểm. History có DAG riêng ngoài Cosmos. Test lịch sử yêu cầu giá gần nhất đúng D−1. Nếu History trễ, Daily vẫn công bố được. Vì vậy số task trên UI khác nhau. Khi đọc log, hãy lưu ý ba điểm sau.
+Đồ thị trên áp dụng cho P2 mặc định. [P3 Compact](compact.md) giữ seed và snapshot trong Cosmos, gom cả Bronze vào lệnh run và thêm quan sát ngoài đường ghi.
+
+**Cả Hourly và Daily đều dùng Cosmos** cho seed, snapshot và Bronze. dbt chạy các model tiếp theo trong cùng một task. Dấu `+` phía trước selector kéo theo các model đầu vào. Daily cần cả dữ liệu giờ để tính yếu tố dòng tiền, dữ liệu ngày để tính kỹ thuật và dữ liệu DeFi cho chấm điểm. History có DAG riêng ngoài Cosmos. Test lịch sử yêu cầu giá gần nhất đúng D−1. Nếu History trễ, Daily vẫn công bố được. Vì vậy số task trên UI khác nhau. Khi đọc log, hãy lưu ý ba điểm sau.
 
 - Daily đọc phần giờ đã có trong lake. Việc dựng lại các model giờ trong Daily không gọi API Binance 1h để bù nến.
 - Hai DAG chạy độc lập với `catchup=False` và mỗi DAG tối đa một lượt hoạt động. Khóa DuckDB áp dụng theo lệnh. Task hai DAG có thể xen kẽ giữa các lệnh. Không được suy ra Hourly đã xong chỉ vì Daily bắt đầu muộn hơn 10 phút.
@@ -441,9 +443,9 @@ Nếu người đọc không có quyền hoặc bảng chưa xuất hiện, dừ
 
 Bước 15 đã chạy cô lập. Các bước 16–18 vẫn là kế hoạch.
 
-### Bước 15 · Thử nghiệm Kafka cho batch
+### Bước 15 · Kafka sau Serving và thử nghiệm Raw trước đây
 
-Airflow giữ điều phối theo cửa sổ UTC. P5 thử chuyển tham chiếu manifest qua outbox và raw.ready.v1 sau khi đã ghi Raw. Consumer xác minh checksum rồi gọi cùng đường ghi Bronze với batch trực tiếp. Đối soát đủ khóa trước khi cho dbt chạy. Xem [kế hoạch, xử lý lỗi và rollback](../tasks/batch-kafka-plan.md).
+Airflow giữ điều phối theo cửa sổ UTC. [Phương án D dự kiến](kafka_streaming_design.md) thông báo cho Harness sau khi Serving commit. Dashboard vẫn đọc trực tiếp. Trước đây P5-C thử chuyển tham chiếu manifest qua outbox và raw.ready.v1 sau khi đã ghi Raw. Consumer xác minh checksum rồi gọi cùng đường ghi Bronze với batch trực tiếp. Đối soát đủ khóa trước khi cho dbt chạy. Xem [kế hoạch, xử lý lỗi và rollback](../tasks/batch-kafka-plan.md).
 
 ### Bước 16 · Chuyển từ local lên cloud có kiểm soát
 

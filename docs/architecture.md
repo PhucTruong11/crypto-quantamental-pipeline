@@ -4,6 +4,10 @@
 
 **Điểm bắt đầu** · Xem [hai luồng cập nhật](#hai-luồng-cập-nhật), [ranh giới triển khai](#system-design--ai-gọi-ai-và-ai-giữ-dữ-liệu) hoặc [ví dụ một nến BTC](#đọc-một-nến-từ-trái-sang-phải). Phạm vi dưới đây là thiết kế local ngày 28/12/2026. Trạng thái chạy và số đo từng ngày nằm trong [HISTORY](../HISTORY.md).
 
+## Chế độ Compact trên Docker local
+
+[Profile P3](compact.md) chạy batch thủ công với giới hạn riêng, web phụ và giám sát. Exporter đọc chỉ số Serving qua reader. Prometheus thu số liệu, Grafana hiển thị. PostgreSQL và Airflow dùng chung vẫn là phụ thuộc ngoài ngân sách Compact.
+
 ## Cái gì thực sự chạy?
 
 Hệ thống kết hợp diễn biến giá, lực mua chủ động và hoạt động giao thức. Một nến đi qua ba nơi lưu trữ. Lake giữ bằng chứng và dữ liệu đã kiểm, DuckDB tính chỉ số, PostgreSQL giữ trạng thái nạp và các bản công bố. Giao diện chỉ đọc kết quả. Bấm tải lại trang không làm phát sinh lượt gọi sàn.
@@ -84,7 +88,7 @@ Sơ đồ nhóm các phụ thuộc dữ liệu. [Đồ thị Airflow](airflow_or
 | Chốt kỳ | Làm tròn xuống đầu giờ. Ví dụ 09:05 lấy đến nến mở 08:00 | Chốt ở 00:00 ngày D. Giá dừng hết D−1. Snapshot có thể nhận trong ngày D |
 | Nạp | Binance 1h, khởi tạo 168 giờ, nhìn lại 3 giờ | Nhập snapshot chờ, nạp Binance và OKX 1d, thu snapshot bulk. Nến ngày khởi tạo 365 ngày, nhìn lại 5 ngày |
 | Kiểm nguồn | Audit Bronze rồi kiểm thời điểm nhận của Binance 1h | Audit Bronze rồi kiểm cả bốn nguồn, kể cả Binance 1h |
-| Tính | Cosmos dựng các phụ thuộc giờ, chạy test rồi làm mới hai bảng Ops | Cosmos dựng các phụ thuộc ngày và Ops, chạy test. |
+| Tính | Cosmos đến Bronze → 6 model → test → làm mới hai bảng Ops | Cosmos đến Bronze → 17 model gồm Ops → test |
 | Công bố | Ba bảng giờ, gồm baseline 7 ngày | Tám bảng ngày, gồm dòng tiền theo ngày |
 | Đọc | Các số liệu giờ có thể mới hơn ngày chốt giá trên đầu trang | Xếp hạng dùng snapshot hợp lệ tại ngày chốt. Tab lịch sử dùng chuỗi hồi cứu |
 
@@ -201,7 +205,7 @@ Ví dụ minh họa lúc 09:05 UTC, mã BTC, Binance Spot, khung 1h. Các con s�
 | PostgreSQL cho state, DuckDB cho phân tích | PostgreSQL quản lý giao dịch và khóa giữa tiến trình. DuckDB phục vụ quét và tổng hợp trong runtime. | Nếu file đã đổi còn state chưa commit, phải phục hồi qua merge theo khóa. Không có transaction chung cho cả hai. |
 | dbt với macro và test cục bộ | Công thức UTC, tỷ lệ và kiểm khóa ghép được dùng lại, ít phụ thuộc bổ sung | Khi số quy tắc tăng, so công bảo trì với package như dbt-utils và kiểm tương thích adapter trước khi thêm. |
 | Docker và Airflow dùng chung | Runtime nghiệp vụ tách dependency, dùng lại hạ tầng lập lịch | Cùng chia RAM, mạng và warehouse nên cần giới hạn tài nguyên, tách database và quyền. |
-| Kafka P5, tùy chọn | Bàn giao manifest Raw đã lưu qua outbox | Đo lại chi phí vận hành và kiểm replay |
+| Kafka · [D dự kiến](kafka_streaming_design.md) | Phát sự kiện từ outbox sau commit Serving cho Harness | Tắt broker vẫn đọc được release. Kiểm rollback và chống lặp |
 
 ### Cách phân biệt ba đường chạy
 
@@ -228,7 +232,7 @@ Ví dụ minh họa lúc 09:05 UTC, mã BTC, Binance Spot, khung 1h. Các con s�
 
 | Phần mở rộng | Đọc gì? | Ghi gì và khi nào dừng? |
 |---|---|---|
-| [Batch Kafka](../tasks/batch-kafka-plan.md) | Raw bất biến và định danh sự kiện | Kiểm dữ liệu trùng, thiếu và lỗi trước khi ghi |
+| [Kafka D](kafka_streaming_design.md) | Sự kiện publish/rollback và phiên bản Serving | Chống trùng theo event_id, dừng khi thiếu bản nguồn |
 | [AI Copilot](ai_ml_harness.md) | Các view `serving` qua công cụ giới hạn quyền | Trả lời kèm nguồn. Từ chối số liệu không xác minh được. Không ghi vào pipeline |
 | [Nghiên cứu ML](ai_ml_harness.md) | Bản sao cô lập có thời gian khả dụng và danh mục lịch sử | Lưu kết quả thử nghiệm riêng. Chỉ đưa model lên VM khi đã qua kiểm ngoài mẫu và có phương án tắt độc lập |
 
