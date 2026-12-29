@@ -35,9 +35,9 @@
 | Mô hình dữ liệu, dim, fact, SCD2 | [Thiết kế Medallion và kiểm chất lượng](dbt_medallion_design.md) | Join ngành theo thời gian thế nào để một nến không bị đếm hai lần? |
 | Docker, Compose, Postgres, Streamlit | [Môi trường và runbook](docker-local.md) | Mount nào chứa dữ liệu thật? Reader được đọc gì? |
 | Airflow và Cosmos | [Task, DAG, retry và lịch bù](airflow_orchestration_design.md) | Vì sao chạy lại DAG ngày cũ chưa chắc lấy lại được snapshot? |
-| Kafka cho batch | [Thiết kế và nghiệm thu](../tasks/batch-kafka-plan.md) | Khi nào gửi tác vụ, khi nào gửi tham chiếu Raw và phục hồi ra sao? |
+| Kafka cho batch | [Thiết kế và nghiệm thu](../tasks/batch-kafka-plan.md) | [D sau Serving](kafka_streaming_design.md) khác lab Raw thế nào? [Đo P2](batch-runtime-p2-20261229.md). |
 | Vận hành 24/7 | [AWS và phương án chuyển cloud](deployment.md#4-cloud-staging--phase-3-dự-kiến) · [CI](deployment.md#github-và-ci) | Khi nào chuyển máy chủ và khi nào phải quay lại? |
-| Phát triển tiếp | [Roadmap P0–P7](../tasks/roadmap.md) · [Batch + Kafka](../tasks/batch-kafka-plan.md) · [AI/ML Harness](ai_ml_harness.md) | Khi nào đủ bằng chứng để mở cảnh báo, trả lời bằng AI và chạy backtest? |
+| Phát triển tiếp | [Roadmap P0–P11](../tasks/roadmap.md) · [Batch + Kafka](../tasks/batch-kafka-plan.md) · [AI/ML Harness](ai_ml_harness.md) | Khi nào đủ bằng chứng để mở cảnh báo, trả lời bằng AI và chạy backtest? |
 
 ## Đọc theo việc đang làm
 
@@ -46,6 +46,8 @@
 - **Đọc SQL đang chạy** — [Gold](../dbt/models/gold/) · [Ops](../dbt/models/ops/) · [test dbt](../dbt/tests/). [Phụ lục 19/12](dbt/gold-plan.md) lưu thiết kế ban đầu để so sánh.
 
 ## Phạm vi đã kiểm chứng
+
+[P3 · Profile Compact, giám sát và số đo](compact.md) · [P4 · Phục hồi và benchmark](rehearsal-p4-20261229.md) · [P5 · Hai DAG với Kafka trong 4 GiB / 2 CPU](rehearsal-p5-20261229.md) · [Cloud Simulation · 4 giao diện](cloud-simulation.md) · [P6 và AWS 0.01](p6-local.md)
 
 Local đã có batch, dbt, Ops, các DAG Airflow, PostgreSQL và hai giao diện. [Hướng dẫn toàn hệ thống](full-system-walkthrough.md) đi từ nến BTC tới Serving. Luồng 5 phút đã nghỉ. Batch thật đi thẳng từ Raw qua kiểm tra tới Bronze. [Kết quả đo trên Docker](batch-runtime-20261228.md) tách hai DAG khỏi phép thử [Kafka P5](../tasks/batch-kafka-plan.md) trên kho cô lập. Harness và AWS vẫn trong kế hoạch.
 
