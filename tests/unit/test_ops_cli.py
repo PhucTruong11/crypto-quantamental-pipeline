@@ -1,6 +1,7 @@
 """Unit tests for read-only watchdog and SHA-256 backup maintenance CLIs."""
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 import duckdb
 import pytest
@@ -164,6 +165,8 @@ def test_maintenance_backup_verify_restore_and_tamper_detection(tmp_path, capsys
     (lake / "defillama_snapshots").mkdir(parents=True)
     (lake / "defillama_snapshots" / "2026-12-24.json").write_text('{"run_id":"r1"}', encoding="utf-8")
 
+    (lake / "raw").mkdir()
+    (lake / "raw/bars.gz").write_bytes(b"raw-fixture")
     db_path = tmp_path / "gold.duckdb"
     _seed_ops_db(db_path)
     backup_root = tmp_path / "backups"
@@ -185,8 +188,26 @@ def test_maintenance_backup_verify_restore_and_tamper_detection(tmp_path, capsys
     assert code == 0
     assert report["status"] == "ok"
     assert report["bronze_parquet_files"] == 1
-    assert report["verification"]["verified_files"] == 4
+    assert report["verification"]["verified_files"] == 6
+    assert report["verification"]["full_lake"]
+    restored = Path(report["backup_dir"]) / "lake"
+    assert (restored / "raw/bars.gz").read_bytes() == b"raw-fixture"
+    assert (restored / parquet_stub.relative_to(lake)).read_bytes() == b"PAR1stub"
     assert report["verification"]["restored_duckdb_schemas"]["main_ops"] == 2
+
+    manifest = Path(report["backup_dir"]) / "manifest.json"
+    original = json.loads(manifest.read_text())
+    files = original["files"]
+    for invalid, reason in [
+        ([], "Empty backup"),
+        ([f for f in files if f["kind"] != "duckdb"], "Incomplete backup"),
+        (files + [files[0]], "duplicate"),
+        ([{"relative_path": "../other"}], "Invalid"),
+    ]:
+        manifest.write_text(json.dumps({**original, "files": invalid}))
+        with pytest.raises(ValueError, match=reason):
+            maintenance.verify_backup_dir(report["backup_dir"])
+    manifest.write_text(json.dumps(original))
 
     # Tamper with a backed-up file and confirm verify_backup_dir rejects it
     tampered = next((backup_root / report["backup_dir"]).glob("lake/.lake-id"))
