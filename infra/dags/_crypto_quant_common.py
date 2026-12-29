@@ -16,7 +16,8 @@ DUCKDB_FILE = os.environ.get("CRYPTO_QUANT_DUCKDB_FILE", "crypto_quant_gold.duck
 LAKE_HOST = f"{ROOT}/{LAKE_SUBPATH}"
 DUCKDB_HOST = f"{ROOT}/{DUCKDB_SUBPATH}"
 BACKUPS_HOST = f"{ROOT}/{BACKUPS_SUBPATH}"
-IMAGE = "crypto-quant-runtime:local-v1"
+P5 = ROOT.endswith("/.local/p5d")
+IMAGE = "crypto-quant-runtime:p5d" if P5 else "crypto-quant-runtime:local-v1"
 LAKE_URI = "file:///data/lake"
 STATE_PREFIX = os.environ.get("CRYPTO_QUANT_STATE_PREFIX", "p1a50_")
 
@@ -101,6 +102,12 @@ def docker_task(
         lock = "--exclusive" if mode == "dbt" else "--shared"
         command = ["flock", "--no-fork", lock, "--timeout", "120", "/data/duckdb", *command]
 
+    if P5 and mode == "publish":
+        mounts.append(Mount("/data/claims", f"{ROOT}/claims", type="bind"))
+        env["SERVING_CLAIM_CHECK_DIR"] = "/data/claims"
+    if network == "laplaptech-lab" and (P5 or ROOT.endswith("/.local/p4")):
+        network = "quant-p5d" if P5 else "quant-p4"
+
     op = BudgetDockerOperator(
         task_id=task_id,
         resource_project="crypto_quant",
@@ -128,7 +135,7 @@ def docker_task(
 
 
 def cosmos_dbt(group_id, selectors, dbt_vars):
-    """Render dbt lineage with the project budget and run the selected tests once."""
+    """Keep source dependencies in Cosmos and let dbt order downstream models in one writer."""
     from cosmos import DbtTaskGroup, ExecutionConfig, ProjectConfig, RenderConfig
     from cosmos.constants import DbtResourceType, ExecutionMode, LoadMode, SourceRenderingBehavior, TestBehavior
 
@@ -155,6 +162,7 @@ def cosmos_dbt(group_id, selectors, dbt_vars):
                 "DBT_TARGET_PATH": f"/data/duckdb/.dbt-target/{group_id}",
                 "DBT_WRITE_JSON": "false",
                 "MALLOC_ARENA_MAX": "2",
+                "DBT_CACHE_PARQUET_METADATA": "true" if compact else "false",
             },
             **kwargs,
         )
@@ -165,6 +173,8 @@ def cosmos_dbt(group_id, selectors, dbt_vars):
 
         return convert
 
+    # Compact runs build Bronze in the same dbt process as its downstream models.
+    compact = os.environ.get("CRYPTO_QUANT_COMPACT") == "1"
     group = DbtTaskGroup(
         group_id=group_id,
         project_config=ProjectConfig(
@@ -181,6 +191,7 @@ def cosmos_dbt(group_id, selectors, dbt_vars):
             group_nodes_by_folder=True,
             node_conversion_by_task_group=False,
             select=selectors,
+            exclude=["tag:silver", "tag:gold", "tag:ops"] + (["tag:bronze"] if compact else []),
             node_converters={
                 DbtResourceType.SEED: converter("seed"),
                 DbtResourceType.SNAPSHOT: converter("snapshot"),
@@ -188,4 +199,7 @@ def cosmos_dbt(group_id, selectors, dbt_vars):
             },
         ),
     )
-    return group, task(f"{group_id}_tests", "test", selectors)
+    # One dbt process holds the DuckDB lock across the downstream ref() graph.
+    selection = selectors if compact else [*selectors, "--exclude", "tag:bronze"]
+    models = task(f"{group_id}_models", "run", selection)
+    return group, models, task(f"{group_id}_tests", "test", selectors)

@@ -1,0 +1,32 @@
+# Standalone observer for the main web. Compact uses the same loopback ports.
+name: quant-monitor
+services:
+  exporter:
+    extends: {file: compose.yaml, service: exporter}
+    init: true
+    volumes:
+      - ../../.local/monitor-metrics:/metrics:ro
+  prometheus:
+    extends: {file: compose.yaml, service: prometheus}
+    environment:
+      GOMEMLIMIT: 90MiB
+    networks: [default, platform]
+    volumes:
+      - ./monitor-prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+  grafana:
+    extends: {file: compose.yaml, service: grafana}
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/monitor/monitor.json
+      GOMEMLIMIT: 135MiB
+    volumes:
+      # Grafana persists dashboard IDs by file path. Keep the Compact directory outside this provider.
+      - ./monitor-dashboards.yml:/etc/grafana/provisioning/dashboards/quant.yml:ro
+      - ./monitor.json:/etc/monitor/monitor.json:ro
+volumes:
+  metrics:
+  grafana:
+networks:
+  platform:
+    external: true
+    name: laplaptech-lab

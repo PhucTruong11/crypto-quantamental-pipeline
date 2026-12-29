@@ -4,16 +4,25 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
+import shutil
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import Context, Decimal
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import duckdb
 
 from src.common.config import ROOT, identifier
+from src.load.outbox import (
+    enqueue_outbox_event,
+    export_claim_check_from_pg,
+    protected_outbox_releases,
+    write_claim_check_bundle,
+)
 from src.load.tables import SPECS_BY_SCOPE, ServingTableSpec
 
 try:
@@ -42,6 +51,7 @@ MAX_DASHBOARD_ASSETS = 100
 MAX_DASHBOARD_DAILY_BARS = 730 * 100
 MAX_DASHBOARD_HISTORY_ROWS = 9000
 MAX_DASHBOARD_OPS_ROWS = 500
+_DEC_CTX_50 = Context(prec=50)
 
 
 class StaleReleaseError(ValueError):
@@ -127,7 +137,7 @@ def _canonical_token(val: Any) -> str:
     if isinstance(val, bool):
         return "T" if val else "F"
     if isinstance(val, Decimal):
-        norm = val.normalize()
+        norm = val.normalize(_DEC_CTX_50)
         if norm == 0:
             return "D:0"
         return "D:" + format(norm, "f")
@@ -213,7 +223,7 @@ def _extract_table(
             min_time=None,
             max_time=None,
             max_close_time=None,
-            table_digest=hashlib.sha256(f"{spec.name}:0".encode()).hexdigest(),
+            table_digest=hashlib.sha256(f"{spec.name}:0\n".encode()).hexdigest(),
         )
 
     if spec.name == "pipeline_health":
@@ -302,7 +312,9 @@ def _extract_table(
             val = norm_row[idx]
             if val is not None:
                 dec_val = val if isinstance(val, Decimal) else Decimal(str(val))
-                sums[col_name] = dec_val if sums[col_name] is None else sums[col_name] + dec_val
+                sums[col_name] = (
+                    dec_val if sums[col_name] is None else _DEC_CTX_50.add(sums[col_name], dec_val)
+                )
 
         if time_idx is not None:
             tval = norm_row[time_idx]
@@ -782,6 +794,7 @@ def prune_releases(pg_conn, scope: str, *, keep_releases: int = 5) -> list[str]:
             ).fetchall()
         ]
         protected.update(recent_other)
+        protected.update(protected_outbox_releases(pg_conn, scope))
 
         candidates = [
             row[0]
@@ -812,6 +825,8 @@ def publish_scope(
     hourly_window_days: int = 14,
     keep_releases: int = 5,
     include_ops: bool = True,
+    claim_check_dir: str | Path | None = None,
+    claim_ttl_hours: int = 168,
     fail_after_table: str | None = None,
 ) -> dict[str, Any]:
     """Execute Write-Audit-Publish for scope ('hourly', 'daily', 'history', 'ops', or 'all')."""
@@ -922,72 +937,121 @@ def publish_scope(
                 _mark_failed(pg_conn, rid, exc)
             raise
 
-        # PUBLISH phase: single atomic transaction flipping pointers for all staged scopes!
-        published_info: dict[str, dict[str, Any]] = {}
-        with pg_conn.transaction():
+        # Materialize immutable Claim-Check Parquet bundles before final 1-TX pointer swap if configured.
+        effective_claim_dir = (
+            Path(claim_check_dir)
+            if claim_check_dir
+            else (Path(env_dir) if (env_dir := os.environ.get("SERVING_CLAIM_CHECK_DIR", "").strip()) else None)
+        )
+        claim_checks: dict[str, dict[str, Any]] = {}
+        written_bundle_dirs: list[Path] = []
+        if effective_claim_dir is not None:
             for payload, rid, _ in to_stage:
-                # Re-verify current pointer under row lock inside final transaction.
-                cur_row = pg_conn.execute(
-                    """
-                    SELECT a.release_id, r.as_of_utc
-                    FROM state.serving_active_release a
-                    JOIN state.serving_releases r ON r.release_id = a.release_id
-                    WHERE a.scope = %s
-                    FOR UPDATE OF a
-                    """,
-                    (payload.scope,),
-                ).fetchone()
-                prev_rid = cur_row[0] if cur_row else None
-                if cur_row and payload.as_of_utc < cur_row[1].astimezone(UTC):
-                    raise StaleReleaseError(
-                        f"Concurrent newer release detected for {payload.scope}"
+                bundle_dir = effective_claim_dir.resolve() / "releases" / payload.scope / rid
+                existed_before = bundle_dir.exists()
+                claim_checks[rid] = write_claim_check_bundle(
+                    effective_claim_dir,
+                    payload,
+                    rid,
+                    ttl_hours=claim_ttl_hours,
+                )
+                if not existed_before:
+                    written_bundle_dirs.append(bundle_dir)
+
+        # PUBLISH phase: single atomic transaction flipping pointers + committing outbox for all staged scopes!
+        published_info: dict[str, dict[str, Any]] = {}
+        tx_id = f"tx-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:12]}"
+        batch_scopes = sorted(payload.scope for payload, _, _ in to_stage)
+        try:
+            with pg_conn.transaction():
+                for payload, rid, _ in to_stage:
+                    # Re-verify current pointer under row lock inside final transaction.
+                    cur_row = pg_conn.execute(
+                        """
+                        SELECT a.release_id, r.as_of_utc
+                        FROM state.serving_active_release a
+                        JOIN state.serving_releases r ON r.release_id = a.release_id
+                        WHERE a.scope = %s
+                        FOR UPDATE OF a
+                        """,
+                        (payload.scope,),
+                    ).fetchone()
+                    prev_rid = cur_row[0] if cur_row else None
+                    if cur_row and payload.as_of_utc < cur_row[1].astimezone(UTC):
+                        raise StaleReleaseError(
+                            f"Concurrent newer release detected for {payload.scope}"
+                        )
+
+                    seq = pg_conn.execute("SELECT nextval('state.serving_publish_seq')").fetchone()[0]
+                    row_counts = {
+                        name: et.row_count for name, et in payload.tables.items()
+                    }
+                    pub_ts = pg_conn.execute(
+                        """
+                        UPDATE state.serving_releases
+                        SET status = 'PUBLISHED',
+                            published_at = now(),
+                            published_seq = %s,
+                            row_counts = %s::jsonb,
+                            audit_report = %s::jsonb,
+                            error_message = NULL
+                        WHERE release_id = %s
+                        RETURNING published_at
+                        """,
+                        (seq, json.dumps(row_counts), json.dumps(audit_reports[rid]), rid),
+                    ).fetchone()[0]
+
+                    pg_conn.execute(
+                        """
+                        INSERT INTO state.serving_active_release (scope, release_id, updated_at)
+                        VALUES (%s, %s, now())
+                        ON CONFLICT (scope) DO UPDATE SET
+                            release_id = EXCLUDED.release_id,
+                            updated_at = EXCLUDED.updated_at
+                        """,
+                        (payload.scope, rid),
                     )
-
-                seq = pg_conn.execute("SELECT nextval('state.serving_publish_seq')").fetchone()[0]
-                row_counts = {
-                    name: et.row_count for name, et in payload.tables.items()
-                }
-                pub_ts = pg_conn.execute(
-                    """
-                    UPDATE state.serving_releases
-                    SET status = 'PUBLISHED',
-                        published_at = now(),
-                        published_seq = %s,
-                        row_counts = %s::jsonb,
-                        audit_report = %s::jsonb,
-                        error_message = NULL
-                    WHERE release_id = %s
-                    RETURNING published_at
-                    """,
-                    (seq, json.dumps(row_counts), json.dumps(audit_reports[rid]), rid),
-                ).fetchone()[0]
-
-                pg_conn.execute(
-                    """
-                    INSERT INTO state.serving_active_release (scope, release_id, updated_at)
-                    VALUES (%s, %s, now())
-                    ON CONFLICT (scope) DO UPDATE SET
-                        release_id = EXCLUDED.release_id,
-                        updated_at = EXCLUDED.updated_at
-                    """,
-                    (payload.scope, rid),
-                )
-                pg_conn.execute(
-                    """
-                    INSERT INTO state.serving_release_events (scope, action, from_release_id, to_release_id, reason)
-                    VALUES (%s, 'PUBLISH', %s, %s, %s)
-                    """,
-                    (payload.scope, prev_rid, rid, f"WAP publish ({scope})"),
-                )
-                published_info[payload.scope] = {
-                    "release_id": rid,
-                    "previous_release_id": prev_rid,
-                    "as_of_utc": payload.as_of_utc.isoformat(),
-                    "published_at": pub_ts.astimezone(UTC).isoformat(),
-                    "published_seq": int(seq),
-                    "checksum_sha256": payload.checksum_sha256,
-                    "row_counts": row_counts,
-                }
+                    reason_text = f"WAP publish ({scope})"
+                    pg_conn.execute(
+                        """
+                        INSERT INTO state.serving_release_events (scope, action, from_release_id, to_release_id, reason)
+                        VALUES (%s, 'PUBLISH', %s, %s, %s)
+                        """,
+                        (payload.scope, prev_rid, rid, reason_text),
+                    )
+                    outbox_ev = enqueue_outbox_event(
+                        pg_conn,
+                        tx_id=tx_id,
+                        batch_scopes=batch_scopes,
+                        scope=payload.scope,
+                        action="PUBLISH",
+                        from_release_id=prev_rid,
+                        to_release_id=rid,
+                        as_of_utc=payload.as_of_utc,
+                        published_at_utc=pub_ts.astimezone(UTC),
+                        source_hourly_release_id=hourly_in_batch if payload.scope == "daily" else None,
+                        checksum_sha256=payload.checksum_sha256,
+                        row_counts=row_counts,
+                        reason=reason_text,
+                        claim_check=claim_checks.get(rid),
+                    ) if effective_claim_dir or os.getenv("SERVING_OUTBOX_ENABLED") == "1" else {}
+                    published_info[payload.scope] = {
+                        "release_id": rid,
+                        "previous_release_id": prev_rid,
+                        "as_of_utc": payload.as_of_utc.isoformat(),
+                        "published_at": pub_ts.astimezone(UTC).isoformat(),
+                        "published_seq": int(seq),
+                        "checksum_sha256": payload.checksum_sha256,
+                        "row_counts": row_counts,
+                        "outbox_event_id": outbox_ev.get("event_id"),
+                        "scope_seq": outbox_ev.get("scope_seq"),
+                        "tx_id": tx_id,
+                        "claim_check": claim_checks.get(rid),
+                    }
+        except Exception:
+            for bundle_dir in written_bundle_dirs:
+                shutil.rmtree(bundle_dir, ignore_errors=True)
+            raise
 
         pruned: dict[str, list[str]] = {}
         for payload, _, _ in to_stage:
@@ -1013,6 +1077,8 @@ def rollback_scope(
     *,
     target_release_id: str | None = None,
     reason: str = "",
+    claim_check_dir: str | Path | None = None,
+    claim_ttl_hours: int = 168,
 ) -> dict[str, Any]:
     """Atomically roll back active pointer for a scope without re-ingesting or rebuilding dbt."""
     if scope not in VALID_SCOPES:
@@ -1044,7 +1110,7 @@ def rollback_scope(
                     raise ValueError(f"Target release {target_release_id!r} is already active")
                 target = pg_conn.execute(
                     """
-                    SELECT release_id, as_of_utc, status, row_counts
+                    SELECT release_id, as_of_utc, status, row_counts, checksum_sha256, source_hourly_release_id
                     FROM state.serving_releases
                     WHERE release_id = %s AND scope = %s
                     """,
@@ -1062,7 +1128,7 @@ def rollback_scope(
             else:
                 target = pg_conn.execute(
                     """
-                    SELECT release_id, as_of_utc, status, row_counts
+                    SELECT release_id, as_of_utc, status, row_counts, checksum_sha256, source_hourly_release_id
                     FROM state.serving_releases
                     WHERE scope = %s AND status = 'PUBLISHED'
                       AND release_id <> %s
@@ -1075,7 +1141,7 @@ def rollback_scope(
                 if target is None:
                     raise ValueError(f"No previous PUBLISHED release available to roll back {scope!r}")
 
-            to_rid, to_as_of, _, expected_counts = target
+            to_rid, to_as_of, _, expected_counts, to_checksum, to_src_hourly = target
 
             # Verify backing rows for required tables are still intact before flipping pointer.
             for spec in SPECS_BY_SCOPE[scope]:
@@ -1089,25 +1155,59 @@ def rollback_scope(
                         f"Cannot roll back to {to_rid}: {spec.name} has {actual} rows, expected {expected}"
                     )
 
-            pg_conn.execute(
+            effective_claim_dir = (
+                Path(claim_check_dir)
+                if claim_check_dir
+                else (Path(env_dir) if (env_dir := os.environ.get("SERVING_CLAIM_CHECK_DIR", "").strip()) else None)
+            )
+            claim_meta = None
+            if effective_claim_dir is not None:
+                claim_meta = export_claim_check_from_pg(
+                    pg_conn,
+                    effective_claim_dir,
+                    scope,
+                    to_rid,
+                    ttl_hours=claim_ttl_hours,
+                )
+
+            rb_ts = pg_conn.execute(
                 """
                 UPDATE state.serving_active_release
                 SET release_id = %s, updated_at = now()
                 WHERE scope = %s
+                RETURNING updated_at
                 """,
                 (to_rid, scope),
-            )
+            ).fetchone()[0]
             pg_conn.execute(
                 "UPDATE state.serving_releases SET status = 'ROLLED_BACK' WHERE release_id = %s",
                 (current_rid,),
             )
+            eff_reason = reason or "Manual pointer rollback"
             pg_conn.execute(
                 """
                 INSERT INTO state.serving_release_events (scope, action, from_release_id, to_release_id, reason)
                 VALUES (%s, 'ROLLBACK', %s, %s, %s)
                 """,
-                (scope, current_rid, to_rid, reason or "Manual pointer rollback"),
+                (scope, current_rid, to_rid, eff_reason),
             )
+            tx_id = f"tx-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid4().hex[:12]}"
+            outbox_ev = enqueue_outbox_event(
+                pg_conn,
+                tx_id=tx_id,
+                batch_scopes=[scope],
+                scope=scope,
+                action="ROLLBACK",
+                from_release_id=current_rid,
+                to_release_id=to_rid,
+                as_of_utc=to_as_of.astimezone(UTC),
+                published_at_utc=rb_ts.astimezone(UTC),
+                source_hourly_release_id=to_src_hourly if scope == "daily" else None,
+                checksum_sha256=to_checksum,
+                row_counts={k: int(v) for k, v in (expected_counts or {}).items()},
+                reason=eff_reason,
+                claim_check=claim_meta,
+            ) if effective_claim_dir or os.getenv("SERVING_OUTBOX_ENABLED") == "1" else {}
 
         return {
             "status": "rolled_back",
@@ -1115,7 +1215,10 @@ def rollback_scope(
             "from_release_id": current_rid,
             "to_release_id": to_rid,
             "as_of_utc": to_as_of.astimezone(UTC).isoformat(),
-            "reason": reason or "Manual pointer rollback",
+            "reason": eff_reason,
+            "outbox_event_id": outbox_ev.get("event_id"),
+            "scope_seq": outbox_ev.get("scope_seq"),
+            "tx_id": tx_id,
         }
     finally:
         _release_lock(pg_conn)

@@ -12,6 +12,54 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-29 — Xác minh lại Grafana local trên volume cũ
+
+- Tái hiện lỗi trùng ID khi thay nội dung dashboard tại đường dẫn cũ. Tách [provider local](infra/compact/monitor-dashboards.yml) khỏi Compact, giữ nguyên volume và cấu hình batch.
+- Sau khi tạo lại Grafana, tìm kiếm chỉ trả **Web & Freshness**, trang chủ đúng dashboard. Cả 10 truy vấn của 8 panel có kết quả, hai nguồn Prometheus hoạt động. RAM quan sát của ba container là 265,37 MiB. Hourly và Ops vẫn báo trễ.
+- Dừng riêng giám sát sau kiểm tra. Không bật lịch, nạp dữ liệu hoặc đổi trạng thái LapLapTech. Xem [hướng dẫn kiểm tra](docs/p6-local.md).
+
+## 2026-12-29 — P6.1 và P6.2 · Giám sát và phục hồi
+
+- Ghi [kế hoạch AI Harness và ML Platform](docs/ai_ml_harness.md). Hai nhánh sau P8, chưa triển khai. [Kết quả và cách kiểm tra P6](docs/p6-local.md).
+- Web chính đọc mốc UTC cùng phiên bản Serving, cảnh báo khi dữ liệu cũ kể cả sau 304. Giữ nguyên nội dung cũ khi đối chiếu hash ngoài trường mới. Thử 390 và 1.366 px, 39 test frontend, build và 100 test Python theo phạm vi.
+- Kiểm 6 quy tắc Prometheus và 8 panel Grafana. RAM quan sát của ba container giảm từ khoảng 399 xuống 265–271 MiB. Hourly và Ops trễ. Đã dừng riêng cụm giám sát. Scheduler vẫn tắt.
+- Phân tích lại log 18 task P5-D. 11 yêu cầu OKX bị giới hạn đều thử lại thành công. Thử mất reader trên bản sao, web tự phục hồi từ 503 sang 200 rồi 304. Không chạy lại DAG, ghi lake hay publish Serving.
+
+## 2026-12-29 — P6 · Local, cache dashboard và stress test
+
+- Đã tách chế độ Local và Simulation cho cụm Quant đã khởi tạo. Dừng riêng bản sao P5-D, RAM trung bình container khi nghỉ giảm từ 2.241 xuống 1.073 MiB. Scheduler tắt, 7 DAG paused, không thay đổi dịch vụ chung.
+- Đã cập nhật web-serving. API kiểm lại release sau TTL 60 giây, tái sử dụng JSON và gzip khi dữ liệu giữ nguyên. Trình duyệt dùng ETag trong bộ nhớ. Kiểm thay đổi release và rollback bằng fixture.
+- [Đo P6](docs/p6-local.md) trên bản sao không có writer. Hai lượt đều 130/130 và JSON trùng SHA-256. Sau TTL với 20 yêu cầu cùng release, p95 giảm từ 6.712 xuống 668 ms. Lượt ETag riêng đạt 60/60 HTTP 304. Cache trống vẫn mất gần 10 giây và p95 nhóm 5 nóng tăng. Chưa chạy AWS hoặc thử tải có scheduler.
+
+## 2026-12-29 — P5.1–P5.3 · Hai DAG, Kafka và phục hồi trên 4 GiB, 2 CPU
+
+- Sửa DLQ dùng nhầm bản tin trước, đồng bộ consumer khi nhiều scope về cùng lúc, tắt phát outbox mặc định nếu chưa cấu hình và xuất lại Claim-Check khi rollback. Không gỡ ghim các sự kiện đang chờ ACK. Bản sao v2 kèm dữ liệu lake, API tôn trọng `gzip;q=0`.
+- [Đo toàn cụm P5](docs/rehearsal-p5-20261229.md) bằng hai DAG thủ công trên bản sao thật. Cả 18 task thành công, 8 sự kiện đã xác minh, lag 0. RAM đỉnh Hourly 1.756,23 MiB và Daily 1.707,52 MiB. Tổng thời gian kể cả bước phát và nhận sau DAG là 180,56 và 235,49 giây. API trả đúng 128/128 lượt, chậm nhất 9,48 giây khi cache hết hạn.
+- Cùng mốc 04:00 UTC, 14/14 view khớp kho gốc, 186/186 chuỗi cấu hình đạt FRESH. Hai cảnh báo cũ về giá và snapshot DeFi còn tồn tại. Kiểm SHA-256 đủ 11.409 tệp lake và DuckDB. Thử thay một byte Raw và Bronze đều phát hiện lỗi. Phục hồi PostgreSQL sang database mới khớp cả 14 view và 4 release.
+- Dừng riêng cụm thử. Không bật scheduler, không thay lịch của 7 DAG trên platform chung, không thay image hoặc dữ liệu LapLapTech.
+
+## 2026-12-29 — P5-D Transactional Outbox + Claim-Check sau Serving, tối ưu Pre-GZip API và cập nhật C4 Posters
+
+- Triển khai [Phương án D](docs/kafka_streaming_design.md) gồm migration [004_serving_outbox.sql](sql/serving/004_serving_outbox.sql) (6 bảng riêng trong `schema state`, không dùng `ON DELETE CASCADE` từ `serving_releases`, `crypto_quant_reader` bị từ chối truy cập), [src/load/outbox.py](src/load/outbox.py), tích hợp 1-TX vào [src/load/wap.py](src/load/wap.py) và các lệnh `outbox-relay` / `outbox-consume` / `outbox-status` / `outbox-dlq` trong [src/load/cli.py](src/load/cli.py). Đồng thời nâng ngữ cảnh `Decimal` của WAP và Claim-Check lên 38–50 chữ số để bảo toàn chính xác các cột `DECIMAL(38,18)` có tổng chữ số > 28 trên dữ liệu thật.
+- Diễn tập E2E trên mạng Docker cô lập `quant-p5d-lab` (PostgreSQL 16 + Redpanda `v24.3.1` + `confluent-kafka 2.12.2` + bản sao chỉ đọc catalog Gold thật 50 mã / `19.450` khóa ngày): publish 4 scope kèm xuất 14 tệp ZSTD Parquet Claim-Check (`6,78 MiB`) trong `5,12s` ngay khi broker chưa kết nối; relay 4 partition (`hourly=0, daily=1, history=2, ops=3`) trong `886,5 ms`; consume + đối soát SHA-256 dòng/tệp và hội tụ `batch_complete` trong `3,08s`. Đạt đủ các ca tiêm lỗi giữa publish (`0` outbox rác), crash sau ACK, crash trước commit offset, phát trùng, rollback đánh dấu `INVALIDATED`, sửa 1 byte Parquet đẩy vào `serving.dlq.v1` tạm dừng riêng `daily` trong khi `hourly` vẫn tiến và gỡ tắc qua `outbox-dlq --action replay` về `TOTAL-LAG = 0`. Redpanda chiếm `101,9 MiB / 640 MiB` RAM; đã dọn toàn bộ container thử nghiệm và giữ broker/scheduler chung tắt.
+- Tối ưu [web/backend/main.py](web/backend/main.py) nén sẵn `gzip` mức `1` một lần trong `_cache` 60 giây kèm `Vary: Accept-Encoding`: trên payload Serving thật `8.083.021 B`, thời gian nén cold giảm `116,0 → 70,1 ms` (`-39,6%`) và request warm qua TestClient giảm `139,98 → 26,89 ms` (`5,2×`, CPU nén phía server `< 1 ms`), `7/7` test FastAPI đạt. Đồng bộ toàn bộ 7 poster trong [docs/diagrams/c4-suite/](docs/diagrams/c4-suite/README.md).
+
+## 2026-12-29 — P4 diễn tập phục hồi, sao lưu và benchmark 4 GiB / 2 CPU
+
+- Dựng bản sao cô lập `quant-p4` ([báo cáo P4](docs/rehearsal-p4-20261229.md), [infra/rehearsal/compose.yaml](infra/rehearsal/compose.yaml)) gồm toàn bộ 10 container khép đúng trần cứng `4.096 MiB` (không swap) và `2,00` CPU, tách hẳn khỏi `laplaptech-lab`. Scheduler dùng chung giữ tắt và 7 DAG (gồm `laplaptech_pipeline`) vẫn `paused`.
+- Kiểm chứng phục hồi đạt: chặn writer thứ 2 qua advisory lock, tiêm lỗi giữa publish `daily` giữ nguyên bản reader cũ, retry/replay idempotent và rollback đủ `19.450` khóa ngày ([recovery.py](infra/rehearsal/recovery.py)); vá lỗi kiểm tra manifest rỗng/trùng/traversal trong [maintenance.py](src/ops/maintenance.py), mở lại `7` schema DuckDB và phát hiện sửa 1 byte qua SHA-256; `pg_dump | pg_restore` sang DB mới mất `41,81s` (`49,70s` gồm đối soát MD5 `14` view + `4` con trỏ) ([restore.py](infra/rehearsal/restore.py)).
+- Benchmark nối tiếp Compact 9 task/DAG tại `2026-12-29T04:00:00Z` kèm tải `/api/dashboard` mỗi 3 giây: Hourly `79,01s` (`138,38s` CLI, đỉnh 10 container `1.412,4 MiB`, `40/40` HTTP `200`, `p50=1,180s`, `p95=1,387s`, cold `12,0–12,7s`, thiếu ~35s mẫu khởi tạo đầu); Daily `140,78s` (`199,07s` CLI, đỉnh `1.558,7 MiB`, `50/51` HTTP `200` + `1` client timeout `>20s` khi `web` bị ghim `0,08 CPU`, warm `p50=1,098s`, `p95=1,272s`, cold `11,0–13,3s`). `0` OOM, `0` restart; `14/14` view khớp MD5 kho gốc; `186 FRESH / 0 WARN / 0 STALE / 14 NOT_CONFIGURED`; `10/10` panel Grafana có dữ liệu. Đã dừng `quant-p4` và bật lại 3 dịch vụ giám sát P3.
+
+## 2026-12-29 — P3.1–P3.3, Compact và giám sát
+
+- Đã thêm [profile Compact, Prometheus và Grafana](docs/compact.md). So Hourly rồi Daily trên lake thật tại H 04:00 và D 00:00 UTC, 50 mã. So cùng quota CLI/task, 103,9 → 75,6 giây và 136,3 → 128,3 giây. Giám sát tăng đỉnh RAM. Chưa thử VM độc lập.
+- Hai lần publish giữ kết quả nghiệp vụ của 14 view, 16.800 khóa giá giờ và 19.450 khóa ngày. Kiểm 8.400 khóa Radar ở cả hai API, 10 panel Grafana qua datasource. Hai cảnh báo Daily giữ nguyên. Scheduler tắt và không kích hoạt History, Kafka hay dịch vụ cloud.
+
+## 2026-12-29 — P1 kiểm Bronze và P2 tối ưu dbt/Cosmos
+
+- [P1 lúc 03:00 UTC](docs/batch-runtime-20261229.md) giảm dữ liệu chuyển sang Python khi audit và gom kiểm tra các cột bắt buộc. [P2 lúc 04:00 UTC](docs/batch-runtime-p2-20261229.md) giữ Cosmos đến Bronze, chạy các model còn lại theo phụ thuộc trong dbt. Đo lại P1 và P2 cùng mốc trên Docker thật, Hourly 125,6 → 66,4 giây, Daily 199,9 → 138,6 giây.
+- 50 mã, 16.800 khóa giá giờ đến 03:00 và 19.450 khóa giá ngày đến 28/12. 14 view khớp dữ liệu nghiệp vụ, 186 chuỗi FRESH, giữ hai cảnh báo Daily. 46 kiểm thử đạt. Lịch vẫn tắt, không chạy History. [Kafka D](docs/kafka_streaming_design.md), Harness và AWS mới ở bước thiết kế.
+
 ## 2026-12-29 — P0 kiểm tra phục hồi Bronze và bàn giao Kafka
 
 - Tái hiện trên fixture BTC việc mất cả dataset, mất ngày cũ và cửa sổ nạp ngắn ghi lại một phần ngày bị mất. Khi có cache hợp lệ, writer dừng trước khi thay mốc kiểm kê và watermark. Sau khôi phục, nạp thêm một nến cho đúng 7 khóa giờ. [Giới hạn và cách phục hồi](docs/ingestion_design.md).

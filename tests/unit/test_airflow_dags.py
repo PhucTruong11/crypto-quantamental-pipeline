@@ -78,7 +78,7 @@ def _load_policy():
     return FALLBACK_POLICY
 
 
-def _load_dags(monkeypatch):
+def _load_dags(monkeypatch, host_root="/run/desktop/mnt/host/d/Dev/Project/Stock_Prediction"):
     policy = _load_policy()
     created_dags = {}
     active_dag = []
@@ -190,7 +190,10 @@ def _load_dags(monkeypatch):
                     continue
                 selected.add(key)
                 pending.extend(nodes[key]["depends_on"].get("nodes", []))
+            excluded = {selector.removeprefix("tag:") for selector in render_config.exclude}
             for key in sorted(selected):
+                if excluded.intersection(nodes[key]["tags"]):
+                    continue
                 node = nodes[key]
                 rtype = type_map.get(node["resource_type"])
                 if rtype is None:
@@ -255,7 +258,7 @@ def _load_dags(monkeypatch):
     }.items():
         monkeypatch.setitem(sys.modules, name, mod)
 
-    monkeypatch.setenv("CRYPTO_QUANT_HOST_ROOT", "/run/desktop/mnt/host/d/Dev/Project/Stock_Prediction")
+    monkeypatch.setenv("CRYPTO_QUANT_HOST_ROOT", host_root)
     sys.modules.pop("crypto_quant._crypto_quant_common", None)
 
     ignore_patterns = [
@@ -290,6 +293,15 @@ def test_airflowignore_skips_helper_and_cosmos_dir(monkeypatch):
     }
 
 
+def test_rehearsal_does_not_join_shared_network(monkeypatch):
+    dags, _, _ = _load_dags(monkeypatch, "/repo/.local/p4")
+    for period in ("hourly", "daily"):
+        tasks = dags[f"crypto_quant_batch_{period}"].tasks
+        assert tasks[f"ingest_{period}"].kwargs["network_mode"] == "quant-p4"
+        assert tasks[f"publish_{period}"].kwargs["network_mode"] == "quant-p4"
+        assert tasks[f"dbt_{period}_models"].kwargs["network_mode"] == "none"
+
+
 def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
     dags, _, _ = _load_dags(monkeypatch)
     expected_edges = {
@@ -298,7 +310,8 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
             ("ingest_hourly", "audit_bronze"),
             ("audit_bronze", "freshness_hourly"),
             ("freshness_hourly", "dbt_hourly"),
-            ("dbt_hourly", "dbt_hourly_tests"),
+            ("dbt_hourly", "dbt_hourly_models"),
+            ("dbt_hourly_models", "dbt_hourly_tests"),
             ("dbt_hourly_tests", "refresh_ops_hourly"),
             ("refresh_ops_hourly", "publish_hourly"),
         ],
@@ -307,7 +320,8 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
             ("ingest_daily", "audit_bronze"),
             ("audit_bronze", "freshness_daily"),
             ("freshness_daily", "dbt_daily"),
-            ("dbt_daily", "dbt_daily_tests"),
+            ("dbt_daily", "dbt_daily_models"),
+            ("dbt_daily_models", "dbt_daily_tests"),
             ("dbt_daily_tests", "publish_daily"),
         ],
         "crypto_quant_defillama_history": [
@@ -377,7 +391,7 @@ def test_cosmos_parsers_can_checksum_the_runtime_seed(monkeypatch):
             } in overlay["services"][service]["volumes"]
 
 
-@pytest.mark.parametrize("period,count", [("daily", 23), ("hourly", 9)])
+@pytest.mark.parametrize("period,count", [("daily", 6), ("hourly", 3)])
 def test_cosmos_task_group_configuration_and_least_privilege(monkeypatch, period, count):
     dags, _, _ = _load_dags(monkeypatch)
     dag = dags[f"crypto_quant_batch_{period}"]
@@ -393,16 +407,26 @@ def test_cosmos_task_group_configuration_and_least_privilege(monkeypatch, period
 
     cosmos_tasks = [t for tid, t in dag.tasks.items() if tid.startswith(group_id + ".")]
     assert len(cosmos_tasks) == count
-    if period == "hourly":
-        assert {t.task_id.split(".")[-1] for t in cosmos_tasks} == {
-            "dim_asset_universe", "snap_dim_asset", "brz_ohlcv_1h", "stg_ohlcv_1h",
-            "dim_asset", "dim_time_spine_1h", "fact_price_1h", "feature_orderflow_1h", "asset_baseline_7d",
-        }
+    assert tg.render_config.exclude == ["tag:silver", "tag:gold", "tag:ops"]
+    manifest = json.loads(tg.project_config.manifest_path.read_text(encoding="utf-8"))
+    downstream = {tag.removeprefix("tag:") for tag in tg.render_config.exclude}
+    # Each model must belong to exactly one side of the Cosmos / dbt split.
+    for node in manifest["nodes"].values():
+        if node["resource_type"] == "model":
+            assert ("bronze" in node["tags"]) != bool(downstream.intersection(node["tags"])), node["name"]
+    expected = {"dim_asset_universe", "snap_dim_asset", "brz_ohlcv_1h"}
+    if period == "daily":
+        expected.update({"brz_ohlcv_1d", "brz_okx_ohlcv_1d", "brz_defillama_daily"})
+    assert {t.task_id.split(".")[-1] for t in cosmos_tasks} == expected
+    models = dag.tasks[group_id + "_models"]
+    cmd = models.kwargs["command"]
+    assert cmd[cmd.index("dbt") + 1] == "run"
+    assert cmd[cmd.index("--select") + 1:cmd.index("--vars")] == [*selectors, "--exclude", "tag:bronze"]
     tests = dag.tasks[group_id + "_tests"]
     cmd = tests.kwargs["command"]
     assert cmd[cmd.index("--select") + 1:cmd.index("--vars")] == selectors
     assert cmd[cmd.index("dbt") + 1] == "test"
-    for task in [*cosmos_tasks, tests]:
+    for task in [*cosmos_tasks, models, tests]:
         env = task.kwargs["environment"]
         assert env["DBT_TARGET_PATH"] == f"/data/duckdb/.dbt-target/{group_id}"
         assert env["DBT_WRITE_JSON"] == "false"
@@ -415,6 +439,22 @@ def test_cosmos_task_group_configuration_and_least_privilege(monkeypatch, period
         assert task.kwargs["network_mode"] == "none"
         assert task.resource_stage == "dbt"
         assert "CRYPTO_QUANT_MANIFEST_SHA256" in task.kwargs["environment"]
+
+
+@pytest.mark.parametrize("period", ["hourly", "daily"])
+def test_compact_keeps_seed_snapshot_and_runs_all_selected_models_once(monkeypatch, period):
+    monkeypatch.setenv("CRYPTO_QUANT_COMPACT", "1")
+    dags, _, _ = _load_dags(monkeypatch)
+    dag = dags[f"crypto_quant_batch_{period}"]
+    group = f"dbt_{period}"
+    assert {tid for tid in dag.tasks if tid.startswith(group + ".")} == {
+        group + ".dim_asset_universe", group + ".snap_dim_asset",
+    }
+    for suffix in ("models", "tests"):
+        task = dag.tasks[f"{group}_{suffix}"]
+        cmd = task.kwargs["command"]
+        assert cmd[cmd.index("--select") + 1:cmd.index("--vars")] == dag.task_groups[group].render_config.select
+        assert task.kwargs["environment"]["DBT_CACHE_PARQUET_METADATA"] == "true"
 
 
 def test_duckdb_access_is_serialized_across_dags(monkeypatch):

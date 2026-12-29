@@ -13,6 +13,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from src.common.lake_writer import business_values, json_bytes
+from src.ingestion.audit import partition_rows
 from src.ingestion.schemas import CANDLE_ARROW_SCHEMA, DEFILLAMA_ARROW_SCHEMA, METRICS
 
 REPO = Path(__file__).resolve().parents[2]
@@ -47,6 +49,8 @@ def project_and_lake(tmp_path, invalid=None):
                    "_body_sha256": "0" * 64, "_raw_file": f"raw/fixture-{symbol}.jsonl.gz"}
             if invalid == "null_key" and dataset == "binance_ohlcv_1h" and symbol == "BTC":
                 row["venue"] = None
+            if invalid == "missing_provenance":
+                row["_raw_file"] = None
             rows.append(row)
         if invalid == "duplicate_candle" and dataset == "binance_ohlcv_1h":
             rows.append(dict(rows[0]))
@@ -66,6 +70,8 @@ def project_and_lake(tmp_path, invalid=None):
            "_run_id": "fixture", "_body_sha256": "{}", "_raw_file": "{}"}
     path = lake / "bronze/defillama_daily/dt=2026-12-05/part-0.parquet"
     path.parent.mkdir(parents=True)
+    if invalid == "missing_provenance":
+        row["_raw_file"] = None
     snapshots = [row, dict(row)] if invalid == "duplicate_snapshot" else [row]
     pq.write_table(pa.Table.from_pylist(snapshots, schema=DEFILLAMA_ARROW_SCHEMA), path)
     expected["brz_defillama_daily"] = [row]
@@ -84,6 +90,25 @@ def build(project, lake, tmp_path, attempt=0):
              "DBT_SEND_ANONYMOUS_USAGE_STATS": "false", "TZ": "UTC"},
         capture_output=True, text=True, timeout=120)
     return result, target
+
+
+def test_audit_preserves_canonical_bytes_for_candles_and_snapshots(tmp_path):
+    _, lake, _ = project_and_lake(tmp_path)
+    for path in lake.rglob("*.parquet"):
+        rows = pq.ParquetFile(path).read().to_pylist()
+        assert list(partition_rows(path)) == [
+            (business_values(row), json_bytes(business_values(row)) + b"\n") for row in rows
+        ]
+
+
+def test_required_columns_catch_missing_provenance_on_every_view(tmp_path):
+    project, lake, _ = project_and_lake(tmp_path, "missing_provenance")
+    result, target = build(project, lake, tmp_path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    tests = json.loads((target / "run_results.json").read_text())["results"]
+    failures = [t for t in tests if t["status"] != "pass" and t["unique_id"].startswith("test.")]
+    assert len(failures) == 4
+    assert all(t["status"] == "fail" and ".required_columns_" in t["unique_id"] for t in failures)
 
 
 def test_bronze_rebuild_preserves_precision_nulls_history_and_provenance(tmp_path):

@@ -1,0 +1,74 @@
+# Use with --env-file .local/p5d/compose.env and compose.yaml only.
+services:
+  bootstrap:
+    image: crypto-quant-events:p5d
+    volumes:
+      - ../../.local/p5d/claims:/data/claims
+    environment:
+      KAFKA_BOOTSTRAP: broker:9092
+      SERVING_CLAIM_CHECK_DIR: /data/claims
+  metadata:
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.04
+  warehouse:
+    mem_limit: 224m
+    memswap_limit: 224m
+    cpus: 0.11
+    command: [postgres, -c, cluster_name=quant-p5d, -c, shared_buffers=32MB, -c, work_mem=2MB, -c, max_connections=40]
+  api:
+    ports: ["127.0.0.1:13013:8080"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.09
+  processor:
+    mem_limit: 432m
+    memswap_limit: 432m
+    cpus: 0.085
+  cli:
+    mem_limit: 416m
+    memswap_limit: 416m
+    cpus: 0.24
+  web:
+    mem_limit: 192m
+    memswap_limit: 192m
+    cpus: 0.115
+    image: crypto-quant-web:p5d
+  exporter:
+    mem_limit: 80m
+    memswap_limit: 80m
+    cpus: 0.02
+    image: crypto-quant-web:p5d
+  prometheus:
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.03
+    environment: {GOMEMLIMIT: 90MiB}
+  grafana:
+    mem_limit: 320m
+    memswap_limit: 320m
+    cpus: 0.07
+  console:
+    image: redpandadata/console:v2.8.2
+    ports: ["127.0.0.1:13014:8080"]
+    environment:
+      KAFKA_BROKERS: broker:9092
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 90MiB
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.04
+    pids_limit: 64
+    restart: "on-failure:3"
+  broker:
+    mem_limit: 640m
+    memswap_limit: 640m
+    cpus: 0.16
+    image: redpandadata/redpanda:v24.3.1
+    pull_policy: never
+    command: [redpanda, start, --mode, dev-container, --smp, "1", --memory, 512M,
+              --kafka-addr, internal://0.0.0.0:9092, --advertise-kafka-addr, internal://broker:9092]
+    volumes: [broker:/var/lib/redpanda/data]
+    pids_limit: 128
+volumes:
+  broker:

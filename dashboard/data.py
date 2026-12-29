@@ -83,6 +83,13 @@ def records(rows):
 
 
 def read_serving(db):
+    rows = read_versioned_serving(db)[1]
+    rows.pop("cutoffs", None)
+    return rows
+
+
+def read_versioned_serving(db, previous=None):
+    """Return (revision, rows). None rows means the exact prior WAP snapshot is current."""
     from psycopg.rows import dict_row
 
     with db.transaction(), db.cursor(row_factory=dict_row) as cur:
@@ -92,7 +99,22 @@ def read_serving(db):
         cur.execute("select table_name from information_schema.tables where table_schema='serving'")
         tables = {row["table_name"] for row in cur}
         if "screener_score" not in tables:
-            return {}
+            return None, {}
+        revision = None
+        # Read pointers and rows in the same snapshot. Options publish outside WAP.
+        cutoffs = {}
+        if "serving_releases" in tables:
+            releases = list(cur.execute(
+                "SELECT scope, release_id, published_seq, checksum_sha256, as_of_utc "
+                "FROM serving.serving_releases WHERE is_current AND status='PUBLISHED' ORDER BY scope"
+            ))
+            cutoffs = {r["scope"]: display_value(r["as_of_utc"]) for r in releases}
+            if releases and "option_chain" not in tables:
+                active = tuple((r["scope"], r["release_id"], r["published_seq"], r["checksum_sha256"],
+                                r["as_of_utc"]) for r in releases)
+                revision = (frozenset(tables), active)
+                if previous == revision:
+                    return revision, None
         queries = dict(QUERIES)
         for key, table in [("ops", "pipeline_health"),
                            ("flow", "feature_orderflow_1h"), ("options", "option_chain"),
@@ -100,7 +122,8 @@ def read_serving(db):
                            ("defi_history", "fact_defillama_history")]:
             if table in tables:
                 queries[key] = OPTIONAL[key]
-        return {name: records(cur.execute(sql)) for name, sql in queries.items()}
+        rows = {name: records(cur.execute(sql)) for name, sql in queries.items()}
+        return revision, {**rows, "cutoffs": cutoffs}
 
 
 def read_preview(folder):

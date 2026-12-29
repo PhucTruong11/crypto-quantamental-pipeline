@@ -2,6 +2,8 @@
 
 [Mục lục](README.md) · [Bài thực hành dbt, Jinja và YAML](dbt/README.md) · [Bản thảo Gold và freshness](dbt/gold-plan.md)
 
+[P2 · thực thi trong Airflow](airflow_orchestration_design.md#đọc-graph-cosmos-và-xử-lý-tranh-chấp-duckdb) giữ nguyên đồ thị ref và selector kiểm thử. Silver, Gold và Ops thuộc phạm vi đã chọn được chạy chung sau Bronze. Hourly làm mới Ops riêng. Khi chọn [P3 Compact](compact.md), Bronze chuyển vào cùng lệnh run, Cosmos vẫn dựng seed và snapshot.
+
 **Bắt đầu từ câu hỏi.** Nếu cần biết lực mua của BTC theo giờ, một dòng phải là một nến tại một sàn. Nếu cần biết lực mua toàn ngành trong ngày, đầu ra đã đổi cả thời gian lẫn đối tượng. Viết rõ ý nghĩa của một dòng (*grain*) trước khi chọn cột, khóa, phép nối và cách lưu.
 
 [Ví dụ chạy thật](batch-runtime-20261228.md) minh họa ba kết quả có thể đồng thời xuất hiện. Freshness nguồn đạt, một số chuỗi theo mã ở mức WARN và bản Serving vẫn được công bố. Cần đọc mốc UTC, ngưỡng và khóa của từng phép kiểm.
@@ -202,6 +204,7 @@ Hai test cảnh báo lưu kết quả trong schema audit. `assert_defillama_snap
 
 | Test đang có | Phát hiện | Giới hạn cần nhớ |
 |---|---|---|
+| [Cột bắt buộc Bronze](../dbt/tests/generic/test_required_columns.sql) | Mỗi view quét Parquet một lần để kiểm tra 9 cột trong [schema](../dbt/models/bronze/schema.yml). Cờ `true` chỉ cột thiếu trên dòng lỗi. | dbt đếm dòng lỗi theo view. Một dòng có nhiều cột NULL vẫn tính một lần. Các metric DeFi tùy chọn được phép NULL. |
 | [Candle domain](../dbt/tests/assert_silver_candle_domain.sql) | Sai sàn, interval, biên OHLC, ngày UTC, lượng mua vượt tổng | Cần kết hợp test bắt buộc có giá trị trong YAML |
 | [Metric status](../dbt/tests/assert_silver_metric_status.sql) | Trạng thái ngoài danh sách, số âm, `ok` thiếu số hoặc trạng thái khác vẫn có tổng | Trạng thái hợp lệ chưa xác nhận mapping đúng giao thức |
 | [Preserves Bronze](../dbt/tests/assert_silver_preserves_bronze.sql) | Thiếu hoặc thừa khóa và sai khác các cột được so qua full outer join | Chỉ bảo vệ cột có trong phép so. Kiểm riêng công thức mới |

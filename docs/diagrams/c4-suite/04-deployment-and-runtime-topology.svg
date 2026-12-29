@@ -38,18 +38,18 @@
 <rect x="1688.0" y="1014.0" width="776.0" height="212.0" rx="10" fill="#F4FFFD" stroke="#5EEAD4" stroke-width="1.15" stroke-dasharray="5 3"/>
 <text x="32.0" y="26.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="10.5" font-weight="800" fill="#0D9488" text-anchor="start" letter-spacing="0.9px">CRYPTO &amp; DEFI QUANTAMENTAL PLATFORM  ·  C4 DEPLOYMENT &amp; WHITE-BOX PIPELINE TOPOLOGY</text>
 <text x="32.0" y="56.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="28" font-weight="800" fill="#111827" text-anchor="start">Deployment &amp; runtime topology: Docker batch cluster, storage spine &amp; Serving plane</text>
-<text x="32.0" y="78.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.2" font-weight="400" fill="#475569" text-anchor="start">Left cluster: WSL2 Docker Data &amp; Batch Platform (Airflow 3.3.2, PG state, Redpanda, white-box Medallion, WAP, Replay &amp; Backup). Center spine: Raw/Parquet/DuckDB storage bridge.</text>
-<text x="32.0" y="96.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.2" font-weight="400" fill="#475569" text-anchor="start">Right cluster: Serving Gateway, QuantVision 20-screen SPA, Streamlit, AI/ML Harness, 5-job GitHub CI &amp; Observability. Follow inline flow codes: (C) Control, (S) Stream, (B) Batch, (W) WAP, (Q) Query, (M) AI/Cloud, (O) Ops.</text>
+<text x="32.0" y="78.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.2" font-weight="400" fill="#475569" text-anchor="start">Left cluster: WSL2 Docker Data &amp; Batch Platform (Airflow 3.3.2 6 DAGs, P2/P3 Compact dbt, P5-D Outbox/Claim-Check, 4-Scope WAP, Replay &amp; Backup v2). Center spine: Raw/Parquet/DuckDB bridge.</text>
+<text x="32.0" y="96.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.2" font-weight="400" fill="#475569" text-anchor="start">Right cluster: P6 Release-Keyed ETag/GZip Gateway, QuantVision, Local/Sim Modes, P9 AI/ML Harness, 5-job CI &amp; P7 AWS 0.01 -&gt; P10 OCI A1 -&gt; P11 Scale.</text>
 <rect x="1820.0" y="16.0" width="792.0" height="96.0" rx="9" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.1" filter="url(#sh)"/>
-<text x="1834.0" y="34.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.0" font-weight="700" fill="#111827" text-anchor="start">Runtime &amp; deployment invariants (verified 2026-12-26)</text>
+<text x="1834.0" y="34.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="12.0" font-weight="700" fill="#111827" text-anchor="start">Runtime &amp; deployment invariants (verified 2026-12-29 · P0-P6)</text>
 <circle cx="1838" cy="48.7" r="2.0" fill="#0D9488"/>
-<text x="1847.0" y="52.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">WSL2 host cap 7,424 / 8,192 MiB (768M OS headroom) · 4x512M pool · 0 swap · uid 10001 RO</text>
+<text x="1847.0" y="52.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">P4/P5 4 GiB drills: 1.56 GiB (P4) &amp; 1.76 GiB (P5+Kafka) · 18 tasks, 8 Claim-Check events, 0 lag</text>
 <circle cx="1838" cy="66.2" r="2.0" fill="#0D9488"/>
-<text x="1847.0" y="69.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">5 container mount modes: rw (ingest), ro (audit/ops), dbt (net:none), publish (DuckDB RO), backup</text>
+<text x="1847.0" y="69.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">P6 Local: Release-keyed 60s cache + ETag 304 (20-req p95 6,712-&gt;668 ms) · Local mode 1,073 MiB idle</text>
 <circle cx="1838" cy="83.7" r="2.0" fill="#0D9488"/>
-<text x="1847.0" y="87.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Storage Spine decouples compute from Serving: promote local -&gt; GCS/R2 + BigQuery via env only</text>
+<text x="1847.0" y="87.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Backup v2 &amp; Restore: 11,409 lake+DuckDB SHA-256 · 41.8-65.7s pg_restore · 14/14 view MD5 match</text>
 <circle cx="1838" cy="101.2" r="2.0" fill="#0D9488"/>
-<text x="1847.0" y="104.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">Zero mixed dates on Web (:3001/:8502): 1-TX WAP pointer swap + REPEATABLE READ 5s guard</text>
+<text x="1847.0" y="104.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#334155" text-anchor="start">P7-P11 Roadmap: P7 AWS 0.01 (4 GB $24/mo, Prom &lt;=350M) -&gt; P8 Ops -&gt; P9 AI/ML -&gt; P10 OCI A1</text>
 <g transform="translate(602.0 132.0) scale(1.1667)"><circle cx="12" cy="7.5" r="4" fill="#E2E8F0" stroke="#334155" stroke-width="1.7"/><path d="M4.5 20.5 C4.5 16 7.8 13.5 12 13.5 C16.2 13.5 19.5 16 19.5 20.5" fill="#E2E8F0" stroke="#334155" stroke-width="1.7" stroke-linecap="round"/></g>
 <text x="616.0" y="172.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#111827" text-anchor="middle">Data Engineer</text>
 <text x="616.0" y="185.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="middle">Airflow :8080 &amp; CLI</text>
@@ -90,11 +90,11 @@
 <text x="76.0" y="591.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">DefiLlama + Host CLI</text>
 <text x="132.0" y="607.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">4 APIs + offline JSON</text>
 <text x="132.0" y="621.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.2" font-weight="400" fill="#64748B" text-anchor="middle">200 snaps + 4.5k 90d</text>
-<rect x="40.0" y="634.0" width="184.0" height="58.0" rx="8" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.15" stroke-dasharray="5 3"/>
-<g transform="translate(76.8 646.5) scale(0.7500)"><circle cx="12" cy="12" r="9.5" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.7"/><path d="M7.5 15 C9.5 11.5 14.5 11.5 16.5 15" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round"/><path d="M5.5 11.5 C9 7 15 7 18.5 11.5" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1.6" fill="#2563EB"/></g>
-<text x="99.8" y="661.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">Binance WS 5m</text>
-<text x="132.0" y="677.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">50x @kline_5m (Phase 2)</text>
-<text x="132.0" y="691.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.2" font-weight="400" fill="#64748B" text-anchor="middle">closed k.x=true</text>
+<rect x="40.0" y="634.0" width="184.0" height="58.0" rx="8" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.15" filter="url(#sh)"/>
+<g transform="translate(50.0 646.5) scale(0.7500)"><path d="M12 2.5 L20 6 V12 C20 16.8 16.6 20.4 12 22 C7.4 20.4 4 16.8 4 12 V6 Z" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.7"/><path d="M8.5 12 L11 14.5 L15.8 9.5" fill="none" stroke="#DC2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="73.0" y="661.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">P5/P6 Sim (quant-p5d)</text>
+<text x="132.0" y="677.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">4 GiB/2c · :13011-14</text>
+<text x="132.0" y="691.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.2" font-weight="400" fill="#64748B" text-anchor="middle">1.76G peak · 0 lag</text>
 <rect x="302.0" y="201.0" width="36.0" height="36.0" rx="10" fill="#EFF6FF" stroke="#FFFFFF" stroke-width="2.0" filter="url(#sh)"/>
 <g transform="translate(308.0 207.0) scale(1.0000)"><rect x="5" y="9" width="3" height="3" rx="0.5" fill="#2496ED"/><rect x="9" y="9" width="3" height="3" rx="0.5" fill="#2496ED"/><rect x="13" y="9" width="3" height="3" rx="0.5" fill="#2496ED"/><rect x="9" y="5" width="3" height="3" rx="0.5" fill="#2496ED"/><path d="M3 13.5 H19.5 C20.5 13.5 21 15 20 17 C18.5 19.5 15 20.5 11 20.5 C6 20.5 3 18 3 13.5 Z" fill="#2496ED"/></g>
 <rect x="312.0" y="260.0" width="356.0" height="84.7" rx="8.5" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.15" filter="url(#sh)"/>
@@ -112,52 +112,52 @@
 <g transform="translate(718.0 267.0) scale(0.7708)"><path d="M12 12 L4 4 C8 1 13 2 14 7 Z" fill="#017CEE"/><path d="M12 12 L20 4 C23 8 22 13 17 14 Z" fill="#00C7D4"/><path d="M12 12 L20 20 C16 23 11 22 10 17 Z" fill="#00AD46"/><path d="M12 12 L4 20 C1 16 2 11 7 10 Z" fill="#E43921"/><circle cx="12" cy="12" r="2.2" fill="#FFFFFF" stroke="#334155" stroke-width="1"/></g>
 <text x="741.0" y="281.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">Airflow 3.3.2 + Cosmos 1.15.1</text>
 <rect x="1156.4" y="268.5" width="74.8" height="15.5" rx="7.75" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
-<text x="1193.8" y="279.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">LIVE · 5 DAGS</text>
-<text x="741.0" y="294.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">shared airflow-platform · TZ=UTC · max_active_runs=1</text>
+<text x="1193.8" y="279.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">LIVE · 6 DAGS</text>
+<text x="741.0" y="294.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">shared airflow-platform · TZ=UTC · scheduler OFF</text>
 <line x1="718.0" y1="304.0" x2="1234.0" y2="304.0" stroke="#E5E9F0" stroke-width="0.85"/>
 <circle cx="723.0" cy="314.5" r="1.7" fill="#64748B"/>
-<text x="730.0" y="317.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Starts 5 crypto_quant_* DAGs on schedule; BudgetDockerOperator spawns tasks</text>
+<text x="730.0" y="317.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">6 crypto_quant_* DAGs · P2 (10H/13D) &amp; P3 Compact (9 tasks) · RO seed mount</text>
 <circle cx="723.0" cy="328.7" r="1.7" fill="#64748B"/>
-<text x="730.0" y="331.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">hourly (:05Z) · daily (00:15Z, 23 Cosmos nodes) · watchdog (:30Z) · backup (02:00Z)</text>
+<text x="730.0" y="331.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">hourly (:05Z) · daily (00:15Z) · history (01:45Z) · watchdog (:30Z) · maint (02:00Z)</text>
 <rect x="312.0" y="368.0" width="434.0" height="84.7" rx="8.5" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.15" filter="url(#sh)"/>
 <g transform="translate(322.0 375.0) scale(0.7708)"><ellipse cx="12" cy="6.5" rx="8" ry="3.6" fill="#336791"/><path d="M4 6.5 V17.5 C4 19.5 7.6 21 12 21 C16.4 21 20 19.5 20 17.5 V6.5" fill="#DBEAFE" stroke="#336791" stroke-width="1.8"/><path d="M4 12 C4 14 7.6 15.5 12 15.5 C16.4 15.5 20 14 20 12" fill="none" stroke="#336791" stroke-width="1.6"/><ellipse cx="12" cy="6.5" rx="8" ry="3.6" fill="#3B82F6" stroke="#1E3A8A" stroke-width="1.2"/></g>
 <text x="345.0" y="389.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">PostgreSQL 16 · state schema</text>
-<rect x="694.8" y="376.5" width="42.0" height="15.5" rx="7.75" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
-<text x="715.8" y="387.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">197 WM</text>
-<text x="345.0" y="402.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">warehouse-laplaptech:5432 · owner.env RW ONLY</text>
+<rect x="658.4" y="376.5" width="74.8" height="15.5" rx="7.75" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
+<text x="695.8" y="387.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">197 WM · P5-D</text>
+<text x="345.0" y="402.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">warehouse-laplaptech:5432 · 001-004.sql · owner RW</text>
 <line x1="322.0" y1="412.0" x2="736.0" y2="412.0" stroke="#E5E9F0" stroke-width="0.85"/>
 <circle cx="327.0" cy="422.5" r="1.7" fill="#64748B"/>
-<text x="334.0" y="425.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">197 p1a50_ingestion_watermark series + advisory locks</text>
+<text x="334.0" y="425.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">197 watermarks + advisory locks + 4-scope WAP pointers</text>
 <circle cx="327.0" cy="436.7" r="1.7" fill="#64748B"/>
-<text x="334.0" y="439.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Universe SCD history + task_state + pipeline_run_log</text>
+<text x="334.0" y="439.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">6 P5-D tables (outbox, scope_seq, leases, consumer, dlq)</text>
 <rect x="782.0" y="368.0" width="462.0" height="84.7" rx="8.5" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.15" filter="url(#sh)"/>
 <g transform="translate(792.0 375.0) scale(0.7708)"><circle cx="12" cy="12" r="9.5" fill="#E24E2A"/><circle cx="8.5" cy="10" r="2.1" fill="#FFFFFF"/><circle cx="15.5" cy="10" r="2.1" fill="#FFFFFF"/><circle cx="12" cy="15.5" r="2.2" fill="#FEF08A"/><line x1="9.8" y1="11.2" x2="11.2" y2="14" stroke="#FFFFFF" stroke-width="1.3"/><line x1="14.2" y1="11.2" x2="12.8" y2="14" stroke="#FFFFFF" stroke-width="1.3"/></g>
-<text x="815.0" y="389.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">Redpanda Broker (:9092)</text>
-<rect x="1161.6" y="376.5" width="70.1" height="15.5" rx="7.75" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
-<text x="1196.6" y="387.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">TOPICS READY</text>
-<text x="815.0" y="402.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">Kafka API · 768 MiB · stop UI (384M) first rule</text>
+<text x="815.0" y="389.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">Redpanda / Kafka (Option D)</text>
+<rect x="1156.4" y="376.5" width="74.8" height="15.5" rx="7.75" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
+<text x="1193.8" y="387.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">P5-D VERIFIED</text>
+<text x="815.0" y="402.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">4-part release.v1 + dlq.v1 · Console :13014 (Sim)</text>
 <line x1="792.0" y1="412.0" x2="1234.0" y2="412.0" stroke="#E5E9F0" stroke-width="0.85"/>
 <circle cx="797.0" cy="422.5" r="1.7" fill="#64748B"/>
-<text x="804.0" y="425.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Topics ready: raw.kline_5m (3p · 3d) &amp; dlq.kline_5m (1p · 14d)</text>
+<text x="804.0" y="425.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Verified: 8 Claim-Check events, 0 lag, 135.6 MiB peak RAM</text>
 <circle cx="797.0" cy="436.7" r="1.7" fill="#64748B"/>
-<text x="804.0" y="439.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Event bus for Phase 2 closed 5m bars &amp; poison-pill isolation</text>
-<rect x="324.0" y="466.5" width="279.2" height="18.5" rx="5" fill="#F3E8FF" stroke="#C4B5FD" stroke-width="0.9"/>
-<text x="463.6" y="479.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#6B21A8" text-anchor="middle">profile: streaming · Phase 2 (5m Anomaly Radar)</text>
-<g transform="translate(324.0 488.0) scale(0.7917)"><circle cx="12" cy="12" r="9.5" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.7"/><path d="M7.5 15 C9.5 11.5 14.5 11.5 16.5 15" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round"/><path d="M5.5 11.5 C9 7 15 7 18.5 11.5" fill="none" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1.6" fill="#2563EB"/></g>
-<text x="348.0" y="502.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#111827" text-anchor="start">5m Streaming Anomaly Radar</text>
-<text x="529.0" y="502.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">always-on WS consumer -&gt; z-score vs 7d hourly baseline</text>
+<text x="804.0" y="439.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Default OFF (opt-in via SERVING_OUTBOX_ENABLED=1) until P9</text>
+<rect x="324.0" y="466.5" width="335.2" height="18.5" rx="5" fill="#F3E8FF" stroke="#C4B5FD" stroke-width="0.9"/>
+<text x="491.6" y="479.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#6B21A8" text-anchor="middle">P5.1-P5.3 · Outbox &amp; Claim-Check (verified · default OFF)</text>
+<g transform="translate(324.0 488.0) scale(0.7917)"><circle cx="12" cy="12" r="9.5" fill="#E24E2A"/><circle cx="8.5" cy="10" r="2.1" fill="#FFFFFF"/><circle cx="15.5" cy="10" r="2.1" fill="#FFFFFF"/><circle cx="12" cy="15.5" r="2.2" fill="#FEF08A"/><line x1="9.8" y1="11.2" x2="11.2" y2="14" stroke="#FFFFFF" stroke-width="1.3"/><line x1="14.2" y1="11.2" x2="12.8" y2="14" stroke="#FFFFFF" stroke-width="1.3"/></g>
+<text x="348.0" y="502.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#111827" text-anchor="start">Event-Driven Release Notification (Option D)</text>
+<text x="646.0" y="502.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">opt-in 1-TX outbox + Claim-Check -&gt; Relay (P0..P3) -&gt; Consume SHA-256</text>
 <rect x="324.0" y="514.0" width="213.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
-<text x="430.8" y="531.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">1. ws-producer</text>
-<text x="430.8" y="546.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">closed k.x=true · lz4</text>
+<text x="430.8" y="531.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">1. Write Outbox TX</text>
+<text x="430.8" y="546.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">gap-free scope_seq</text>
 <rect x="555.5" y="514.0" width="213.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
-<text x="662.2" y="531.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">2. Poll raw.kline_5m</text>
-<text x="662.2" y="546.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">consumer group</text>
+<text x="662.2" y="531.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">2. Relay Head-of-Line</text>
+<text x="662.2" y="546.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">key=scope · P0..P3</text>
 <rect x="787.0" y="514.0" width="213.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
-<text x="893.8" y="531.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">3. Join baseline_7d</text>
-<text x="893.8" y="546.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">z-score &gt; threshold</text>
+<text x="893.8" y="531.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">3. Claim-Check ZSTD</text>
+<text x="893.8" y="546.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">38-50d Dec · SHA-256</text>
 <rect x="1018.5" y="514.0" width="213.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
-<text x="1125.2" y="531.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">4. Upsert alerts / DLQ</text>
-<text x="1125.2" y="546.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">ON CONFLICT · &lt;15s</text>
+<text x="1125.2" y="531.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">4. Idempotent &amp; DLQ</text>
+<text x="1125.2" y="546.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">tx_id lock · ~uuid rb</text>
 <rect x="324.0" y="584.5" width="329.6" height="18.5" rx="5" fill="#E0F2FE" stroke="#7DD3FC" stroke-width="0.9"/>
 <text x="488.8" y="597.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#0369A1" text-anchor="middle">scheduled by Airflow · BudgetDockerOperator (1 GiB / 1c)</text>
 <g transform="translate(1168.0 604.0) scale(0.9167)"><path d="M5 5 L12 10 L19 5 L14 12 L19 19 L12 14 L5 19 L10 12 Z" fill="#FF694B" stroke="#E14B2C" stroke-width="0.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.2" fill="#FFFFFF"/></g>
@@ -189,16 +189,16 @@
 <rect x="1016.5" y="746.0" width="211.5" height="46.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="1122.2" y="764.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">1h Spine &amp; NULL != 0</text>
 <text x="1122.2" y="779.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.6" font-weight="400" fill="#64748B" text-anchor="middle">contiguous gap check</text>
-<text x="328.0" y="827.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.4" font-weight="700" fill="#0F766E" text-anchor="start">Gold Marts &amp; Layer-B Ops  (9H / 23D Cosmos nodes)</text>
+<text x="328.0" y="827.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.4" font-weight="700" fill="#0F766E" text-anchor="start">Gold Marts &amp; Layer-B Ops  (P2 10H/13D · P3 Compact 9 tasks)</text>
 <rect x="328.0" y="834.0" width="211.5" height="46.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="433.8" y="852.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">3 Hourly + 8 Daily Gold</text>
-<text x="433.8" y="867.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.6" font-weight="400" fill="#64748B" text-anchor="middle">contract: enforced</text>
+<text x="433.8" y="867.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.6" font-weight="400" fill="#64748B" text-anchor="middle">1 dbt run · 384M cap</text>
 <rect x="557.5" y="834.0" width="211.5" height="46.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
-<text x="663.2" y="852.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">2 Ops Freshness Marts</text>
-<text x="663.2" y="867.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.6" font-weight="400" fill="#64748B" text-anchor="middle">200 symbol*dataset</text>
+<text x="663.2" y="852.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">2 Ops UTC-Close Marts</text>
+<text x="663.2" y="867.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.6" font-weight="400" fill="#64748B" text-anchor="middle">186 FRESH · 0 WARN</text>
 <rect x="787.0" y="834.0" width="211.5" height="46.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
-<text x="892.8" y="852.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">405 Checks + 10 Unit</text>
-<text x="892.8" y="867.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.6" font-weight="400" fill="#64748B" text-anchor="middle">403 PASS · 2 audit warns</text>
+<text x="892.8" y="852.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">99H + 332D Tests</text>
+<text x="892.8" y="867.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.6" font-weight="400" fill="#64748B" text-anchor="middle">1-scan Bronze · 2 warns</text>
 <rect x="1016.5" y="834.0" width="211.5" height="46.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="1122.2" y="852.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">Commit DuckDB OLAP</text>
 <text x="1122.2" y="867.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.6" font-weight="400" fill="#64748B" text-anchor="middle">DECIMAL(38,18) ready</text>
@@ -239,20 +239,20 @@
 <rect x="1018.5" y="1084.0" width="213.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="1125.2" y="1101.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">4. Scratch Lake + dbt</text>
 <text x="1125.2" y="1116.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">oracle parity diff</text>
-<rect x="324.0" y="1154.5" width="273.6" height="18.5" rx="5" fill="#FEF3C7" stroke="#FCD34D" stroke-width="0.9"/>
-<text x="460.8" y="1167.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#92400E" text-anchor="middle">mode: backup · Nightly 02:00 UTC (&lt;4m timeout)</text>
+<rect x="324.0" y="1154.5" width="340.8" height="18.5" rx="5" fill="#FEF3C7" stroke="#FCD34D" stroke-width="0.9"/>
+<text x="494.4" y="1167.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#92400E" text-anchor="middle">mode: backup · Nightly 02:00 UTC · Backup v2 SHA-256 (&lt;4m)</text>
 <g transform="translate(324.0 1176.0) scale(0.7917)"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="#FEF3C7" stroke="#B45309" stroke-width="1.7"/><path d="M8.2 10.5 V7.8 A3.8 3.8 0 0 1 15.8 7.8 V10.5" fill="none" stroke="#B45309" stroke-width="1.8"/><circle cx="12" cy="15.5" r="1.4" fill="#B45309"/></g>
-<text x="348.0" y="1190.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#111827" text-anchor="start">SHA-256 Backup &amp; Temp Restore Drill (src/ops/maintenance.py)</text>
-<text x="750.0" y="1190.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">finishes &lt;02:04Z before 02:05Z hourly run</text>
+<text x="348.0" y="1190.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#111827" text-anchor="start">SHA-256 v2 Backup &amp; Temp Restore Drill (src/ops/maintenance.py)</text>
+<text x="769.5" y="1190.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">verified 11,409 lake files + DuckDB (1-byte Raw/Bronze catch)</text>
 <rect x="324.0" y="1202.0" width="213.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="430.8" y="1219.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">1. flock -s &amp; Scan</text>
-<text x="430.8" y="1234.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">count files &amp; free disk</text>
+<text x="430.8" y="1234.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">11,409 lake + DuckDB</text>
 <rect x="555.5" y="1202.0" width="213.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
-<text x="662.2" y="1219.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">2. Copy Lake + DuckDB</text>
+<text x="662.2" y="1219.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">2. Copy &amp; SHA-256 v2</text>
 <text x="662.2" y="1234.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">include .lake-id UUID</text>
 <rect x="787.0" y="1202.0" width="213.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="893.8" y="1219.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">3. Isolated Temp Restore</text>
-<text x="893.8" y="1234.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">re-hash &amp; check schemas</text>
+<text x="893.8" y="1234.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">re-hash Raw/Brz + 7s</text>
 <rect x="1018.5" y="1202.0" width="213.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="1125.2" y="1219.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">4. Prune --keep-last 7</text>
 <text x="1125.2" y="1234.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">tamper -&gt; ValueError</text>
@@ -364,23 +364,23 @@
 <rect x="1704.0" y="280.0" width="356.0" height="84.7" rx="8.5" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.15" filter="url(#sh)"/>
 <g transform="translate(1714.0 287.0) scale(0.7708)"><circle cx="12" cy="12" r="9.5" fill="#05998B"/><polygon points="13.2,4.8 7.4,13.0 11.6,13.0 10.6,19.2 16.6,11.0 12.4,11.0" fill="#FFFFFF"/></g>
 <text x="1737.0" y="301.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">FastAPI Serving Gateway</text>
-<rect x="1988.0" y="288.5" width="60.7" height="15.5" rx="7.75" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
-<text x="2018.4" y="299.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">LIVE :3001</text>
-<text x="1737.0" y="314.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">web/backend/main.py · 384 MiB / 0.5c</text>
+<rect x="1977.6" y="288.5" width="70.1" height="15.5" rx="7.75" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
+<text x="2012.6" y="299.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">P6 · 10x TTL</text>
+<text x="1737.0" y="314.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">web/backend/main.py · P6 Release-Keyed Cache</text>
 <line x1="1714.0" y1="324.0" x2="2050.0" y2="324.0" stroke="#E5E9F0" stroke-width="0.85"/>
 <circle cx="1719.0" cy="334.5" r="1.7" fill="#64748B"/>
-<text x="1726.0" y="337.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">GET /api/dashboard · 60s monotonic cache + GZip</text>
+<text x="1726.0" y="337.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">60s revision check + Pre-GZip lvl 1 + Weak ETag 304</text>
 <circle cx="1719.0" cy="348.7" r="1.7" fill="#64748B"/>
-<text x="1726.0" y="351.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Zero fallback to preview when running mode=serving</text>
+<text x="1726.0" y="351.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">20-req post-TTL p95: 6,712-&gt;668 ms (10x) · 192ms 304</text>
 <rect x="2088.0" y="280.0" width="360.0" height="84.7" rx="8.5" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.15" filter="url(#sh)"/>
 <g transform="translate(2098.0 287.0) scale(0.7708)"><path d="M12 2.5 L20 6 V12 C20 16.8 16.6 20.4 12 22 C7.4 20.4 4 16.8 4 12 V6 Z" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.7"/><path d="M8.5 12 L11 14.5 L15.8 9.5" fill="none" stroke="#DC2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
-<text x="2121.0" y="301.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">Bounded Read Guard</text>
+<text x="2121.0" y="301.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">Bounded Read &amp; ETag Guard</text>
 <rect x="2370.8" y="288.5" width="65.4" height="15.5" rx="7.75" fill="#BE123C" stroke="#BE123C" stroke-width="0.9"/>
 <text x="2403.5" y="299.4" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">FAIL-CLOSED</text>
-<text x="2121.0" y="314.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">infra/runtime/db.py + dashboard/data.py</text>
+<text x="2121.0" y="314.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">db.py + data.py + web/frontend/src/snapshot.ts</text>
 <line x1="2098.0" y1="324.0" x2="2438.0" y2="324.0" stroke="#E5E9F0" stroke-width="0.85"/>
 <circle cx="2103.0" cy="334.5" r="1.7" fill="#64748B"/>
-<text x="2110.0" y="337.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Verifies crypto_quant_reader; blocks owner/superuser</text>
+<text x="2110.0" y="337.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Verifies crypto_quant_reader; in-mem UI (0 localStorage)</text>
 <circle cx="2103.0" cy="348.7" r="1.7" fill="#64748B"/>
 <text x="2110.0" y="351.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">REPEATABLE READ 5s · fail-closed validate() (HTTP 503)</text>
 <rect x="1700.0" y="388.5" width="413.6" height="18.5" rx="5" fill="#DBEAFE" stroke="#93C5FD" stroke-width="0.9"/>
@@ -400,8 +400,8 @@
 <rect x="2277.5" y="436.0" width="174.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="2364.8" y="453.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">Risk, Streamlit &amp; Ops</text>
 <text x="2364.8" y="468.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">VaR/ES · :8502 · 197wm</text>
-<rect x="1700.0" y="508.5" width="391.2" height="18.5" rx="5" fill="#EDE9FE" stroke="#C4B5FD" stroke-width="0.9"/>
-<text x="1895.6" y="521.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#5B21B6" text-anchor="middle">ns: ai-ml-harness · Planned Research Pipelines (0 warehouse writes)</text>
+<rect x="1700.0" y="508.5" width="436.0" height="18.5" rx="5" fill="#EDE9FE" stroke="#C4B5FD" stroke-width="0.9"/>
+<text x="1918.0" y="521.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#5B21B6" text-anchor="middle">ns: ai-ml-harness · P9 Research &amp; Copilot Pipelines (after P7 AWS &amp; P8 Ops)</text>
 <g transform="translate(2432.0 526.0) scale(0.9167)"><circle cx="12" cy="12" r="9.5" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.7"/><path d="M12 5.2 L13.8 10.2 L18.8 12 L13.8 13.8 L12 18.8 L10.2 13.8 L5.2 12 L10.2 10.2 Z" fill="#7C3AED"/></g>
 <rect x="1716.0" y="534.5" width="318.4" height="18.5" rx="5" fill="#F3E8FF" stroke="#DDD6FE" stroke-width="0.9"/>
 <text x="1875.2" y="547.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#6B21A8" text-anchor="middle">pipeline 1 · Walk-Forward Alpha &amp; Point-in-Time Replay</text>
@@ -430,7 +430,7 @@
 <text x="1799.2" y="716.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">15 active views</text>
 <rect x="1900.5" y="684.0" width="166.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="1983.8" y="701.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">Inspect Audit Warns</text>
-<text x="1983.8" y="716.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">14 OKX · 18 DeFi</text>
+<text x="1983.8" y="716.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">15 OKX · 18 DeFi</text>
 <rect x="2085.0" y="684.0" width="166.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="2168.2" y="701.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">Explain Ranks &amp; Age</text>
 <text x="2168.2" y="716.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">PARTIAL vs RANKED</text>
@@ -438,41 +438,41 @@
 <text x="2352.8" y="701.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">Cite Exact Release</text>
 <text x="2352.8" y="716.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">0 state/DB writes</text>
 <rect x="1700.0" y="764.5" width="408.0" height="18.5" rx="5" fill="#DCFCE7" stroke="#86EFAC" stroke-width="0.9"/>
-<text x="1904.0" y="777.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#166534" text-anchor="middle">ns: ci-cd · GitHub Actions (ci.yml + web.yml · PR #35 &amp; #36 5/5 green)</text>
+<text x="1904.0" y="777.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#166534" text-anchor="middle">ns: ci-cd · GitHub Actions (ci.yml + web.yml · PR #41 &amp; #42 5/5 green)</text>
 <g transform="translate(1700.0 786.0) scale(0.7917)"><circle cx="12" cy="12" r="9.5" fill="#111827"/><circle cx="9.5" cy="9" r="1.7" fill="#FFFFFF"/><circle cx="14.5" cy="9" r="1.7" fill="#FFFFFF"/><circle cx="12" cy="16" r="1.7" fill="#FFFFFF"/><path d="M9.5 10.7 V13 C9.5 14.2 12 14.2 12 14.3 M14.5 10.7 V13 C14.5 14.2 12 14.2 12 14.3" fill="none" stroke="#FFFFFF" stroke-width="1.5"/></g>
 <text x="1724.0" y="800.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#111827" text-anchor="start">5-Job Automated PR Gatekeeper</text>
 <text x="1924.5" y="800.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">runs on every push &amp; pull_request to main</text>
 <rect x="1700.0" y="812.0" width="174.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="1787.2" y="829.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">1. Python &amp; dbt</text>
-<text x="1787.2" y="844.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">Ruff + 129 Pytest</text>
+<text x="1787.2" y="844.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">Ruff + 202+8 Pytest</text>
 <rect x="1892.5" y="812.0" width="174.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="1979.8" y="829.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">2. Web &amp; E2E</text>
-<text x="1979.8" y="844.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">36 Vitest + Vite</text>
+<text x="1979.8" y="844.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">38 Vitest + Vite</text>
 <rect x="2085.0" y="812.0" width="174.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="2172.2" y="829.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">3. Disposable PG 16</text>
-<text x="2172.2" y="844.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">WAP + RBAC deny</text>
+<text x="2172.2" y="844.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">WAP + P5-D + RBAC</text>
 <rect x="2277.5" y="812.0" width="174.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
 <text x="2364.8" y="829.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">4. Secret Scan</text>
 <text x="2364.8" y="844.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">Gitleaks --all</text>
-<rect x="1700.0" y="884.5" width="408.0" height="18.5" rx="5" fill="#E0F2FE" stroke="#7DD3FC" stroke-width="0.9"/>
-<text x="1904.0" y="897.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#0369A1" text-anchor="middle">ns: cloud-target · Phase 3 Non-US ($0 Free Tier · ap-southeast-1 / EU)</text>
+<rect x="1700.0" y="884.5" width="436.0" height="18.5" rx="5" fill="#E0F2FE" stroke="#7DD3FC" stroke-width="0.9"/>
+<text x="1918.0" y="897.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#0369A1" text-anchor="middle">ns: cloud-target · P7 AWS 0.01 (4 GB $24/mo) -&gt; P8 Ops -&gt; P10 OCI A1 -&gt; P11</text>
 <g transform="translate(1700.0 906.0) scale(0.7917)"><path d="M7 18 H17.5 C19.7 18 21.5 16.3 21.5 14.2 C21.5 12.2 20 10.6 18 10.4 C17.4 7.3 14.7 5 11.5 5 C8.1 5 5.4 7.5 5.1 10.8 C3.6 11.3 2.5 12.7 2.5 14.4 C2.5 16.4 4.5 18 7 18 Z" fill="#3B82F6"/></g>
-<text x="1724.0" y="920.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#111827" text-anchor="start">Zero-Rewrite Cloud Cutover</text>
-<text x="1905.0" y="920.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">switch LAKE_URI &amp; --target prod only — 0 Python/SQL edits</text>
+<text x="1724.0" y="920.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#111827" text-anchor="start">Approved P7–P11 Cloud &amp; Migration Path</text>
+<text x="1983.0" y="920.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">P7 no Harness/Kafka -&gt; P8 24-48h soak -&gt; P10 OCI ARM64 (M4+)</text>
 <rect x="1700.0" y="932.0" width="174.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
-<text x="1787.2" y="949.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">Oracle ARM / 4G VPS</text>
-<text x="1787.2" y="964.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">0 exchange geo-block</text>
+<text x="1787.2" y="949.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">P7 AWS 0.01 ($24)</text>
+<text x="1787.2" y="964.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">4 GB · Prom &lt;=350M</text>
 <rect x="1892.5" y="932.0" width="174.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
-<text x="1979.8" y="949.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">GCS / Cloudflare R2</text>
-<text x="1979.8" y="964.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">LAKE_URI object lake</text>
+<text x="1979.8" y="949.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">P8 Ops 24-48h</text>
+<text x="1979.8" y="964.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">HTTPS · S3 DR · $Cap</text>
 <rect x="2085.0" y="932.0" width="174.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
-<text x="2172.2" y="949.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">BigQuery Free OLAP</text>
-<text x="2172.2" y="964.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">dbt --target prod</text>
+<text x="2172.2" y="949.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">P10 OCI A1 ($0*)</text>
+<text x="2172.2" y="964.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">ARM64 · 2c/10G · M4+</text>
 <rect x="2277.5" y="932.0" width="174.5" height="44.0" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.05" filter="url(#sh)"/>
-<text x="2364.8" y="949.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">Neon PG + Cloud Run</text>
-<text x="2364.8" y="964.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">same 15 WAP views</text>
-<rect x="1700.0" y="1004.5" width="368.8" height="18.5" rx="5" fill="#CCFBF1" stroke="#5EEAD4" stroke-width="0.9"/>
-<text x="1884.4" y="1017.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#0F766E" text-anchor="middle">ns: observability &amp; security · 2-layer freshness, RBAC &amp; alerts</text>
+<text x="2364.8" y="949.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="700" fill="#111827" text-anchor="middle">P11 (&gt;1 VM Only)</text>
+<text x="2364.8" y="964.5" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="8.7" font-weight="400" fill="#64748B" text-anchor="middle">Iceberg + Trino SQL</text>
+<rect x="1700.0" y="1004.5" width="396.8" height="18.5" rx="5" fill="#CCFBF1" stroke="#5EEAD4" stroke-width="0.9"/>
+<text x="1898.4" y="1017.2" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="9.0" font-weight="700" fill="#0F766E" text-anchor="middle">ns: observability &amp; modes · P6 Local/Sim Switch, Prom/Grafana &amp; RBAC</text>
 <rect x="1704.0" y="1036.0" width="364.0" height="84.7" rx="8.5" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.15" filter="url(#sh)"/>
 <g transform="translate(1714.0 1043.0) scale(0.7708)"><path d="M2.5 12 C5.2 7 8.5 5 12 5 C15.5 5 18.8 7 21.5 12 C18.8 17 15.5 19 12 19 C8.5 19 5.2 17 2.5 12 Z" fill="#FEF3C7" stroke="#D97706" stroke-width="1.7"/><circle cx="12" cy="12" r="3" fill="#D97706"/></g>
 <text x="1737.0" y="1057.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">Watchdog (:30 UTC)</text>
@@ -481,56 +481,56 @@
 <text x="1737.0" y="1070.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">src/ops/watchdog.py --check-serving</text>
 <line x1="1714.0" y1="1080.0" x2="2058.0" y2="1080.0" stroke="#E5E9F0" stroke-width="0.85"/>
 <circle cx="1719.0" cy="1090.5" r="1.7" fill="#64748B"/>
-<text x="1726.0" y="1093.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Checks DuckDB main_ops + serving_releases RO</text>
+<text x="1726.0" y="1093.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Checks DuckDB Ops + 4-Scope Serving lag RO</text>
 <circle cx="1719.0" cy="1104.7" r="1.7" fill="#64748B"/>
-<text x="1726.0" y="1107.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Exits 2 if stale_series &gt; 0 or lag &gt; 3h / 30h</text>
-<rect x="2084.0" y="1036.0" width="364.0" height="84.7" rx="8.5" fill="#FFF5F5" stroke="#FCA5A5" stroke-width="1.15" filter="url(#sh)"/>
-<g transform="translate(2094.0 1043.0) scale(0.7708)"><polygon points="12,3 21.5,19.5 2.5,19.5" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.7" stroke-linejoin="round"/><line x1="12" y1="9.5" x2="12" y2="14" stroke="#DC2626" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1.1" fill="#DC2626"/></g>
-<text x="2117.0" y="1057.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">Transparent QA (main_audit)</text>
-<rect x="2381.2" y="1044.5" width="56.1" height="15.5" rx="7.75" fill="#BE123C" stroke="#BE123C" stroke-width="0.9"/>
-<text x="2409.2" y="1055.3" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">HONEST QA</text>
-<text x="2117.0" y="1070.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">2 honest warnings surfaced on UI</text>
+<text x="1726.0" y="1107.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">1h&lt;=3h · 1d&lt;=30h · hist&lt;=54h · exits 2 on stale</text>
+<rect x="2084.0" y="1036.0" width="364.0" height="84.7" rx="8.5" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.15" filter="url(#sh)"/>
+<g transform="translate(2094.0 1043.0) scale(0.7708)"><rect x="3.5" y="13" width="3.8" height="7.5" rx="1" fill="#2563EB"/><rect x="10.1" y="8" width="3.8" height="12.5" rx="1" fill="#0D9488"/><rect x="16.7" y="4" width="3.8" height="16.5" rx="1" fill="#15803D"/></g>
+<text x="2117.0" y="1057.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">Prometheus + Grafana</text>
+<rect x="2376.0" y="1044.5" width="60.7" height="15.5" rx="7.75" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
+<text x="2406.4" y="1055.3" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">P3/P7 SPEC</text>
+<text x="2117.0" y="1070.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">Local: on-demand · AWS 0.01: always-on</text>
 <line x1="2094.0" y1="1080.0" x2="2438.0" y2="1080.0" stroke="#E5E9F0" stroke-width="0.85"/>
 <circle cx="2099.0" cy="1090.5" r="1.7" fill="#64748B"/>
-<text x="2106.0" y="1093.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">14 / 17,935 OKX &gt;1% spreads (METIS 1.034%)</text>
+<text x="2106.0" y="1093.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">RO Exporter (0 docker.sock) · 10 panels · &lt;=350M</text>
 <circle cx="2099.0" cy="1104.7" r="1.7" fill="#64748B"/>
-<text x="2106.0" y="1107.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">18 missing Dec DeFi dates kept NULL (never 0)</text>
+<text x="2106.0" y="1107.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Sim UIs: :13011 Web · :13012 Graf · :13014 Kafka</text>
 <rect x="1704.0" y="1132.0" width="364.0" height="84.7" rx="8.5" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.15" filter="url(#sh)"/>
 <g transform="translate(1714.0 1139.0) scale(0.7708)"><path d="M12 2.5 L20 6 V12 C20 16.8 16.6 20.4 12 22 C7.4 20.4 4 16.8 4 12 V6 Z" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.7"/><path d="M8.5 12 L11 14.5 L15.8 9.5" fill="none" stroke="#DC2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>
-<text x="1737.0" y="1153.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">RBAC &amp; Hardened Runtime</text>
-<rect x="2006.4" y="1140.5" width="51.4" height="15.5" rx="7.75" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
-<text x="2032.1" y="1151.3" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">VERIFIED</text>
-<text x="1737.0" y="1166.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">check_reader_permissions.py</text>
+<text x="1737.0" y="1153.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">P5/P6 Rehearsal &amp; Modes</text>
+<rect x="2011.6" y="1140.5" width="46.7" height="15.5" rx="7.75" fill="#0D9488" stroke="#0D9488" stroke-width="0.9"/>
+<text x="2035.0" y="1151.3" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">P6 PASS</text>
+<text x="1737.0" y="1166.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">infra/rehearsal/local.ps1 · quant-p5d</text>
 <line x1="1714.0" y1="1176.0" x2="2058.0" y2="1176.0" stroke="#E5E9F0" stroke-width="0.85"/>
 <circle cx="1719.0" cy="1186.5" r="1.7" fill="#64748B"/>
-<text x="1726.0" y="1189.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">owner.env RW vs reader.env SELECT-only</text>
+<text x="1726.0" y="1189.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Local: 5 svc (1,073M idle) vs Sim: 10 svc (1.76G peak)</text>
 <circle cx="1719.0" cy="1200.7" r="1.7" fill="#64748B"/>
-<text x="1726.0" y="1203.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">uid 10001 · --read-only · cap-drop ALL · 0 swap</text>
-<rect x="2084.0" y="1132.0" width="364.0" height="84.7" rx="8.5" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.15" stroke-dasharray="5 3"/>
-<g transform="translate(2094.0 1139.0) scale(0.7708)"><path d="M12 3 C8.7 3 6.5 5.4 6.5 8.8 V13.5 L4.5 16 H19.5 L17.5 13.5 V8.8 C17.5 5.4 15.3 3 12 3 Z" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="19" r="2" fill="#0284C7"/></g>
-<text x="2117.0" y="1153.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">Webhook Alert Sink</text>
-<rect x="2391.6" y="1140.5" width="46.7" height="15.5" rx="7.75" fill="#4338CA" stroke="#4338CA" stroke-width="0.9"/>
-<text x="2415.0" y="1151.3" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">PHASE 2</text>
-<text x="2117.0" y="1166.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">Telegram / Discord (Phase 2)</text>
+<text x="1726.0" y="1203.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">130/130 HTTP 200 · 60/60 304 · 0 OOM · 0 lag</text>
+<rect x="2084.0" y="1132.0" width="364.0" height="84.7" rx="8.5" fill="#FFF5F5" stroke="#FCA5A5" stroke-width="1.15" filter="url(#sh)"/>
+<g transform="translate(2094.0 1139.0) scale(0.7708)"><polygon points="12,3 21.5,19.5 2.5,19.5" fill="#FEF2F2" stroke="#DC2626" stroke-width="1.7" stroke-linejoin="round"/><line x1="12" y1="9.5" x2="12" y2="14" stroke="#DC2626" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.8" r="1.1" fill="#DC2626"/></g>
+<text x="2117.0" y="1153.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#111827" text-anchor="start">Transparent QA (main_audit)</text>
+<rect x="2381.2" y="1140.5" width="56.1" height="15.5" rx="7.75" fill="#BE123C" stroke="#BE123C" stroke-width="0.9"/>
+<text x="2409.2" y="1151.3" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">HONEST QA</text>
+<text x="2117.0" y="1166.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.6" font-weight="400" fill="#64748B" text-anchor="start" font-style="italic">2 honest warnings surfaced on UI</text>
 <line x1="2094.0" y1="1176.0" x2="2438.0" y2="1176.0" stroke="#E5E9F0" stroke-width="0.85"/>
 <circle cx="2099.0" cy="1186.5" r="1.7" fill="#64748B"/>
-<text x="2106.0" y="1189.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">&lt;15s 5m z-score breakout notifications</text>
+<text x="2106.0" y="1189.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">15 / 18,029 OKX &gt;1% spreads (METIS thin book)</text>
 <circle cx="2099.0" cy="1200.7" r="1.7" fill="#64748B"/>
-<text x="2106.0" y="1203.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">Watchdog &amp; WAP failure ops alerts</text>
+<text x="2106.0" y="1203.7" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#334155" text-anchor="start">18 missing Dec DeFi dates kept NULL (never 0)</text>
 <rect x="28.0" y="1492.0" width="2584.0" height="142.0" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.1" filter="url(#sh)"/>
 <text x="44.0" y="1513.0" font-family="Consolas, JetBrains Mono, ui-monospace, monospace" font-size="10.4" font-weight="800" fill="#334155" text-anchor="start" letter-spacing="0.8px">FLOWS</text>
 <text x="108.0" y="1538.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#111827" text-anchor="start">Control &amp; CI Gates (C1-C5)</text>
 <text x="284.4" y="1538.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">Operator -&gt; Airflow :8080 -&gt; Budget guard -&gt; spawns tasks; GitHub CI gates PRs</text>
-<text x="108.0" y="1568.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#111827" text-anchor="start">Sources &amp; 5m Stream (S1-S7)</text>
-<text x="290.8" y="1568.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">Keyless REST/WS APIs -&gt; Raw JSONL.gz &amp; Redpanda -&gt; 5m z-score detector -&gt; alerts</text>
+<text x="108.0" y="1568.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#111827" text-anchor="start">Sources &amp; P5-D Outbox (S1-S7)</text>
+<text x="303.6" y="1568.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">Keyless REST APIs -&gt; Raw/Bronze; post-Serving 1-TX outbox -&gt; Kafka D -&gt; Harness (5m retired)</text>
 <text x="108.0" y="1598.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#111827" text-anchor="start">Batch Medallion (B1-B7)</text>
 <text x="265.2" y="1598.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">GitHub contracts + Raw -&gt; Bronze Parquet -&gt; Silver SCD2 -&gt; Gold (11) &amp; Ops (2)</text>
 <text x="920.9" y="1538.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#111827" text-anchor="start">WAP &amp; Backups (W1-W4, O1-O5)</text>
 <text x="1110.1" y="1538.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">WAP 1-TX pointer swap + SHA-256 backup drill + Watchdog --check-serving</text>
 <text x="920.9" y="1568.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#111827" text-anchor="start">Serving &amp; Ad-Hoc Reads (Q1-Q8)</text>
 <text x="1122.9" y="1568.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">Quant/Analyst -&gt; FastAPI Gateway (REPEATABLE READ 5s) -&gt; 15 PG Serving views / Preview</text>
-<text x="920.9" y="1598.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#111827" text-anchor="start">AI/ML &amp; Cloud Cutover (M1-M3)</text>
-<text x="1116.5" y="1598.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">PIT replay &amp; MCP analyst read serving.* RO; env-only switch promotes to GCS/BigQuery/Neon</text>
+<text x="920.9" y="1598.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#111827" text-anchor="start">P7–P11 Cloud &amp; P9 AI/ML (M1-M3)</text>
+<text x="1129.3" y="1598.5" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="start">PIT replay &amp; RO Copilot read serving.*; P7 AWS 4 GB -&gt; P10 OCI A1 ARM64 -&gt; P11 Iceberg/Trino</text>
 <line x1="1683.8" y1="1506.0" x2="1683.8" y2="1620.0" stroke="#E5E9F0" stroke-width="1.0"/>
 <text x="1695.8" y="1516.0" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#475569" text-anchor="start">Why this Deployment Topology matters:</text>
 <text x="1695.8" y="1531.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="9.4" font-weight="400" fill="#475569" text-anchor="start">• Left Cluster = all stateful/compute containers under 8,192 MiB WSL2 budget.</text>
@@ -653,8 +653,8 @@
 <text x="254.0" y="536.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#15803D" text-anchor="middle">(S1) 1h/1d bars</text>
 <rect x="213.9" y="608.5" width="80.2" height="14.5" rx="4" fill="#FFFFFF" stroke="#15803D" stroke-width="0.85"/>
 <text x="254.0" y="619.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#15803D" text-anchor="middle">(S2) TVL/fees</text>
-<rect x="229.8" y="734.5" width="64.5" height="14.5" rx="4" fill="#FFFFFF" stroke="#EA580C" stroke-width="0.85"/>
-<text x="262.0" y="745.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#EA580C" text-anchor="middle">(S3) 5m WS</text>
+<rect x="232.4" y="734.5" width="59.2" height="14.5" rx="4" fill="#FFFFFF" stroke="#EA580C" stroke-width="0.85"/>
+<text x="262.0" y="745.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#EA580C" text-anchor="middle">(S3) P4/D</text>
 <rect x="743.5" y="442.5" width="33.0" height="14.5" rx="4" fill="#FFFFFF" stroke="#EA580C" stroke-width="0.85"/>
 <text x="760.0" y="453.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#EA580C" text-anchor="middle">(S4)</text>
 <rect x="235.2" y="453.5" width="85.5" height="14.5" rx="4" fill="#FFFFFF" stroke="#0D9488" stroke-width="0.85"/>
@@ -683,8 +683,8 @@
 <text x="1624.0" y="467.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#2563EB" text-anchor="middle">(Q3) :3000</text>
 <rect x="1268.1" y="1412.5" width="195.8" height="14.5" rx="4" fill="#FFFFFF" stroke="#2563EB" stroke-width="0.85"/>
 <text x="1366.0" y="1423.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#2563EB" text-anchor="middle">(Q4) SELECT serving.* RO (15 views)</text>
-<rect x="610.0" y="1436.5" width="180.0" height="14.5" rx="4" fill="#FFFFFF" stroke="#EA580C" stroke-width="0.85"/>
-<text x="700.0" y="1447.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#EA580C" text-anchor="middle">(S7) baseline_7d + upsert alerts</text>
+<rect x="602.1" y="1436.5" width="195.8" height="14.5" rx="4" fill="#FFFFFF" stroke="#EA580C" stroke-width="0.85"/>
+<text x="700.0" y="1447.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#EA580C" text-anchor="middle">(S7) 1-TX serving_outbox -&gt; Kafka D</text>
 <rect x="1896.8" y="144.5" width="106.5" height="14.5" rx="4" fill="#FFFFFF" stroke="#2563EB" stroke-width="0.85"/>
 <text x="1950.0" y="155.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#2563EB" text-anchor="middle">(Q1) :3001 / :8502</text>
 <rect x="2192.0" y="372.5" width="96.0" height="14.5" rx="4" fill="#FFFFFF" stroke="#2563EB" stroke-width="0.85"/>
@@ -705,8 +705,8 @@
 <text x="1626.0" y="1055.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#0D9488" text-anchor="middle">(O2) lag RO</text>
 <rect x="1591.1" y="1104.5" width="69.8" height="14.5" rx="4" fill="#FFFFFF" stroke="#0D9488" stroke-width="0.85"/>
 <text x="1626.0" y="1115.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#0D9488" text-anchor="middle">(O3) ops RO</text>
-<rect x="1664.8" y="1454.5" width="190.5" height="14.5" rx="4" fill="#FFFFFF" stroke="#EA580C" stroke-width="0.85"/>
-<text x="1760.0" y="1465.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#EA580C" text-anchor="middle">(O4) &lt;15s 5m anomaly &amp; Ops webhook</text>
+<rect x="1651.6" y="1454.5" width="216.8" height="14.5" rx="4" fill="#FFFFFF" stroke="#EA580C" stroke-width="0.85"/>
+<text x="1760.0" y="1465.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#EA580C" text-anchor="middle">(O4) P5-D release events &amp; Prom metrics</text>
 <rect x="2471.1" y="1068.5" width="69.8" height="14.5" rx="4" fill="#FFFFFF" stroke="#0D9488" stroke-width="0.85"/>
 <text x="2506.0" y="1079.2" font-family="Segoe UI, Inter, -apple-system, Arial, sans-serif" font-size="8.9" font-weight="700" fill="#0D9488" text-anchor="middle">(O5) health</text>
 <rect x="2479.9" y="812.5" width="80.2" height="14.5" rx="4" fill="#FFFFFF" stroke="#15803D" stroke-width="0.85"/>

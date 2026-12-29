@@ -2,9 +2,37 @@
 
 [Kế hoạch kiểm chứng Gold](plan.md) · [Checklist sau PR #30](todo.md) · [Kế hoạch Airflow & Web](airflow-web/plan.md) · [Kế hoạch DAG & Cẩm nang Airflow](airflow-web/dag-plan-and-guide.md) · [Airflow mẫu](airflow-web/airflow-example.md)
 
-**28/12/2026 · AWS trước.** Thử local, đo tài nguyên và phục hồi rồi mới chọn dịch vụ. Mốc 4–5 tháng phụ thuộc credit. Xem [kế hoạch chuyển cloud](batch-kafka-plan.md).
+**29/12/2026 · [P6](../docs/p6-local.md) · ứng viên AWS 0.01 không gồm Harness.** Giữ batch trực tiếp, PostgreSQL Serving và cache theo release. Lịch và Kafka mặc định tắt. Thử nghiệm AWS trước, chuẩn bị Oracle từ tháng thứ tư nếu [ngân sách](../docs/deployment.md) cho phép.
 
-**P5 hạ tầng · phương án C.** Airflow giữ toàn bộ điều phối. Đã [đo replay trực tiếp và qua Kafka](../docs/batch-runtime-20261228.md) trên cùng dữ liệu. Batch trực tiếp vẫn là mặc định. P6 hạ tầng là staging AWS. Các mã trong lịch nghiên cứu bên dưới thuộc lộ trình riêng. Giữ [Harness](../docs/ai_ml_harness.md) ở giai đoạn sau.
+## Thứ tự triển khai hạ tầng
+
+| Mốc | Công việc | Điều kiện đi tiếp |
+| --- | --- | --- |
+| P1 → P2 | [Kiểm Bronze](../docs/batch-runtime-20261229.md), sau đó [gom lệnh dbt trong Airflow](../docs/batch-runtime-p2-20261229.md) | So cùng cutoff, tập model, test, khóa, giá trị, freshness và tài nguyên. Giữ khóa ghi và WAP. |
+| P3.1 | Gom Bronze cùng Silver/Gold/Ops trong profile Compact, bật cache metadata Parquet theo tiến trình | Giữ test, khóa và số liệu, đo lại trước/sau. Chưa đổi engine sang Polars. |
+| P3.2 | [Prometheus và Grafana](../docs/compact.md) theo dõi Ops, tuổi release, CLI và tài nguyên | Chỉ đọc Serving, không mở socket Docker cho bộ giám sát. Kiểm nguồn mất kết nối và ngân sách RAM. |
+| P3.3 | [Compact local](../docs/compact.md) theo ngân sách 4 GiB, 2 CPU | Đo DAG thật nối tiếp. PostgreSQL và control plane còn chạy ngoài quota. Kiểm lại trên máy độc lập trước khi thuê. |
+| P4 | [Diễn tập Production Readiness 4 GiB / 2 CPU](../docs/rehearsal-p4-20261229.md) · phục hồi, backup SHA-256, `pg_restore` và tải API | Đã đạt trên bản sao cô lập (`1,56 GiB` đỉnh, `0` OOM, `14/14` view khớp MD5). Cần bỏ hard-cap `0,08 CPU` cho `web` và đo tải 24–48h với scheduler trên VM đích. |
+| P5-D | [Event-driven Serving](../docs/kafka_streaming_design.md) với outbox tùy chọn và Claim-Check | [P5.1–P5.3 đã kiểm chứng](../docs/rehearsal-p5-20261229.md) với 18 task, 8 sự kiện, lag 0. RAM đỉnh cụm 1.756 MiB. Trước khi bật Kafka thường trực cần đo tải kéo dài, theo dõi backlog, hạn gói và độ trễ khi hết cache. Giữ broker tắt mặc định. [P5-C](batch-kafka-plan.md) giữ làm lab. |
+| P6 · Local | [Chuyển chế độ, cache và tải 5/10/20](../docs/p6-local.md) | Đã đo 130 lượt mỗi bản. Với 20 yêu cầu sau hạn cache và release giữ nguyên, p95 giảm từ 6.712 xuống 668 ms. Còn kiểm cold start trên VM. |
+| P6.1 · Giám sát | [Giám sát theo nhu cầu](../docs/p6-local.md), cảnh báo tuổi dữ liệu ngay cả khi Ops vẫn xanh | Đã kiểm 6 cảnh báo, 8 panel, 265–271 MiB ở local. Tắt giám sát không dừng web. Cần thử dài hạn trên VM |
+| P6.2 · Đo và phục hồi | [Phân tích 18 task P5-D](../docs/p6-local.md), đối chiếu manifest và thử lỗi cô lập | Đã kiểm retry, replay, cửa sổ theo watermark và phục hồi 503 → 200 → 304 trên bản sao. Ưu tiên đo khởi tạo, dbt tests và publish |
+| P6.3 · Tùy chọn | So Polars với PyArrow và DuckDB trên cùng đầu vào | Chỉ đổi khi giữ nguyên hợp đồng dữ liệu và đo được cải thiện |
+| P7 · AWS 0.01 | Lightsail Linux 4 GB, 2 vCPU, không Harness | Thử batch và web với [giám sát thường trực trên AWS, chỉ bật khi cần ở local](../docs/deployment.md#giám-sát-theo-môi-trường). Kiểm quyền, dung lượng đĩa, kết nối nguồn, backup và restore. Không công khai cổng quản trị. |
+| P8 · Vận hành | HTTPS, cảnh báo chi phí, tải nền và theo dõi 24–48 giờ | Chỉ mở lịch khi được duyệt. So watermark, độ mới và cảnh báo trước khi có thêm consumer. |
+| P9 · AI/ML | [Hai nhánh song song](../docs/ai_ml_harness.md) sau khi có hợp đồng dữ liệu. Copilot đọc Serving, ML nghiên cứu ngoại tuyến | Phát hành độc lập. Chỉ ghép dự báo có phiên bản đã nghiệm thu. [Chưa cần CDC](../docs/kafka_streaming_design.md#quyết-định-cdc-cho-aws-001). |
+| P10 · Di chuyển | Từ tháng 4 chuẩn bị OCI A1, thử image ARM64 và khôi phục trên bản sao | Ưu tiên hạn credit hơn thứ tự nghiên cứu. Chỉ một writer. Đối soát trước khi chuyển. |
+| P11 · Dài hạn | Đo lại trên Oracle, đặt hạn mức, kiểm tra phục hồi | Xem xét Iceberg, Trino khi có nhu cầu thật về lưu trữ và truy vấn. |
+
+## Phục hồi và dữ liệu trễ trước P9
+
+**Kiểm tra chỉ đọc 29/12/2026 lúc 09:44 UTC, local chính.** Scheduler tắt, 7 DAG paused. Ops ghi nhận 186 FRESH tại 04:00 UTC. Hourly chốt 04:00, nến cuối mở 03:00 cho 50 mã. So với nến đã đóng mới nhất lúc kiểm tra, thiếu 5 kỳ cuối. Không có khoảng trống bên trong 16.800 khóa giờ đã công bố. Daily đủ 50 mã đến 28/12, snapshot DeFi thực thu ngày 29/12. History riêng đến 27/12. Đây là ví dụ vì sao phải kiểm tuổi bản công bố ngay lúc sử dụng.
+
+| Thứ tự | Việc cần làm | Nghiệm thu trên bản sao |
+|---|---|---|
+| P7 · Phát hiện | Tính tuổi từng scope từ đồng hồ UTC và as_of, tách thời điểm đánh giá Ops. Dùng [ngưỡng watchdog](../src/ops/watchdog.py) 3/30/54 giờ cho Hourly/Daily/History. Theo dõi cả trường hợp mất metric và thiếu mã dự kiến | Dừng writer có chủ đích. Sau ngưỡng, web và Copilot nêu mốc cũ dù Ops vẫn xanh. Chế độ bảo trì có thể tắt thông báo, không đổi tuổi dữ liệu |
+| P8 · Bù thiếu | So lịch kỳ đã đóng với khóa thực có theo mã, sàn và ngày niêm yết. Phân biệt nến mới còn thiếu, lỗ hổng giữa chuỗi và bản sửa cũ. So mẫu với nguồn để phát hiện sửa giá không đổi khóa. Thử bù đúng khoảng có giới hạn, khóa một writer, vượt giới hạn thì báo người vận hành | Giả lập dừng 5 giờ, sửa trong và ngoài lookback 3 giờ/5 ngày, lỗi giữa ghi Bronze và watermark. Đối soát khóa, giá, checksum và watermark sau retry. Replay cũ không ghi đè giá mới. Không dùng History thay snapshot thực thu |
+| P8 · Khôi phục | Dựa trên [diễn tập P5](../docs/rehearsal-p5-20261229.md), phục hồi trên máy trống cả lake, DuckDB, PostgreSQL và khi bật sự kiện thì cả claims, trạng thái consumer và vị trí đọc | Đo thời gian khôi phục và phần dữ liệu mất theo từng nguồn. Đối soát 14 view và 4 release theo hợp đồng hiện tại, thử mất broker giữa commit và ACK. Kiểm mở lại và dừng sạch cụm sau thay đổi P6 trước khi thử lịch 24–48 giờ có phê duyệt |
 
 ## Theo dõi hai cảnh báo dữ liệu
 
@@ -19,50 +47,50 @@ Hai cảnh báo vẫn mở theo chủ đích (`severity=warn`) để minh bạch
 
 ---
 
-## 1. Hiện trạng local sau PR #39 và phần đang bổ sung ngày 27/12/2026
+## 1. Hiện trạng local ngày 29/12/2026
 
 | Thành phần | Trạng thái | Ghi chú thực tế |
 |---|---|---|
 | **Ingestion** ([src/ingestion/](../src/ingestion/)) | Đã triển khai & nghiệm thu | Binance `1h`/`1d`, OKX `1d`, DefiLlama bulk + [defillama_snapshot.py](../src/ingestion/defillama_snapshot.py) + lịch sử hồi cứu 90 ngày [defillama_history.py](../src/ingestion/defillama_history.py) (PR #38) + `revenue_*` âm cho L2. |
-| **dbt Bronze / Silver / Gold / Ops** ([dbt/models/](../dbt/models/)) | Đã triển khai & nghiệm thu | Đủ Bronze (4), Silver (6 + SCD2), Gold (11 gồm `fact_defillama_history`), Ops (2) & Freshness 2 lớp (`403/405` PASS, `2` cảnh báo minh bạch `main_audit`, `0` lỗi). |
+| **dbt Bronze / Silver / Gold / Ops** ([dbt/models/](../dbt/models/)) | Đã triển khai & nghiệm thu | Đủ Bronze (4), Silver (6 + SCD2), Gold (11 gồm `fact_defillama_history`), Ops (2) & Freshness 2 lớp ([kiểm theo từng DAG](../docs/batch-runtime-p2-20261229.md), giữ hai cảnh báo Daily). |
 | **Airflow DAGs + Cosmos** ([infra/dags/](../infra/dags/)) | Đã kiểm chứng local | 6 DAG dùng `BudgetDockerOperator`. Hourly và Daily dùng Cosmos. History công bố riêng. Watchdog, Maintenance và Platform Check hỗ trợ vận hành. |
 | **UI Serving & Preview** ([dashboard/](../dashboard/), [web/](../web/)) | Đã triển khai & merge (PR #36) | Streamlit & QuantVision React 19/FastAPI đọc trọn 15 view `serving.*` qua `crypto_quant_reader` (`:3001`) hoặc preview Parquet (`:3000`). |
 | **CI Silver/Gold & Idempotency** ([tests/integration/](../tests/integration/), [scripts/check_idempotency.py](../scripts/check_idempotency.py)) | Đã bổ sung | Đủ `test_dbt_bronze.py`, `test_dbt_silver.py`, `test_dbt_gold_and_freshness.py`, `test_freshness_ops.py`, `test_serving_wap_postgres.py` và `scripts/check_idempotency.py` (2 full + 1 incremental + phát hiện tráo `invocation_id`/node). |
 | **Serving Loader (WAP)** ([src/load/](../src/load/), [sql/serving/](../sql/serving/)) | Đã triển khai & vận hành local | Đủ DDL `sql/serving/`, CLI WAP `migrate`/`publish`/`rollback`/`status`, kiểm chứng cô lập PG 16 và đã publish thật vào `warehouse-laplaptech` (`daily-20261227T040000Z-d27feb7a9d23`). |
 | **Bộ sơ đồ C4 & Tài liệu** ([docs/diagrams/c4-suite/](../docs/diagrams/c4-suite/README.md)) | Đã hoàn thiện (PR #39) | Đủ 6 poster C4 SVG/PNG (`01`, `02`, `02a`, `02b`, `03`, `04`) + `05-wap-sequence-and-erd.md` gắn vào `README.md`. |
-| [Batch + Kafka](batch-kafka-plan.md) | P5 cô lập | Giữ broker tùy chọn. Đã nghỉ luồng BTC/ETH 5 phút. |
+| [Batch + Kafka](batch-kafka-plan.md) | P5-C cô lập, [P5-D đã đo với cả hai DAG](../docs/rehearsal-p5-20261229.md) | Kafka nhận sự kiện sau Serving khi bật outbox. Đã nghỉ luồng BTC/ETH 5 phút. |
 
 ---
 
 ## 2. Thứ tự thực hiện và phụ thuộc
 
-**Quy ước.** P2/P3 trong HISTORY là thử nghiệm local cũ. Mốc P0–P7 dưới đây mô tả lộ trình, chưa phải lịch chạy.
+**Quy ước.** S0–S7 dưới đây là các mốc sản phẩm riêng. P3.1–P3.3 hạ tầng ở trên đi trước staging. Các tuần/tháng là ước lượng, không phải lịch chạy.
 
 | Mốc dự kiến | Bàn giao | Điều kiện chuyển bước |
 |---|---|---|
-| P0 · Tuần 1 | Đối soát cùng cutoff UTC, đo dung lượng, thử restore, bắt đầu lưu phiên bản để [replay](plan.md) | Khôi phục riêng lake, state và Serving, so khóa, checksum, watermark và con trỏ. Ghi rõ khoảng nào thiếu bằng chứng lịch sử |
-| P1 · Tuần 2–3 | [Kafka cho batch](batch-kafka-plan.md) | Fixture, replay, khôi phục lỗi và đối soát với batch trực tiếp |
-| P2 · Tuần 4–5 | [Staging AWS](../docs/deployment.md) | Đo tài nguyên, kiểm backup, xác nhận ngân sách và quyền mở lịch |
-| P3 · Tháng 2 | Copilot đọc Serving, bộ câu hỏi có đáp án chuẩn | Đạt kiểm quyền, nguồn, độ chính xác và hạn mức chi phí. Nếu chưa đạt, giữ truy vấn mẫu nội bộ |
-| P4 · Tháng 2–3 | Research Lab, báo cáo độ phủ và giá trị dự báo của từng nhân tố | Thêm bản sửa tương lai không đổi kết quả quá khứ. Chốt tập mã, thời điểm khả dụng và baseline trước khi mở tập test |
-| P5 nghiên cứu · Tháng 3–4 | Thử dự báo 24h qua nhiều cửa sổ thời gian | Tái lập được từng lần thử và so với baseline ngoài mẫu sau phí. Kết quả yếu vẫn lưu báo cáo |
-| P6 · Tháng 4–5 | Chạy dự báo song song để quan sát, theo dõi dữ liệu và sai số | Chỉ đưa model đạt tiêu chí đã chốt sang chạy thử. Thử quay về bản trước và tắt dự báo độc lập với dashboard |
-| P7 · Trước hạn credit | Diễn tập chuyển GCP hoặc OCI | Đối soát khóa, chỉ một writer, kiểm rollback |
+| S0 · Tuần 1 | Đối soát cùng cutoff UTC, đo dung lượng, thử restore, bắt đầu lưu phiên bản để [replay](plan.md) | Khôi phục riêng lake, state và Serving, so khóa, checksum, watermark và con trỏ. Ghi rõ khoảng nào thiếu bằng chứng lịch sử |
+| S1 · Tuần 2–3 | [Kafka sau Serving](../docs/kafka_streaming_design.md) | Fixture publish/rollback, replay và phục hồi khi relay gián đoạn |
+| S2 · Tuần 4–5 | [Staging AWS](../docs/deployment.md) | Đo tài nguyên, kiểm backup, xác nhận ngân sách và quyền mở lịch |
+| S3 · Tháng 2 | Copilot đọc Serving, bộ câu hỏi có đáp án chuẩn | Đạt kiểm quyền, nguồn, độ chính xác và hạn mức chi phí. Nếu chưa đạt, giữ truy vấn mẫu nội bộ |
+| S4 · Tháng 2–3 | Research Lab, báo cáo độ phủ và giá trị dự báo của từng nhân tố | Thêm bản sửa tương lai không đổi kết quả quá khứ. Chốt tập mã, thời điểm khả dụng và baseline trước khi mở tập test |
+| S5 nghiên cứu · Tháng 3–4 | Thử dự báo 24h qua nhiều cửa sổ thời gian | Tái lập được từng lần thử và so với baseline ngoài mẫu sau phí. Kết quả yếu vẫn lưu báo cáo |
+| S6 · Tháng 4–5 | Chạy dự báo song song để quan sát, theo dõi dữ liệu và sai số | Chỉ đưa model đạt tiêu chí đã chốt sang chạy thử. Thử quay về bản trước và tắt dự báo độc lập với dashboard |
+| S7 · Trước hạn credit | Diễn tập chuyển GCP hoặc OCI | Đối soát khóa, chỉ một writer, kiểm rollback |
 
 ```mermaid
 flowchart LR
-    A["P0 · Phục hồi và phiên bản"] --> B["P1 · Đánh giá P5 hạ tầng"]
-    A --> C["P2 · Staging batch và web"]
+    A["S0 · Phục hồi và phiên bản"] --> B["S1 · Đánh giá P5 hạ tầng"]
+    A --> C["S2 · Staging batch và web"]
     B -.->|Chỉ bật khi qua nghiệm thu| C
-    C --> D["P3 · Copilot đọc Serving"]
-    A -->|Replay đúng thời điểm| E["P4 · Nghiên cứu nhân tố"]
-    E --> F["P5 nghiên cứu · Backtest"] --> G["P6 · Chạy thử model"]
+    C --> D["S3 · Copilot đọc Serving"]
+    A -->|Replay đúng thời điểm| E["S4 · Nghiên cứu nhân tố"]
+    E --> F["S5 nghiên cứu · Backtest"] --> G["S6 · Chạy thử model"]
     C --> G
-    B --> H["P7 · Đánh giá mở rộng"]
+    B --> H["S7 · Đánh giá mở rộng"]
     D --> H
 ```
 
-P3 có thể thử bằng fixture ngay khi hợp đồng Serving ổn định. P4–P5 cần bằng chứng dữ liệu đã có tại thời điểm ra quyết định. Cloud giúp tích lũy bằng chứng từ ngày bắt đầu chạy. Các khoảng thiếu trước đó vẫn phải được công bố.
+S3 có thể thử bằng fixture ngay khi hợp đồng Serving ổn định. S4–S5 cần bằng chứng dữ liệu đã có tại thời điểm ra quyết định. Cloud giúp tích lũy bằng chứng từ ngày bắt đầu chạy. Các khoảng thiếu trước đó vẫn phải được công bố.
 
 ## 3. Các chặng nền tảng và việc còn mở
 
@@ -103,7 +131,7 @@ Các chặng 1–3 ghi lại kế hoạch và bằng chứng local. Đối chi�
 
 ---
 
-### Chặng 3 · Điều phối 4 Airflow DAGs trên Shared Platform
+### Chặng 3 · Điều phối 6 Airflow DAGs trên Shared Platform
 
 **Mục tiêu:** Bọc luồng **Ingest → Audit Bronze → dbt → WAP Publish** đã ổn định ở Chặng 1–2 thành 4 DAG mỏng chạy qua `BudgetDockerOperator` trong giới hạn `platform_memory` dùng chung với LapLapTech.
 
@@ -127,7 +155,7 @@ Năm DAG có lịch và một [DAG kiểm tra thủ công](../infra/dags/crypto_
 - [x] Rút worker 5 phút khỏi hệ thống, bảo toàn lịch sử.
 - [x] Thử bàn giao manifest Raw theo [kế hoạch](batch-kafka-plan.md).
 - [x] Kiểm lỗi giữa các bước, watermark, tính lặp lại và tài nguyên trên cùng dữ liệu trong Docker cô lập.
-- [ ] Đo tải liên tục, diễn tập mất máy và phục hồi từ bản sao trước khi cân nhắc thay đường batch.
+- [x] Kiểm D với release thật + giả lập, dừng broker/relay, phát trùng, crash trước commit offset, rollback vô hiệu kết quả cũ, DLQ chặn riêng scope lỗi và phục hồi `replay` khi broker hoạt động lại ([kafka_streaming_design.md](../docs/kafka_streaming_design.md)).
 
 ---
 

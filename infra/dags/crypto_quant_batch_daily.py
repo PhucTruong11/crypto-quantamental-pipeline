@@ -90,7 +90,7 @@ with DAG(
         network="none",
         retries=0,
     )
-    dbt_daily, dbt_tests = cosmos_dbt("dbt_daily", ["+tag:daily", "+tag:ops"], DBT_VARS)
+    dbt_daily, models, dbt_tests = cosmos_dbt("dbt_daily", ["+tag:daily", "+tag:ops"], DBT_VARS)
     publish = docker_task(
         "publish_daily",
         "publish",
@@ -105,4 +105,4 @@ with DAG(
         retries=1,
     )
 
-    import_pending >> ingest >> audit >> freshness >> dbt_daily >> dbt_tests >> publish
+    import_pending >> ingest >> audit >> freshness >> dbt_daily >> models >> dbt_tests >> publish

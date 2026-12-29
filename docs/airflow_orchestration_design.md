@@ -88,8 +88,8 @@ Tên thật có tiền tố `crypto_quant_`. Kiểm tra trạng thái pause và 
 
 | Luồng | Cron UTC | Trình tự và giới hạn |
 |---|---|---|
-| [batch_hourly](../infra/dags/crypto_quant_batch_hourly.py) | `5 * * * *` | Binance 1h → audit → freshness 1h → Cosmos `+tag:hourly` → `dbt_hourly_tests` → `refresh_ops_hourly` → `publish_hourly` |
-| [batch_daily](../infra/dags/crypto_quant_batch_daily.py) | `15 0 * * *` | Nhập snapshot chờ → Binance, OKX và DeFi → audit → freshness → Cosmos `+tag:daily +tag:ops` → `dbt_daily_tests` → `publish_daily` |
+| [batch_hourly](../infra/dags/crypto_quant_batch_hourly.py) | `5 * * * *` | Binance 1h → audit → freshness 1h → Cosmos → `dbt_hourly_models` → `dbt_hourly_tests` → `refresh_ops_hourly` → `publish_hourly` |
+| [batch_daily](../infra/dags/crypto_quant_batch_daily.py) | `15 0 * * *` | Nhập snapshot chờ → Binance, OKX và DeFi → audit → freshness → Cosmos → `dbt_daily_models` → `dbt_daily_tests` → `publish_daily` |
 | [defillama_history](../infra/dags/crypto_quant_defillama_history.py) | `45 1 * * *` | `ingest_defillama_history` → `dbt_defillama_history` → `publish_defillama_history` |
 | [watchdog](../infra/dags/crypto_quant_watchdog.py) | `30 * * * *` | Kiểm Ops trong DuckDB và bản Hourly, Daily, History đang công bố qua reader PostgreSQL |
 | [maintenance](../infra/dags/crypto_quant_maintenance.py) | `0 2 * * *` | Kiểm dung lượng, sao lưu catalog và thông tin kiểm kê, xác minh bản sao. Không dọn metadata Airflow dùng chung |
@@ -100,7 +100,7 @@ Cả hai batch dùng `CronDataIntervalTimetable` theo UTC, `catchup=False` và t
 
 Với Daily, `as_of_utc` là mốc tham chiếu cho dbt và publisher. Nếu chỉ truyền `cutoff_utc`, mốc này bằng cutoff. Khi chạy theo lịch và bắt đầu cùng ngày UTC, DAG lấy đầu giờ bắt đầu. Nếu bắt đầu khác ngày, DAG giữ đầu ngày của kỳ xử lý. Ví dụ lượt 00:15 bắt đầu lúc 04:12 có thể đánh giá Ops lúc 04:00 trong khi giá ngày vẫn dừng ở hôm qua.
 
-**Vì sao Daily nhiều task hơn?** Hourly dựng `+tag:hourly` rồi làm mới Ops. Daily dựng `+tag:daily` và `+tag:ops`. Cosmos lấy cả các model đầu vào, gồm dữ liệu giờ cho điểm dòng tiền. Ba task History chạy trong DAG riêng. Hai DAG không chờ nhau bằng cảm biến. Kiểm [độ mới nguồn và từng mã](dbt_medallion_design.md#hai-lớp-kiểm-tra-độ-mới) khi một DAG chạy muộn.
+**Vì sao Daily nhiều task hơn?** Hourly dựng `+tag:hourly` rồi làm mới Ops. Daily dựng `+tag:daily` và `+tag:ops`. dbt lấy cả các model đầu vào, gồm dữ liệu giờ cho điểm dòng tiền. Ba task History chạy trong DAG riêng. Hai DAG không chờ nhau bằng cảm biến. Kiểm [độ mới nguồn và từng mã](dbt_medallion_design.md#hai-lớp-kiểm-tra-độ-mới) khi một DAG chạy muộn.
 
 ### Kiểm chứng thủ công khi tắt lịch
 
@@ -123,11 +123,15 @@ Task tải có giới hạn 20 phút và tối đa hai lần thử lại ở Air
 
 ### Đọc graph Cosmos và xử lý tranh chấp DuckDB
 
+Riêng [P3 Compact](compact.md), CLI truyền `CRYPTO_QUANT_COMPACT=1` cho lượt thủ công. Cosmos dựng seed và snapshot, lệnh run lấy cả Bronze theo đúng selector gốc. Hai DAG có 9 task mỗi DAG, log dbt hiển thị từng model. Parser dùng chung vẫn mặc định P2. Đối chiếu theo phiên bản của từng lượt chạy.
+
 [Hàm dùng chung](../infra/dags/_crypto_quant_common.py) đọc `infra/dags/.cosmos/manifest.json`. Khi đổi model hoặc tag, tạo lại manifest từ cùng phiên bản dbt và code với image, rồi đối chiếu task và các cạnh phụ thuộc. Mã SHA-256 trong môi trường task giúp nhận diện manifest đã dùng khi parse.
 
-- Mở nhóm `dbt_hourly` để thấy 1 seed, 1 snapshot và 7 model. Nhóm `dbt_daily` có 1 seed, 1 snapshot và 21 model. Dấu `+` phía trước tag lấy cả các phụ thuộc đầu vào.
+- [P2](batch-runtime-p2-20261229.md) giữ seed, snapshot và các view Bronze trên đồ thị Cosmos. Hourly có 3 task trong nhóm và 10 task toàn DAG. Daily có 6 task trong nhóm và 13 task toàn DAG.
+- `dbt_hourly_models` chạy 6 model còn lại, `dbt_daily_models` chạy 17. Cả hai dùng selector gốc và loại `tag:bronze` riêng ở lệnh run. dbt sắp thứ tự theo ref, một luồng. Khi có lỗi, xem tên model trong log, xử lý nguyên nhân rồi chạy lại cả nhóm model cùng mốc. Các model đã ghi trước lỗi có thể còn trong DuckDB. Serving chỉ đổi khi qua test và publish.
+- Khi thêm tầng, kiểm lại danh sách loại trừ trong Cosmos và dbt run. Đối chiếu hợp hai tập với `dbt ls --resource-type model` theo selector gốc, mỗi model phải xuất hiện đúng một lần.
 - Hourly xác minh [tất cả checksum Bronze](ingestion_design.md#kiểm-tra-khi-review-một-lượt-chạy) sau ingest. Daily vẫn đọc và kiểm lại từng dòng. Cả hai dùng [mount seed chỉ đọc](docker-local.md#checksum-seed-khi-cosmos-nạp-dag) khi Cosmos nạp DAG.
-- Mỗi node gọi một lệnh trong container theo ngân sách `platform_memory`. Test chạy một lượt sau nhóm, cùng selector và mốc UTC. Nếu test lỗi, kiểm tra cả các bảng đã ghi trước đó. Hourly chỉ làm mới hai bảng Ops sau khi test đạt và dùng lại cache phân tích của nhóm giờ.
+- Mỗi task gọi một lệnh trong container theo ngân sách `platform_memory`. Test chạy một lượt sau nhóm, cùng selector và mốc UTC. Nếu test lỗi, kiểm tra cả các bảng đã ghi trước đó. Hourly chỉ làm mới hai bảng Ops sau khi test đạt và dùng lại cache phân tích của nhóm giờ.
 - Các DAG dbt cùng gắn thư mục `/data/duckdb`. Mỗi lệnh ghi giữ khóa độc quyền `flock`, kể cả test có lưu lỗi và bước làm mới Ops. Watchdog và Maintenance giữ khóa đọc dùng chung. Freshness đọc Parquet với DuckDB trong RAM.
 - Quá 120 giây chờ khóa, lệnh thất bại trước khi mở catalog. Kiểm tra task đang giữ khóa và file WAL nếu lần ghi trước bị ngắt. Không xóa WAL để ép chạy. Khi chạy lại, giữ nguyên cutoff và kiểm tra lại các task phụ thuộc.
 - Khóa được nhả khi lệnh kết thúc. Các DAG có thể xen kẽ giữa hai model, nên toàn bộ lượt chưa có tính nguyên tử. CLI ngoài DAG phải phối hợp cùng khóa hoặc dùng bản sao riêng. Tránh chạy dbt trực tiếp trên Windows vào cùng file khi lịch đang hoạt động.

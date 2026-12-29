@@ -1,0 +1,155 @@
+name: quant-${DRILL:-p4}
+x-airflow: &airflow
+  image: airflow-platform:3.3.2-docker4.6.1-py3.13-cosmos1.15.1
+  pull_policy: never
+  pids_limit: 256
+  environment:
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${P4_META:?}@metadata:5432/airflow_meta
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__PARALLELISM: "1"
+    AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "1"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://api:8080/execution/
+    AIRFLOW__API__SECRET_KEY: ${P4_API:?}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${P4_JWT:?}
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+    AIRFLOW__DAG_PROCESSOR__MIN_FILE_PROCESS_INTERVAL: "180"
+    AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT: "120"
+    AIRFLOW__DAG_PROCESSOR__DAG_FILE_PROCESSOR_TIMEOUT: "150"
+    AIRFLOW_RESOURCE_POLICY: /opt/airflow/resources.json
+    CRYPTO_QUANT_HOST_ROOT: ${P4_ROOT:?}
+    CRYPTO_QUANT_LAKE_SUBPATH: lake
+    CRYPTO_QUANT_DUCKDB_SUBPATH: duckdb
+    CRYPTO_QUANT_COMPACT: "1"
+  volumes:
+    - ../../../airflow-platform/resources.json:/opt/airflow/resources.json:ro
+    - ../../../airflow-platform/dags/budget_docker.py:/opt/airflow/dags/budget_docker.py:ro
+    - ../../../airflow-platform/dags/platform_resource_policy.py:/opt/airflow/dags/platform_resource_policy.py:ro
+    - ../../.local/${DRILL:-p4}/dags:/opt/airflow/dags/crypto_quant:ro
+    - ../../dbt/seeds/dim_asset_universe.csv:/app/dbt/seeds/dim_asset_universe.csv:ro
+    - logs:/opt/airflow/logs
+x-db: &db
+  image: postgres:16
+  pull_policy: never
+  command: [postgres, -c, shared_buffers=32MB, -c, work_mem=2MB, -c, max_connections=40]
+  pids_limit: 128
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d postgres"]
+    interval: 3s
+    retries: 20
+services:
+  metadata:
+    <<: *db
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${P4_META:?}
+      POSTGRES_DB: airflow_meta
+    volumes: [meta:/var/lib/postgresql/data]
+    mem_limit: 160m
+    memswap_limit: 160m
+    cpus: 0.06
+  warehouse:
+    <<: *db
+    command: [postgres, -c, cluster_name=quant-p4, -c, shared_buffers=32MB, -c, work_mem=2MB, -c, max_connections=40]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${P4_PG:?}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ../../.local/${DRILL:-p4}/init.sql:/docker-entrypoint-initdb.d/01.sql:ro
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.13
+  api:
+    <<: *airflow
+    command: api-server
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 0.10
+  processor:
+    <<: *airflow
+    command: dag-processor
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 0.08
+  cli:
+    <<: *airflow
+    profiles: [manual]
+    group_add: ["0"]
+    volumes:
+      - ../../../airflow-platform/resources.json:/opt/airflow/resources.json:ro
+      - ../../../airflow-platform/dags/budget_docker.py:/opt/airflow/dags/budget_docker.py:ro
+      - ../../../airflow-platform/dags/platform_resource_policy.py:/opt/airflow/dags/platform_resource_policy.py:ro
+      - ../../.local/${DRILL:-p4}/dags:/opt/airflow/dags/crypto_quant:ro
+      - ../../dbt/seeds/dim_asset_universe.csv:/app/dbt/seeds/dim_asset_universe.csv:ro
+      - logs:/opt/airflow/logs
+      - /var/run/docker.sock:/var/run/docker.sock
+    mem_limit: 640m
+    memswap_limit: 640m
+    cpus: 0.35
+  bootstrap:
+    image: crypto-quant-runtime:local-v1
+    pull_policy: never
+    profiles: [manual]
+    volumes:
+      - ../../.local/${DRILL:-p4}/.local/owner.env:/run/crypto/owner.env:ro
+      - ../../.local/${DRILL:-p4}/.local/reader.env:/run/crypto/reader.env:ro
+      - ./recovery.py:/app/recovery.py:ro
+      - ../../.local/${DRILL:-p4}/duckdb:/data/duckdb:ro
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    cpus: 1
+    pids_limit: 256
+    environment: {OMP_NUM_THREADS: "1", OPENBLAS_NUM_THREADS: "1", DBT_THREADS: "1"}
+  web:
+    image: crypto-quant-web-web-serving:latest
+    pull_policy: never
+    env_file: ../../.local/${DRILL:-p4}/.local/reader.env
+    environment: {DASHBOARD_SOURCE: serving}
+    ports: ["127.0.0.1:13011:8000"]
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.08
+    pids_limit: 128
+  exporter:
+    image: crypto-quant-web-web-serving:latest
+    pull_policy: never
+    entrypoint: [python, -m, exporter]
+    volumes:
+      - ../compact/exporter.py:/app/exporter.py:ro
+      - ../../.local/${DRILL:-p4}/.local/reader.env:/run/crypto/reader.env:ro
+      - ../../.local/${DRILL:-p4}/metrics:/metrics:ro
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 96m
+    memswap_limit: 96m
+    cpus: 0.04
+    pids_limit: 64
+  prometheus:
+    extends: {file: ../compact/compose.yaml, service: prometheus}
+    ports: !override ["127.0.0.1:19090:9090"]
+    mem_limit: 192m
+    memswap_limit: 192m
+    cpus: 0.06
+    environment: {GOMEMLIMIT: 135MiB}
+  grafana:
+    extends: {file: ../compact/compose.yaml, service: grafana}
+    ports: !override ["127.0.0.1:13012:3000"]
+    mem_limit: 320m
+    memswap_limit: 320m
+    cpus: 0.10
+    environment: {GOMEMLIMIT: 220MiB}
+volumes:
+  logs:
+  meta:
+  data:
+  grafana:
+  metrics:
+networks:
+  default:
+    name: quant-${DRILL:-p4}

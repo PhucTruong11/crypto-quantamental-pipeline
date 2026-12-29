@@ -43,8 +43,9 @@ Theo [kế hoạch](plan.md). Các bước dưới đây dành cho lần triển
 - [x] Nối [infra/runtime/ui.py](../infra/runtime/ui.py) và [web/](../web/) đọc trực tiếp `serving.*` qua `crypto_quant_reader`, kiểm thử bằng `AppTest`, Playwright E2E và Postgres cô lập.
 
 ### Chặng 4 · Điều phối Airflow (6 DAG) và vận hành trên platform dùng chung
-- [x] Triển khai đủ 6 DAG `crypto_quant_*` dùng `BudgetDockerOperator` (gồm Cosmos 23 node, History riêng cho DefiLlama 90 ngày, `publish_hourly`/`publish_daily`, `watchdog --check-serving`, `maintenance` SHA-256).
-- [ ] Chạy nghiệm thu tự động liên tục 24–48h có lịch thật để đo SLA/p95 và mức RAM đỉnh.
+- [x] Triển khai đủ 6 DAG `crypto_quant_*` dùng `BudgetDockerOperator` ([P3 Compact](../docs/compact.md) chạy tay 9 task mỗi DAG batch, cấu hình mặc định gồm [Cosmos P2](../docs/airflow_orchestration_design.md), 10 task Hourly và 13 task Daily, History riêng cho DefiLlama 90 ngày, `publish_hourly`/`publish_daily`, `watchdog --check-serving`, `maintenance` SHA-256).
+- [x] Hoàn tất [diễn tập P4 trên bản sao cô lập 4 GiB / 2 CPU](../docs/rehearsal-p4-20261229.md): chặn writer trùng, tiêm lỗi giữa publish, rollback, backup SHA-256 / sửa 1 byte, `pg_dump | pg_restore` MD5 (`41,81s`), chạy Hourly/Daily kèm tải API (`1,56 GiB` đỉnh, `0` OOM, `14/14` view khớp kho gốc).
+- [ ] Chạy nghiệm thu tự động liên tục 24–48h có scheduler thật trên VM đích (nới CPU burst cho `web`/`warehouse` để loại độ trễ cold cache `11–13s`).
 
 ### Chặng 5 · Batch + Kafka
 - [x] [P5 · Thử Claim-Check sau Raw](batch-kafka-plan.md) trên đích cô lập, đối soát và [đo tài nguyên](../docs/batch-runtime-20261228.md).

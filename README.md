@@ -59,14 +59,14 @@ Hai sơ đồ ghi lại thiết kế trước đây. Luồng 5 phút đã nghỉ
 | Biến đổi dữ liệu | dbt đọc Bronze qua bốn view. Silver chuẩn hóa và giữ lịch sử mã rời danh mục. Gold tạo chỉ tiêu orderflow, tương quan với BTC, screener và baseline 7 ngày. |
 | Kiểm định và công bố | Cổng Write–Audit–Publish kiểm khóa, độ mới và đối soát giữa nguồn. Khi test mức lỗi thất bại, người dùng tiếp tục đọc bản đã công bố gần nhất. |
 | Serving và phân tích | FastAPI phục vụ QuantVision. Streamlit đọc riêng. Hai giao diện chỉ đọc Serving hoặc bản preview được chọn trước. |
-| [Batch + Kafka](tasks/batch-kafka-plan.md) | P5 · Airflow điều phối batch, Kafka chỉ mang tham chiếu Raw bất biến. Web [Radar](http://127.0.0.1:3001/#radar) dùng mức nền theo giờ. |
+| [Batch + Kafka](tasks/batch-kafka-plan.md) | Airflow chạy batch trực tiếp. [D](docs/kafka_streaming_design.md) dự kiến phát sự kiện sau Serving cho Harness. Web [Radar](http://127.0.0.1:3001/#radar) dùng mức nền theo giờ. |
 | Điều phối, state và vận hành | Airflow/Cosmos điều phối batch. PostgreSQL lưu version danh mục, run log và watermark sau khi Bronze đã ghi bền vững. Docker, CI, watchdog và backup hỗ trợ các lớp trên. |
 
 [Thiết kế luồng dữ liệu](docs/architecture.md) · [Mô hình dbt](docs/dbt_medallion_design.md) · [Kế hoạch Kafka](tasks/batch-kafka-plan.md) · [Triển khai local và cloud](docs/deployment.md)
 
 ### Lộ trình 3–6 tháng
 
-Xem [hai lượt chạy thật, tài nguyên và đối soát Serving](docs/batch-runtime-20261228.md). P5 đã qua thử nghiệm replay cô lập. [Roadmap](tasks/roadmap.md) tiếp tục đánh giá chi phí và phục hồi trước khi thử [AWS](docs/deployment.md) trong khoảng 4–5 tháng nếu đủ ngân sách. Diễn tập chuyển cloud trước khi hết credit.
+Xem [P3 Compact và giám sát](docs/compact.md), [đối soát P2 và benchmark Docker](docs/batch-runtime-p2-20261229.md). P5-C đã qua thử nghiệm replay cô lập. [Roadmap](tasks/roadmap.md) tiếp tục đánh giá chi phí và phục hồi trước khi thử [AWS](docs/deployment.md) với bản 0.01 không Harness. Xem [P6 và tiêu chí thử máy](docs/p6-local.md). Diễn tập chuyển cloud trước khi hết credit.
 
 [AI/ML Harness](docs/ai_ml_harness.md) có hai nhánh dự kiến. Copilot giải thích số liệu từ Serving và dẫn chứng theo phiên bản. Nhánh nghiên cứu kiểm tra khả năng dự báo ngoài mẫu bằng dữ liệu đã có tại từng thời điểm. Chỉ tiêu nghiệm thu nằm trong từng kế hoạch.
 

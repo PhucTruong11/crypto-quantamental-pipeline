@@ -1,6 +1,8 @@
 # Batch + Kafka · kế hoạch thay luồng 5 phút
 
-**Quyết định 28/12/2026.** Giữ batch Hourly và Daily làm nguồn công bố chính. Ngừng vận hành luồng 5 phút. Thử Kafka trên giao thức tương thích của Redpanda trước khi đưa lên AWS. Mục tiêu là học cách bàn giao công việc, phục hồi sau lỗi và chuyển cloud có kiểm chứng. Chưa có bằng chứng Kafka tiết kiệm tài nguyên ở quy mô 50 mã.
+**29/12/2026 · Đã triển khai & nghiệm thu cô lập [D · sự kiện sau Serving](../docs/kafka_streaming_design.md).** Giữ ingest → Bronze → dbt → WAP trực tiếp. Outbox 1-TX (`state.serving_outbox`), Claim-Check ZSTD Parquet SHA-256 (`parquet_bundle_v1`), Relay theo thứ tự từng scope, Consumer idempotent và xử lý DLQ đã kiểm chứng trên PostgreSQL 16 + Redpanda `v24.3.1` cô lập (`101,9 MiB` RAM broker, `TOTAL-LAG = 0`). Giữ broker mặc định tắt cho đến khi bật consumer thật của Harness P9. Thử nghiệm C dưới đây đã kết thúc trên đích cô lập; không nối consumer Raw vào DAG thật.
+
+**Mốc 28/12/2026.** Giữ batch Hourly và Daily làm nguồn công bố chính. Ngừng vận hành luồng 5 phút. Thử Kafka trên giao thức tương thích của Redpanda trước khi đưa lên AWS. Mục tiêu là học cách bàn giao công việc, phục hồi sau lỗi và chuyển cloud có kiểm chứng. Chưa có bằng chứng Kafka tiết kiệm tài nguyên ở quy mô 50 mã.
 
 ## Bước 0 · Dọn luồng cũ trước
 
@@ -11,7 +13,7 @@
 | Web và Streamlit | Giữ Radar ở mức nền giờ 7 ngày từ asset_baseline_7d. Gỡ biểu đồ 5m, feed, node và cảnh báo cũ | Mở được Radar trên preview và Serving. API không phụ thuộc hai view cũ. Các màn hình Quant batch vẫn dùng được |
 | Airflow | Giữ nguyên DAG, Cosmos, pool, khóa DuckDB, lịch tắt | Không trigger hoặc publish. Kiểm scheduler, DAG và bộ test hiện có |
 
-## P5 · Phương án C — chỉ bàn giao sau Raw
+## P5 · Thử nghiệm cũ, phương án C — chỉ bàn giao sau Raw
 
 Airflow giữ lịch, cutoff UTC, retry và giới hạn nguồn. Đường mặc định vẫn ghi Bronze trực tiếp. Chỉ bật thử nghiệm khi có kho đích cô lập và một writer. Không có topic phân việc, không khôi phục luồng 5 phút.
 
@@ -45,9 +47,9 @@ Không thay lịch, dbt, Serving hay quyền. Để quay lại batch, dừng th�
 
 Đã so sáu cặp replay trên các đích trống và kiểm tra mất ACK, ngắt trước và sau ghi Bronze, ngắt trước commit offset, replay trùng, sai checksum và thiếu file. Sau phục hồi, dữ liệu và watermark khớp. Broker, DB thử nghiệm và đường xử lý lỗi được tách khỏi kho thật. [Số đo và giới hạn](../docs/batch-runtime-20261228.md) cho thấy chi phí tăng ở cả hai cửa sổ. Giữ đường trực tiếp cho DAG thật. Chưa đo HA, nhiều consumer hoặc mất cả máy.
 
-## P6 · AWS trước, chuyển cloud có diễn tập
+## P7 · AWS trước, chuyển cloud có diễn tập
 
-1. Kiểm credit thực, quyền dịch vụ, region truy cập API và trần chi. Đo máy 8 GB với cả batch lẫn broker trước khi chọn. Không suy ra tải batch từ benchmark streaming.
+1. Kiểm credit thực, quyền dịch vụ, region truy cập API và trần chi. Đo máy 4 GB với batch trước. Thử lại với relay và broker trước khi bật D, cân nhắc 8 GB khi thiếu RAM. Không suy ra tải batch từ benchmark streaming.
 2. Thử một VM AWS, Compose, IAM tối thiểu, S3 cho Raw và backup, cảnh báo chi phí và giám sát. Tách cấu hình môi trường, không gắn địa chỉ bucket cố định vào message. Lưu bản sao ngoài tài khoản và thử restore trước khi chuyển người dùng.
-3. Dự kiến 4–5 tháng, chuyển sớm nếu ngân sách giảm nhanh. Diễn tập GCP hoặc OCI khi còn đủ thời gian và credit cho hai môi trường. Dừng cấp việc, chờ xử lý xong, chốt manifest, outbox và watermark. Sao lưu PostgreSQL, đối soát object và chạy replay cô lập trên đích. Không sao chép offset giữa hai cluster độc lập.
+3. Dự kiến 5–6 tháng nếu credit đủ và còn hạn, chuyển sớm nếu ngân sách giảm nhanh. Chuẩn bị OCI từ tháng 4 khi còn đủ thời gian và credit cho hai môi trường. Dừng cấp việc, chờ xử lý xong, chốt manifest, outbox và watermark. Sao lưu PostgreSQL, đối soát object và chạy replay cô lập trên đích. Không sao chép offset giữa hai cluster độc lập.
 4. Chỉ đổi traffic sau khi khóa, checksum, freshness và phiên bản Serving khớp. Một nơi được ghi ở mọi thời điểm. Khi rollback, đối soát phần phát sinh ở đích trước khi mở lại writer cũ. Harness dùng Serving đã kiểm chứng ở giai đoạn sau.

@@ -9,12 +9,15 @@ from datetime import UTC, datetime, timedelta
 
 import pyarrow.parquet as pq
 
-from src.common.lake_writer import atomic_write, business_values, json_bytes
+from src.common.lake_writer import atomic_write, json_bytes
 
 
 def partition_rows(path):
-    for row in pq.ParquetFile(path).read().to_pylist():
-        yield row, json_bytes(business_values(row)) + b"\n"
+    # Decode the full file for integrity, but discard receipt metadata before Python conversion.
+    table = pq.ParquetFile(path).read()
+    columns = [name for name in table.column_names if not name.startswith("_")]
+    for row in table.select(columns).to_pylist():
+        yield row, json_bytes(row) + b"\n"
 
 
 def scan_dataset(paths):

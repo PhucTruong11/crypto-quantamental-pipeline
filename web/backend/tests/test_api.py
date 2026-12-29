@@ -55,8 +55,8 @@ def test_preview_switches_releases_even_on_the_same_day(client, monkeypatch, tmp
 
 def test_reader_cache_and_retry(client, monkeypatch, snapshot):
     db.connect.side_effect = None
-    read = MagicMock(side_effect=[snapshot, {}, snapshot])
-    monkeypatch.setattr(data, "read_serving", read)
+    read = MagicMock(side_effect=[(None, snapshot), (None, {}), (None, snapshot)])
+    monkeypatch.setattr(data, "read_versioned_serving", read)
     monkeypatch.setattr(main, "monotonic", lambda: 0)
     for _ in range(2):
         assert client.get("/api/dashboard").json() == {
@@ -68,6 +68,30 @@ def test_reader_cache_and_retry(client, monkeypatch, snapshot):
     assert client.get("/api/dashboard").status_code == 200
 
 
+def test_recheck_snapshot_and_rollback(client, monkeypatch, snapshot):
+    db.connect.side_effect = None
+    clock = [0]
+    monkeypatch.setattr(main, "monotonic", lambda: clock[0])
+    rev = (("daily", "a", 1),)
+    other = (("daily", "b", 2),)
+    newer = {**snapshot, "bars": [{**snapshot["bars"][0], "close": 101}]}
+    read = MagicMock(side_effect=[(rev, snapshot), (rev, None), (other, newer), (rev, snapshot)])
+    monkeypatch.setattr(data, "read_versioned_serving", read)
+    url = "/api/dashboard"
+    first = client.get(url)
+    tag = first.headers["etag"]
+    for now in (10, 61):
+        clock[0] = now
+        check = client.get(url, headers={"If-None-Match": tag})
+        assert check.status_code == 304 and not check.content
+    assert read.call_count == 2 and read.call_args.args[1] == rev
+    clock[0] = 122
+    changed = client.get(url, headers={"If-None-Match": tag})
+    assert changed.headers["etag"] != tag and changed.json()["bars"][0]["close"] == 101
+    clock[0] = 183
+    assert client.get(url, headers={"If-None-Match": changed.headers["etag"]}).json() == first.json()
+
+
 def test_health_and_unavailable_serving(client, monkeypatch):
     preview = MagicMock()
     monkeypatch.setattr(data, "read_preview", preview)
@@ -77,6 +101,49 @@ def test_health_and_unavailable_serving(client, monkeypatch):
     assert response.status_code == 503 and "private" not in response.text
     db.connect.assert_called_once_with("reader")
     preview.assert_not_called()
+
+
+def test_dashboard_metrics_are_bounded(client):
+    path = "/api/dashboard?symbol=private"
+    assert client.get(path).status_code == 503
+    metrics = client.get("/metrics").text
+    assert 'quant_dashboard_requests_total{status="503"}' in metrics
+    assert 'quant_dashboard_seconds_bucket{le="+Inf"}' in metrics
+    assert 'private' not in metrics
+
+
+def test_reader_revalidates_all_scopes_and_unversioned_options():
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    tables = ["screener_score", "serving_releases", "pipeline_health"]
+    active = [{"scope": s, "release_id": s, "published_seq": 1, "checksum_sha256": "x",
+               "as_of_utc": "2026-12-29T04:00:00+00:00"}
+              for s in ("daily", "ops", "hourly", "history")]
+    queried = []
+
+    def execute(sql):
+        if "information_schema" in sql:
+            cursor.__iter__.return_value = [{"table_name": name} for name in tables]
+        elif "serving.serving_releases" in sql:
+            assert "is_current" in sql
+            return active
+        elif sql.startswith("select"):
+            queried.append(sql)
+        return []
+
+    cursor.execute.side_effect = execute
+    previous, rows = data.read_versioned_serving(connection)
+    assert previous and rows and queried
+    assert rows["cutoffs"]["hourly"] == "2026-12-29T04:00:00+00:00"
+    queried.clear()
+    assert data.read_versioned_serving(connection, previous) == (previous, None)
+    assert not queried
+    active[1]["published_seq"] += 1
+    updated, rows = data.read_versioned_serving(connection, previous)
+    assert updated != previous and rows and queried
+    tables.append("option_chain")
+    assert data.read_versioned_serving(connection, updated)[0] is None
+    assert data.OPTIONAL["options"] in queried
 
 
 @pytest.mark.parametrize("source", ["preview", "unknown"])
@@ -94,5 +161,40 @@ def test_invalid_source_or_unsafe_pointer(client, monkeypatch, tmp_path, source)
 def test_invalid_snapshot_rejected(client, monkeypatch, snapshot):
     snapshot["bars"] *= 2
     db.connect.side_effect = None
-    monkeypatch.setattr(data, "read_serving", lambda _: snapshot)
+    monkeypatch.setattr(data, "read_versioned_serving", lambda *_: (None, snapshot))
     assert client.get("/api/dashboard").status_code == 503
+
+
+def test_precompressed_gzip_cache_reused_across_warm_requests(client, monkeypatch, snapshot):
+    import gzip
+
+    db.connect.side_effect = None
+    monkeypatch.setattr(data, "read_versioned_serving", MagicMock(return_value=(None, snapshot)))
+    monkeypatch.setattr(main, "monotonic", lambda: 0)
+    calls = 0
+    real_compress = gzip.compress
+
+    def spy_compress(payload, compresslevel=9, **kwargs):
+        nonlocal calls
+        calls += 1
+        return real_compress(payload, compresslevel=compresslevel, **kwargs)
+
+    monkeypatch.setattr(main.gzip, "compress", spy_compress)
+    expected = {**snapshot, "preview": False, "release": "2026-12-23"}
+    for _ in range(3):
+        resp = client.get("/api/dashboard", headers={"Accept-Encoding": "gzip, deflate"})
+        assert resp.status_code == 200
+        assert resp.headers["content-encoding"] == "gzip"
+        assert "Accept-Encoding" in resp.headers.get("vary", "")
+        assert resp.headers["cache-control"] == "no-store"
+        assert resp.json() == expected
+    refused = client.get("/api/dashboard", headers={"Accept-Encoding": "gzip;q=0, identity;q=1"})
+    assert "content-encoding" not in refused.headers
+    assert refused.json() == expected
+    plain = client.get("/api/dashboard", headers={"Accept-Encoding": "identity"})
+    assert plain.status_code == 200
+    assert "content-encoding" not in plain.headers
+    assert "Accept-Encoding" in plain.headers.get("vary", "")
+    assert plain.json() == expected
+    assert calls == 1
+    db.connect.assert_called_once_with("reader")

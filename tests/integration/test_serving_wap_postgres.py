@@ -55,7 +55,12 @@ def clean_serving_db(monkeypatch):
     with _open_role(monkeypatch, "owner") as owner:
         ensure_serving_schema(owner)
         with owner.transaction():
-            owner.execute("TRUNCATE state.serving_active_release, state.serving_release_events, state.serving_releases CASCADE")
+            owner.execute(
+                "TRUNCATE state.serving_active_release, state.serving_release_events, "
+                "state.serving_releases, state.serving_outbox, state.serving_scope_seq, "
+                "state.serving_release_leases, state.serving_consumer_state, "
+                "state.serving_consumer_events, state.serving_consumer_dlq CASCADE"
+            )
             owner.execute("DROP TABLE IF EXISTS state.wap_test_ingestion_watermark")
             owner.execute(
                 """
@@ -389,6 +394,12 @@ def test_reader_least_privilege_permissions_after_serving_migrations(clean_servi
                 "SELECT * FROM state.serving_fact_price_daily",
                 "SELECT * FROM state.serving_screener_score",
                 "SELECT * FROM state.wap_test_ingestion_watermark",
+                "SELECT * FROM state.serving_scope_seq",
+                "SELECT * FROM state.serving_outbox",
+                "SELECT * FROM state.serving_release_leases",
+                "SELECT * FROM state.serving_consumer_state",
+                "SELECT * FROM state.serving_consumer_events",
+                "SELECT * FROM state.serving_consumer_dlq",
             ):
                 with pytest.raises(InsufficientPrivilege):
                     reader.execute(strict_denied)
@@ -456,3 +467,411 @@ def test_real_gold_catalog_readonly_smoke_publish_if_present(clean_serving_db, m
         assert len(snap["defi_history"]) >= 4000
         assert len(snap["hourly_days"]) >= 4000
         assert len(snap["ops"]) == 200
+
+
+def test_p5d_transactional_outbox_claim_check_relay_consumer_rollback_and_dlq(
+    clean_serving_db, monkeypatch, tmp_path
+):
+    """End-to-end PostgreSQL 16 verification of Kafka Option D Outbox + Claim-Check + Consumer + DLQ."""
+    from types import SimpleNamespace
+
+    from src.load.outbox import (
+        DLQ_TOPIC,
+        RELEASE_TOPIC,
+        InjectedOutboxFault,
+        acquire_release_lease,
+        consume_release_events,
+        outbox_health,
+        relay_pending_outbox,
+        release_lease,
+        resolve_dlq_event,
+    )
+    from src.load.wap import prune_releases
+
+    class FakeBroker:
+        def __init__(self):
+            self.fail_produce = False
+            self.topics: dict[tuple[str, int], list[SimpleNamespace]] = {}
+            self.committed: dict[tuple[str, str, int], int] = {}
+
+        def make_producer(self):
+            broker = self
+
+            def produce(topic, key, value, on_delivery, partition=0):
+                if broker.fail_produce:
+                    on_delivery("broker_unreachable", None)
+                    return
+                q = broker.topics.setdefault((topic, int(partition)), [])
+                offset = len(q)
+                rec = SimpleNamespace(
+                    _topic=topic,
+                    _partition=int(partition),
+                    _offset=offset,
+                    _key=key,
+                    _value=value,
+                    topic=lambda: topic,
+                    partition=lambda: int(partition),
+                    offset=lambda: offset,
+                    key=lambda: key,
+                    value=lambda: value,
+                    error=lambda: None,
+                )
+                q.append(rec)
+                on_delivery(None, rec)
+
+            return SimpleNamespace(produce=produce, flush=lambda timeout=10.0: 0)
+
+        def make_consumer(self, group_id: str, topic: str = RELEASE_TOPIC):
+            broker = self
+            paused: set[int] = set()
+            cursors: dict[int, int] = {}
+
+            class _Consumer:
+                def poll(self, timeout=1.0):
+                    parts = sorted(p for (t, p) in broker.topics if t == topic)
+                    for p in parts:
+                        if p in paused:
+                            continue
+                        pos = cursors.get(p, broker.committed.get((group_id, topic, p), 0))
+                        q = broker.topics[(topic, p)]
+                        if pos < len(q):
+                            cursors[p] = pos + 1
+                            return q[pos]
+                    return None
+
+                def commit(self, message, asynchronous=False):
+                    key = (group_id, message.topic(), message.partition())
+                    next_off = message.offset() + 1
+                    broker.committed[key] = next_off
+                    cursors[message.partition()] = next_off
+                    return [SimpleNamespace(error=None, offset=next_off)]
+
+                def seek(self, tp):
+                    cursors[tp.partition] = tp.offset
+
+                def pause(self, tps):
+                    for tp in tps:
+                        paused.add(tp.partition)
+
+                def resume(self, tps):
+                    for tp in tps:
+                        paused.discard(tp.partition)
+
+                def close(self):
+                    paused.clear()
+
+            return _Consumer()
+
+    broker = FakeBroker()
+    claim_dir = tmp_path / "serving-claims"
+
+    db_v1 = tmp_path / "p5d_v1.duckdb"
+    seed_fixture_gold_duckdb(
+        db_v1,
+        day=date(2026, 12, 24),
+        btc_close=Decimal("95000.123456789012345678"),
+        hourly_as_of=datetime(2026, 12, 24, 23, 0, tzinfo=UTC),
+        ops_evaluated_at=datetime(2026, 12, 25, 0, 15, tzinfo=UTC),
+    )
+
+    with _open_role(monkeypatch, "owner") as owner:
+        # 1. Mid-publish failure MUST emit 0 outbox rows, 0 scope_seq increments, and 0 orphan Claim-Check files.
+        with pytest.raises(RuntimeError, match="Injected mid-publish failure"):
+            publish_scope(
+                owner,
+                db_v1,
+                "daily",
+                release_id="daily-fail-no-outbox",
+                as_of_utc="2026-12-25T00:00:00Z",
+                include_ops=False,
+                claim_check_dir=claim_dir,
+                fail_after_table="fact_price_daily",
+            )
+        assert owner.execute("SELECT count(*) FROM state.serving_outbox").fetchone()[0] == 0
+        assert owner.execute("SELECT count(*) FROM state.serving_scope_seq").fetchone()[0] == 0
+
+        # 2. Multi-scope 1-TX publish ("all") writes 4 PENDING outbox rows sharing tx_id & batch_scopes,
+        #    even when Kafka broker is DOWN!
+        broker.fail_produce = True
+        res_v1 = publish_scope(
+            owner,
+            db_v1,
+            "all",
+            as_of_utc="2026-12-25T00:00:00Z",
+            claim_check_dir=claim_dir,
+            state_prefix="wap_test_",
+        )
+        assert res_v1["status"] == "published"
+        tx_ids = {info["tx_id"] for info in res_v1["published"].values()}
+        assert len(tx_ids) == 1
+        daily_v1 = res_v1["published"]["daily"]["release_id"]
+        hourly_v1 = res_v1["published"]["hourly"]["release_id"]
+
+        # Duplicate publish retry is idempotent and emits ZERO extra outbox rows.
+        dup_v1 = publish_scope(
+            owner,
+            db_v1,
+            "daily",
+            release_id=daily_v1,
+            as_of_utc="2026-12-25T00:00:00Z",
+            include_ops=False,
+            claim_check_dir=claim_dir,
+        )
+        assert dup_v1["status"] == "already_published"
+        assert owner.execute("SELECT count(*) FROM state.serving_outbox").fetchone()[0] == 4
+
+        # 3. Relay while broker is DOWN records attempts + backoff without affecting Serving reads.
+        rel_down = relay_pending_outbox(owner, broker.make_producer(), backoff_base_seconds=0.01)
+        assert rel_down["status"] == "degraded" and rel_down["acked"] == 0 and rel_down["failed"] == 4
+        with _open_role(monkeypatch, "reader") as reader:
+            assert dashboard_data.validate(dashboard_data.read_serving(reader))
+
+        # 4. Head-of-line ordering: enqueue daily v2 (seq=2) while daily seq=1 is pushed into future backoff.
+        db_v2 = tmp_path / "p5d_v2.duckdb"
+        seed_fixture_gold_duckdb(
+            db_v2,
+            day=date(2026, 12, 25),
+            btc_close=Decimal("99000.500000000000000000"),
+            hourly_as_of=datetime(2026, 12, 25, 23, 0, tzinfo=UTC),
+            ops_evaluated_at=datetime(2026, 12, 26, 0, 15, tzinfo=UTC),
+        )
+        res_v2 = publish_scope(
+            owner,
+            db_v2,
+            "daily",
+            release_id="daily-v2-p5d",
+            as_of_utc="2026-12-26T00:00:00Z",
+            include_ops=False,
+            claim_check_dir=claim_dir,
+        )
+        assert res_v2["published"]["daily"]["scope_seq"] == 2
+        with owner.transaction():
+            owner.execute("UPDATE state.serving_outbox SET next_attempt_at = now() - interval '1 second'")
+            owner.execute(
+                "UPDATE state.serving_outbox SET next_attempt_at = now() + interval '10 minutes' "
+                "WHERE scope = 'daily' AND scope_seq = 1"
+            )
+        broker.fail_produce = False
+        rel_partial = relay_pending_outbox(owner, broker.make_producer())
+        # Hourly, history, ops (seq=1) ACKed; daily seq=2 MUST NOT jump ahead of backed-off daily seq=1!
+        assert {e["scope"] for e in rel_partial["events"]} == {"hourly", "history", "ops"}
+        assert (RELEASE_TOPIC, 1) not in broker.topics
+
+        # 5. Retention pin: PENDING daily v1 cannot be pruned even when keep_releases=2 and v3/v4 arrive;
+        #    and crash after Kafka ACK before DB mark produces harmless duplicate handled by consumer.
+        with owner.transaction():
+            owner.execute("UPDATE state.serving_outbox SET next_attempt_at = now() - interval '1 second'")
+        with pytest.raises(InjectedOutboxFault, match="after_ack_before_db"):
+            relay_pending_outbox(owner, broker.make_producer(), fault="after_ack_before_db")
+        # Kafka partition 1 received daily seq=1 once, DB still PENDING -> retry relays duplicate & ACKs both seq=1 & seq=2.
+        rel_ok = relay_pending_outbox(owner, broker.make_producer())
+        assert [e["scope_seq"] for e in rel_ok["events"] if e["scope"] == "daily"] == [1, 2]
+        assert len(broker.topics[(RELEASE_TOPIC, 1)]) == 3  # seq=1 (dup), seq=1, seq=2
+
+        # 6. Consumer crash after DB write before offset commit + multi-scope batch_complete barrier + duplicate skip.
+        with pytest.raises(InjectedOutboxFault, match="after_db_before_offset_commit"):
+            consume_release_events(
+                owner,
+                consumer_group="harness-ci",
+                consumer=broker.make_consumer("harness-ci"),
+                dlq_producer=broker.make_producer(),
+                claim_root=claim_dir,
+                require_claim_check=True,
+                fault="after_db_before_offset_commit",
+            )
+        c_res = consume_release_events(
+            owner,
+            consumer_group="harness-ci",
+            consumer=broker.make_consumer("harness-ci"),
+            dlq_producer=broker.make_producer(),
+            claim_root=claim_dir,
+            require_claim_check=True,
+            max_messages=20,
+        )
+        assert c_res["status"] == "ok"
+        assert c_res["duplicates"] >= 2  # Crash recovery + relay duplicate both deduplicated cleanly!
+
+        # Verify multi-scope barrier: exactly the 4th applied scope of v1's tx_id marked batch_complete=True.
+        v1_tx = next(iter(tx_ids))
+        barrier_flags = [
+            r[0]["batch_complete"]
+            for r in owner.execute(
+                "SELECT result FROM state.serving_consumer_events "
+                "WHERE consumer_group = 'harness-ci' AND tx_id = %s ORDER BY processed_at, scope",
+                (v1_tx,),
+            ).fetchall()
+        ]
+        assert barrier_flags.count(True) == 1 and barrier_flags[-1] is True
+
+        # 7. Lease pin protects daily_v1 from pruning; after lease release & rollback, ROLLBACK invalidates daily-v2-p5d.
+        acquire_release_lease(owner, "harness-ci", "daily", daily_v1, ttl_seconds=600)
+        assert daily_v1 not in prune_releases(owner, "daily", keep_releases=1)
+        release_lease(owner, "harness-ci", daily_v1)
+
+        # A missing original file must not make the rollback event unreadable.
+        old = claim_dir / "releases" / "daily" / daily_v1 / "manifest.json"
+        old.rename(old.with_suffix(".unavailable"))
+        rb = rollback_scope(owner, "daily", reason="invalidate bad v2", claim_check_dir=claim_dir)
+        assert rb["scope_seq"] == 3
+        relay_pending_outbox(owner, broker.make_producer())
+        rb_consume = consume_release_events(
+            owner,
+            consumer_group="harness-ci",
+            consumer=broker.make_consumer("harness-ci"),
+            dlq_producer=broker.make_producer(),
+            claim_root=claim_dir,
+            require_claim_check=True,
+        )
+        assert rb_consume["status"] == "ok" and rb_consume["events"][0]["action"] == "ROLLBACK"
+        v2_status = owner.execute(
+            "SELECT status, invalidation_reason FROM state.serving_consumer_events "
+            "WHERE consumer_group = 'harness-ci' AND release_id = 'daily-v2-p5d' AND action = 'PUBLISH'"
+        ).fetchone()
+        assert v2_status == ("INVALIDATED", "invalidate bad v2")
+        active_consumer_rel = owner.execute(
+            "SELECT active_release_id FROM state.serving_consumer_state "
+            "WHERE consumer_group = 'harness-ci' AND scope = 'daily'"
+        ).fetchone()[0]
+        assert active_consumer_rel == daily_v1
+
+        # 8. Poison Claim-Check on daily v3 (seq=4) -> DLQ pauses daily v4 (seq=5), while hourly v2 (seq=2) still advances!
+        db_v3 = tmp_path / "p5d_v3.duckdb"
+        seed_fixture_gold_duckdb(
+            db_v3,
+            day=date(2026, 12, 26),
+            btc_close=Decimal("101000"),
+            hourly_as_of=datetime(2026, 12, 26, 23, 0, tzinfo=UTC),
+            ops_evaluated_at=datetime(2026, 12, 27, 0, 15, tzinfo=UTC),
+        )
+        db_v4 = tmp_path / "p5d_v4.duckdb"
+        seed_fixture_gold_duckdb(
+            db_v4,
+            day=date(2026, 12, 27),
+            btc_close=Decimal("102000"),
+            hourly_as_of=datetime(2026, 12, 27, 23, 0, tzinfo=UTC),
+            ops_evaluated_at=datetime(2026, 12, 28, 0, 15, tzinfo=UTC),
+        )
+        r3 = publish_scope(
+            owner, db_v3, "daily", release_id="daily-v3-p5d",
+            as_of_utc="2026-12-27T00:00:00Z", include_ops=False, claim_check_dir=claim_dir,
+        )
+        r4 = publish_scope(
+            owner, db_v4, "daily", release_id="daily-v4-p5d",
+            as_of_utc="2026-12-28T00:00:00Z", include_ops=False, claim_check_dir=claim_dir,
+        )
+        rh2 = publish_scope(
+            owner, db_v3, "hourly", release_id="hourly-v2-p5d",
+            as_of_utc="2026-12-27T00:00:00Z", include_ops=False, claim_check_dir=claim_dir,
+        )
+        assert (
+            r3["published"]["daily"]["scope_seq"] == 4
+            and r4["published"]["daily"]["scope_seq"] == 5
+            and rh2["published"]["hourly"]["scope_seq"] == 2
+        )
+        relay_pending_outbox(owner, broker.make_producer())
+
+        # Corrupt 1 byte in daily-v3-p5d Claim-Check Parquet file before consuming!
+        v3_pq = claim_dir / "releases" / "daily" / "daily-v3-p5d" / "fact_price_daily.parquet"
+        good_bytes = v3_pq.read_bytes()
+        v3_pq.write_bytes(good_bytes[:-1] + bytes([good_bytes[-1] ^ 0xFF]))
+
+        dlq_run = consume_release_events(
+            owner,
+            consumer_group="harness-ci",
+            consumer=broker.make_consumer("harness-ci"),
+            dlq_producer=broker.make_producer(),
+            claim_root=claim_dir,
+            require_claim_check=True,
+            max_messages=10,
+        )
+        assert dlq_run["status"] == "degraded"
+        assert dlq_run["dlq"] == 1 and dlq_run["blocked"] >= 1
+        assert len(broker.topics[(DLQ_TOPIC, 0)]) == 1
+        # Hourly v2 on partition 0 STILL applied despite daily partition 1 being blocked at seq=4!
+        assert any(e["release_id"] == "hourly-v2-p5d" for e in dlq_run["events"])
+        assert owner.execute(
+            "SELECT last_applied_seq, blocked_seq FROM state.serving_consumer_state "
+            "WHERE consumer_group = 'harness-ci' AND scope = 'daily'"
+        ).fetchone() == (3, 4)
+
+        # Health report flags the open DLQ pause.
+        health_deg = outbox_health(owner)
+        assert health_deg["status"] == "degraded" and len(health_deg["open_dlq"]) == 1
+
+        # Restore intact v3 Parquet file, replay DLQ seq=4 -> unblocks daily so seq=5 applies on next poll!
+        v3_pq.write_bytes(good_bytes)
+        v3_eid = r3["published"]["daily"]["outbox_event_id"]
+        rep_res = resolve_dlq_event(
+            owner,
+            consumer_group="harness-ci",
+            event_id=v3_eid,
+            action="replay",
+            claim_root=claim_dir,
+            require_claim_check=True,
+            reason="restored intact v3 bundle",
+        )
+        assert rep_res["status"] == "replayed"
+        unblocked_run = consume_release_events(
+            owner,
+            consumer_group="harness-ci",
+            consumer=broker.make_consumer("harness-ci"),
+            dlq_producer=broker.make_producer(),
+            claim_root=claim_dir,
+            require_claim_check=True,
+            max_messages=10,
+        )
+        assert unblocked_run["status"] == "ok"
+        assert [e["release_id"] for e in unblocked_run["events"]] == ["daily-v4-p5d"]
+        assert owner.execute(
+            "SELECT last_applied_seq, blocked_seq, active_release_id FROM state.serving_consumer_state "
+            "WHERE consumer_group = 'harness-ci' AND scope = 'daily'"
+        ).fetchone() == (5, None, "daily-v4-p5d")
+        assert outbox_health(owner)["status"] == "healthy"
+        assert hourly_v1 != "hourly-v2-p5d"
+
+
+def test_parallel_scopes_complete_once(clean_serving_db, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from src.load.outbox import apply_release_event, build_release_event
+
+    ready = Barrier(2)
+    now = datetime.now(UTC)
+    scopes = ["hourly", "ops"]
+
+    def apply(conn, scope):
+        event = build_release_event(
+            tx_id="parallel", batch_scopes=scopes, scope=scope, scope_seq=1, action="PUBLISH",
+            from_release_id=None, to_release_id=scope + "-1", as_of_utc=now, published_at_utc=now,
+            source_hourly_release_id=None, checksum_sha256="a" * 64, row_counts={}, reason="fixture",
+        )
+        ready.wait(timeout=10)
+        return apply_release_event(conn, consumer_group="parallel", event=event, verify_pg_release=False)
+
+    with _open_role(monkeypatch, "owner") as a, _open_role(monkeypatch, "owner") as b:
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(apply, [a, b], scopes))
+        assert sorted(row["batch_complete"] for row in results) == [False, True]
+        assert a.execute("SELECT count(*) FROM state.serving_consumer_events "
+                         "WHERE tx_id='parallel' AND result->>'batch_complete'='true'").fetchone() == (1,)
+
+
+def test_batch_without_broker_retains_only_requested_versions(clean_serving_db, monkeypatch, tmp_path):
+    monkeypatch.delenv("SERVING_CLAIM_CHECK_DIR", raising=False)
+    monkeypatch.delenv("SERVING_OUTBOX_ENABLED", raising=False)
+    path = tmp_path / "batch.duckdb"
+    seed_fixture_gold_duckdb(
+        path, day=date(2026, 12, 24), btc_close=Decimal("90000"),
+        hourly_as_of=datetime(2026, 12, 24, 23, tzinfo=UTC),
+        ops_evaluated_at=datetime(2026, 12, 25, tzinfo=UTC),
+    )
+    with _open_role(monkeypatch, "owner") as owner:
+        for i in range(4):
+            publish_scope(owner, path, "daily", release_id=f"version-{i}", include_ops=False,
+                          as_of_utc="2026-12-25T00:00:00Z", keep_releases=2)
+        assert owner.execute("SELECT count(*) FROM state.serving_outbox").fetchone() == (0,)
+        assert owner.execute("SELECT count(*) FROM state.serving_releases").fetchone() == (2,)
+        monkeypatch.setenv("SERVING_OUTBOX_ENABLED", "1")
+        rollback_scope(owner, "daily", target_release_id="version-2")
+        assert owner.execute("SELECT status, scope_seq FROM state.serving_outbox").fetchone() == ("PENDING", 1)

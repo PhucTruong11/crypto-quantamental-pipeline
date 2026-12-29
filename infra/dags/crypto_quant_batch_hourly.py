@@ -61,7 +61,7 @@ with DAG(
         network="none",
         retries=0,
     )
-    dbt_hourly, dbt_tests = cosmos_dbt("dbt_hourly", ["+tag:hourly"], DBT_VARS)
+    dbt_hourly, models, dbt_tests = cosmos_dbt("dbt_hourly", ["+tag:hourly"], DBT_VARS)
     refresh_ops = docker_task(
         "refresh_ops_hourly",
         "dbt",
@@ -92,4 +92,4 @@ with DAG(
         retries=1,
     )
 
-    ingest >> audit >> freshness >> dbt_hourly >> dbt_tests >> refresh_ops >> publish
+    ingest >> audit >> freshness >> dbt_hourly >> models >> dbt_tests >> refresh_ops >> publish

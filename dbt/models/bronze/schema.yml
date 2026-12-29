@@ -6,49 +6,41 @@ models:
     description: Binance 1h, giữ đủ lịch sử và provenance từ Parquet.
     columns: &candle_columns
       - name: symbol
-        data_tests: [not_null]
       - name: venue
-        data_tests: [not_null]
       - name: interval
-        data_tests: [not_null]
       - name: bar_ts
-        data_tests: [not_null]
       - name: dt
-        data_tests: [not_null]
       - name: _ingested_at
-        data_tests: [not_null]
       - name: _run_id
-        data_tests: [not_null]
       - name: _body_sha256
-        data_tests: [not_null]
       - name: _raw_file
-        data_tests: [not_null]
+    data_tests: &candle_tests
+      - required_columns:
+          arguments:
+            columns: *candle_columns
   - name: brz_ohlcv_1d
     description: Binance 1d, giữ nguyên giá trị và lịch sử từ Parquet.
     columns: *candle_columns
+    data_tests: *candle_tests
   - name: brz_okx_ohlcv_1d
     description: OKX 1d, giữ NULL cho các trường nguồn không cung cấp.
     columns: *candle_columns
+    data_tests: *candle_tests
 
   # [Block 2] Kiểm thử các cột khóa, JSON trạng thái & provenance cho view DefiLlama
   - name: brz_defillama_daily
     description: Snapshot DefiLlama, giữ NULL và trạng thái khả dụng của từng metric.
-    columns:
+    columns: &snapshot_columns
       - name: symbol
-        data_tests: [not_null]
       - name: snapshot_dt
-        data_tests: [not_null]
       - name: dt
-        data_tests: [not_null]
       - name: metrics_json
-        data_tests: [not_null]
       - name: source_metadata_json
-        data_tests: [not_null]
       - name: _ingested_at
-        data_tests: [not_null]
       - name: _run_id
-        data_tests: [not_null]
       - name: _body_sha256
-        data_tests: [not_null]
       - name: _raw_file
-        data_tests: [not_null]
+    data_tests:
+      - required_columns:
+          arguments:
+            columns: *snapshot_columns

@@ -172,6 +172,7 @@ const english: Record<string, string> = {
   "Nguồn và chất lượng dữ liệu": "Sources and data health",
   "Giá ngày": "Prices as of",
   "Tải lại dữ liệu": "Reload data",
+  "Dữ liệu trễ hoặc thiếu mốc hợp lệ": "Data delayed or missing a valid cutoff",
   "Không thể làm mới. Đang hiển thị lần tải thành công gần nhất.": "Refresh failed. Showing the last successful update.",
   "Không thể lưu thay đổi. Bạn có thể mất thay đổi khi tải lại trang.": "Unable to save changes. They may be lost on reload.",
   "Giao diện": "Appearance",
