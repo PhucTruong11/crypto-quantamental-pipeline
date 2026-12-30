@@ -302,6 +302,47 @@ def test_rehearsal_does_not_join_shared_network(monkeypatch):
         assert tasks[f"dbt_{period}_models"].kwargs["network_mode"] == "none"
 
 
+def test_selective_claims_only_on_p63b_publish(monkeypatch):
+    for lab in ("p63a", "p63b"):
+        dags, _, _ = _load_dags(monkeypatch, "/repo/.local/" + lab)
+        for suffix in ("batch_hourly", "batch_daily", "defillama_history"):
+            for name, task in dags["crypto_quant_" + suffix].tasks.items():
+                if "network_mode" not in task.kwargs:
+                    continue
+                assert task.kwargs["network_mode"] in {"none", "quant-" + lab}
+                env = task.kwargs["environment"]
+                enabled = lab == "p63b" and name.startswith("publish_")
+                assert ("SERVING_SELECTIVE_CLAIMS" in env) == enabled
+                assert ("SERVING_CLAIM_CHECK_DIR" in env) == enabled
+
+
+def test_local_selective_events_are_opt_in(monkeypatch):
+    for flag in ("0", "1"):
+        monkeypatch.setenv("CRYPTO_QUANT_SELECTIVE_EVENTS", flag)
+        dags, _, _ = _load_dags(monkeypatch)
+        tasks = dags["crypto_quant_batch_daily"].tasks
+        publish = tasks["publish_daily"].kwargs
+        assert publish["environment"].get("SERVING_SELECTIVE_CLAIMS", "0") == flag
+        assert "SERVING_CLAIM_CHECK_DIR" not in tasks["ingest_daily"].kwargs["environment"]
+        assert publish["network_mode"] == "laplaptech-lab"
+
+
+def test_aws_network_and_image_override_keeps_dbt_offline(monkeypatch):
+    monkeypatch.setenv("CRYPTO_QUANT_DOCKER_NETWORK", "quant-aws")
+    monkeypatch.setenv("CRYPTO_QUANT_RUNTIME_IMAGE", "crypto-quant-runtime:aws-v1")
+    dags, _, _ = _load_dags(monkeypatch, "/srv/crypto-quant")
+    for period in ("hourly", "daily"):
+        tasks = dags[f"crypto_quant_batch_{period}"].tasks
+        assert tasks[f"ingest_{period}"].kwargs["network_mode"] == "quant-aws"
+        assert tasks[f"publish_{period}"].kwargs["network_mode"] == "quant-aws"
+        assert tasks[f"dbt_{period}_models"].kwargs["network_mode"] == "none"
+        assert tasks[f"publish_{period}"].kwargs["image"] == "crypto-quant-runtime:aws-v1"
+    wd_task = next(iter(dags["crypto_quant_watchdog"].tasks.values()))
+    mnt_task = next(iter(dags["crypto_quant_maintenance"].tasks.values()))
+    assert wd_task.kwargs["network_mode"] == "quant-aws"
+    assert mnt_task.kwargs["network_mode"] == "none"
+
+
 def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
     dags, _, _ = _load_dags(monkeypatch)
     expected_edges = {
