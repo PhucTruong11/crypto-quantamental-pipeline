@@ -12,6 +12,18 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-30 — P7 · Triển khai thực tế AWS 0.01 trên Lightsail Mumbai (`ap-south-1a`)
+
+- Triển khai [gói Linux độc lập](infra/aws/README.md) (`main @ 7487ea7`, PR #44 + PR #45) trên máy ảo thực tế **AWS Lightsail** (`Ubuntu 24.04 LTS`, `4 GiB RAM / 2 vCPU / 80 GB SSD / 2 TB transfer`, `2 GiB` swap, gói `24 USD/tháng` trừ từ credit AWS Free Plan 180 ngày tại `ap-south-1a`). Không có dữ liệu LapLapTech, giữ **scheduler OFF**, **Kafka/Harness OFF**, và đặt 2 ngân sách cảnh báo AWS Budgets (`30 USD/tháng` loại trừ Credit ở mốc `50/80/100%` + `Zero-Spend Budget`).
+- Kết nối trực tiếp cả 3 nguồn (`api.binance.com`, `www.okx.com`, `api.llama.fi`) đều trả `HTTP/2 200` từ Mumbai. Khởi chạy đủ `9/9` dịch vụ nền + `systemd` host collector [collector.py](infra/aws/collector.py) (`15s/lần`, không cấp `docker.sock` cho giám sát): tổng RAM nghỉ thực tế `~886–888 MiB / 4 GiB`, cụm giám sát 3 container (`grafana + prometheus + exporter`) chỉ `~274,2 MiB <= 350 MiB`, `grafana OOM=false`, `restarts=0`, Prometheus `2/2 targets UP`.
+- Chạy kiểm chứng nối tiếp trên hạ tầng AWS thật (mốc `2026-12-30T06:00:00Z`, 50 mã):
+  - `crypto_quant_platform_check`: **PASS** trong `63,6 s` (`PASS=1, WARN=0, ERROR=0`).
+  - Bootstrap `src.ingestion.cli all` (`365` ngày daily + `7` ngày hourly + DefiLlama snapshot): `duplicate_keys = 0`, `wrong_partitions = 0`.
+  - `crypto_quant_batch_daily`, `crypto_quant_batch_hourly` (`129,2 s`) và `crypto_quant_defillama_history`: **PASS** cả 3 DAG, công bố đủ `4/4` scope (`daily`, `hourly`, `ops` mốc `06:00 UTC`, `history` mốc `00:00 UTC`). Reader `serving.pipeline_health` xác nhận **`186 FRESH`, `14 NOT_CONFIGURED`, `0 WARN`, `0 STALE`**.
+  - Warm-up Web (`infra.aws.ops warmup`): payload `6,04 MB` nén gzip `1,63 MB` mất **`2,78 s` cold** và **`2,64 ms` warm ETag `304`**. Mở chỉ đọc QuantVision Web qua Caddy cổng `80`, giữ nguyên khóa loopback `127.0.0.1` cho Airflow UI (`:8080`), Grafana (`:3012`), Prometheus (`:9090`) truy cập qua SSH tunnel `.pem`.
+  - Sao lưu DR trọn bộ (`infra.aws.ops backup --keep-last 1` + `verify-backup` bằng `duckdb==2.0.0`): **PASS**, xác minh SHA-256 `1.889` tệp, phục hồi thử đủ `7` schema/`29` bảng DuckDB và `warehouse.dump` (`4,03 MB`), tổng dung lượng gói DR `127 MB`.
+- **Chưa bật ở P7:** `scheduler` vẫn tắt và `6/6` DAG đang `Paused`; chưa bật chạy tự động 24/7, chưa gắn tên miền HTTPS và chưa chạy lịch sao lưu tự động ngoài VM (thuộc phạm vi **P8**).
+
 ## 2026-12-30 — P7.2 · Hourly và Daily trên bản sao Linux
 
 [Hướng dẫn](infra/aws/README.md) dùng Docker Desktop Linux trên máy chung, giới hạn container 3.584 MiB / 1,98 CPU khi có CLI và một task, dành 512 MiB cho host trong ngân sách 4 GiB. Gồm 9 dịch vụ nền, không có scheduler, Kafka hay Harness. Không đo kernel, Docker daemon hoặc tải đồng thời từ người dùng. Đỉnh RAM cộng theo mẫu Docker khoảng 0,7 giây, trừ inactive_file. CPU 100% là một lõi. Bằng chứng riêng tại `.local/p72/`.
