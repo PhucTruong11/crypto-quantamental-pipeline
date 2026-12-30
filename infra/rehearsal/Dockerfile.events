@@ -1,4 +1,5 @@
-FROM crypto-quant-runtime:p5d
+ARG RUNTIME=crypto-quant-runtime:p5d
+FROM ${RUNTIME}
 USER root
 RUN pip install --no-cache-dir confluent-kafka==2.12.2
 USER quant

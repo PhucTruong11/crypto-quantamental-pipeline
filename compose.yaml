@@ -36,6 +36,31 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+  events:
+    <<: *limits
+    profiles: [kafka]
+    image: crypto-quant-events:p63
+    pull_policy: never
+    networks: [platform]
+    command: [python, -m, src.load.cli, outbox-status]
+    environment:
+      KAFKA_BOOTSTRAP: crypto-quant-redpanda:9092
+      SERVING_CLAIM_CHECK_DIR: /data/claims
+      SERVING_SELECTIVE_CLAIMS: "1"
+    volumes:
+      - type: bind
+        source: ./.local/owner.env
+        target: /run/crypto/owner.env
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./.local/claims
+        target: /data/claims
+        read_only: true
+        bind: {create_host_path: false}
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    cpus: 1
   redpanda:
     <<: *limits
     profiles: [kafka]

@@ -39,6 +39,8 @@ DLQ_TOPIC = "serving.dlq.v1"
 CLAIM_FORMAT = "parquet_bundle_v1"
 SCHEMA_VERSION = 1
 RELAY_LOCK_KEY = "crypto_quant:serving_outbox_relay"
+
+
 VALID_SCOPES = ("hourly", "daily", "history", "ops")
 SCOPE_PARTITIONS: dict[str, int] = {
     "hourly": 0,
@@ -127,6 +129,11 @@ class VerifiedReleaseSnapshot:
     checksum_sha256: str
     tables: dict[str, pa.Table]
     row_counts: dict[str, int]
+
+
+def needs_bundle(scope: str) -> bool:
+    """With a claim store, legacy publishers snapshot every release."""
+    return os.getenv("SERVING_SELECTIVE_CLAIMS") != "1" or scope in {"daily", "history"}
 
 
 def _now_utc(now_utc: datetime | None = None) -> datetime:
@@ -1138,6 +1145,9 @@ def apply_release_event(
 
     snapshot: VerifiedReleaseSnapshot | None = None
     verified_counts: dict[str, int] = dict(event["row_counts"])
+    if os.getenv("SERVING_SELECTIVE_CLAIMS") == "1":
+        require_claim_check = require_claim_check or needs_bundle(scope) or event.get("claim_check") is not None
+        verify_pg_release = True
     if claim_root is not None and (event.get("claim_check") is not None or require_claim_check):
         snapshot = load_claim_check_bundle(claim_root, event, now_utc=now_utc)
         verified_counts = snapshot.row_counts

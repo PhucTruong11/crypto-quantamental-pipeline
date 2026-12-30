@@ -20,6 +20,7 @@ from src.common.config import ROOT, identifier
 from src.load.outbox import (
     enqueue_outbox_event,
     export_claim_check_from_pg,
+    needs_bundle,
     protected_outbox_releases,
     write_claim_check_bundle,
 )
@@ -814,6 +815,13 @@ def prune_releases(pg_conn, scope: str, *, keep_releases: int = 5) -> list[str]:
     return deleted
 
 
+def _claim_directory(directory: str | Path | None) -> Path | None:
+    directory = directory or os.getenv("SERVING_CLAIM_CHECK_DIR", "").strip()
+    if not directory and os.getenv("SERVING_SELECTIVE_CLAIMS") == "1":
+        raise ValueError("Selective claims require a claim directory")
+    return Path(directory) if directory else None
+
+
 def publish_scope(
     pg_conn,
     duckdb_path: str | Path,
@@ -830,6 +838,7 @@ def publish_scope(
     fail_after_table: str | None = None,
 ) -> dict[str, Any]:
     """Execute Write-Audit-Publish for scope ('hourly', 'daily', 'history', 'ops', or 'all')."""
+    effective_claim_dir = _claim_directory(claim_check_dir)
     if scope not in (*VALID_SCOPES, "all"):
         raise ValueError(f"Unsupported scope: {scope}")
     if release_id is not None:
@@ -938,15 +947,12 @@ def publish_scope(
             raise
 
         # Materialize immutable Claim-Check Parquet bundles before final 1-TX pointer swap if configured.
-        effective_claim_dir = (
-            Path(claim_check_dir)
-            if claim_check_dir
-            else (Path(env_dir) if (env_dir := os.environ.get("SERVING_CLAIM_CHECK_DIR", "").strip()) else None)
-        )
         claim_checks: dict[str, dict[str, Any]] = {}
         written_bundle_dirs: list[Path] = []
         if effective_claim_dir is not None:
             for payload, rid, _ in to_stage:
+                if not needs_bundle(payload.scope):
+                    continue
                 bundle_dir = effective_claim_dir.resolve() / "releases" / payload.scope / rid
                 existed_before = bundle_dir.exists()
                 claim_checks[rid] = write_claim_check_bundle(
@@ -1081,6 +1087,7 @@ def rollback_scope(
     claim_ttl_hours: int = 168,
 ) -> dict[str, Any]:
     """Atomically roll back active pointer for a scope without re-ingesting or rebuilding dbt."""
+    effective_claim_dir = _claim_directory(claim_check_dir)
     if scope not in VALID_SCOPES:
         raise ValueError(f"Unsupported rollback scope: {scope}")
     if target_release_id is not None:
@@ -1155,13 +1162,8 @@ def rollback_scope(
                         f"Cannot roll back to {to_rid}: {spec.name} has {actual} rows, expected {expected}"
                     )
 
-            effective_claim_dir = (
-                Path(claim_check_dir)
-                if claim_check_dir
-                else (Path(env_dir) if (env_dir := os.environ.get("SERVING_CLAIM_CHECK_DIR", "").strip()) else None)
-            )
             claim_meta = None
-            if effective_claim_dir is not None:
+            if effective_claim_dir is not None and needs_bundle(scope):
                 claim_meta = export_claim_check_from_pg(
                     pg_conn,
                     effective_claim_dir,
