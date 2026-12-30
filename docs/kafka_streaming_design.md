@@ -1,15 +1,27 @@
 # Phương án D · sự kiện sau khi công bố Serving (Transactional Outbox + Claim-Check)
 
+## P6.3 · Chính sách phân phối
+
+Batch vẫn ghi Bronze trực tiếp. Khi bật sự kiện, WAP ghi con trỏ và Outbox trong một giao dịch. Relay chuyển sự kiện lên `serving.release.v1`. Web tiếp tục đọc Serving độc lập với broker. Không chèn Kafka vào đường ingest.
+
+| Scope | Consumer kiểm tra | Lý do |
+|---|---|---|
+| Hourly, Ops | Release PostgreSQL theo ID, kiểm checksum và số dòng | Tránh tạo gói mỗi giờ. Cần đọc trước khi release bị dọn |
+| Daily, History | Manifest và Parquet bất biến theo ID, SHA-256, TTL | Cho phép phát lại ngoài cửa sổ PostgreSQL khi gói còn hạn |
+
+Giữ batch trực tiếp mặc định. Chế độ chọn lọc phải kiểm cả hai đường, chặn ACK nếu thiếu gói bắt buộc. Không phát hồi tố cho release cũ. Tách nhóm consumer khi đổi chính sách. Trước khi dừng relay cần kiểm backlog, lỗi DLQ và offset. Giữ kho gói và volume để phục hồi.
+
 **Đã triển khai & kiểm chứng cô lập ngày 29/12/2026 ([004_serving_outbox.sql](../sql/serving/004_serving_outbox.sql), [src/load/outbox.py](../src/load/outbox.py), [src/load/wap.py](../src/load/wap.py), [src/load/cli.py](../src/load/cli.py)).** Broker Redpanda giữ ở trạng thái tùy chọn (mặc định tắt cho đến khi bật consumer thật của [Harness P9](ai_ml_harness.md)). Airflow vẫn chạy batch và ghi Bronze trực tiếp; Web Dashboard đọc PostgreSQL `serving.*` ngay cả khi broker tắt hoặc mất kết nối.
 
 ```mermaid
 flowchart LR
   A[Hourly / Daily / History] --> B[dbt + tests] --> C[WAP Staging & 2-Way Audit]
-  C -->|Tùy chọn SERVING_CLAIM_CHECK_DIR| S[(ZSTD Parquet Claim-Check + SHA-256)]
+  C -->|P6.3 · Daily / History| S[(ZSTD Parquet Claim-Check + SHA-256)]
   C -->|Một giao dịch 1-TX| D[(Pointer + audit + state.serving_outbox)]
-  D -->|Serving chỉ đọc · 15 views| E[QuantVision & Streamlit]
+  D -->|Serving chỉ đọc| E[QuantVision & Streamlit]
   D -->|Sau commit · DISTINCT ON scope| F[outbox-relay] -->|key=scope · P0..P3| G[serving.release.v1]
-  G --> H[outbox-consume / Harness]
+  G --> H[outbox-consume]
+  D -.->|Hourly / Ops · to_release_id| H
   S -.->|Kiểm SHA-256 & TTL| H
   H -->|Lỗi dữ liệu / hết hạn| Q[serving.dlq.v1 + tạm dừng riêng scope lỗi]
 ```
@@ -51,7 +63,21 @@ Khi đã bật, lỗi broker vẫn để lại `PENDING`. Không xóa hàng ch�
 
 Khi các partition về đồng thời, consumer lấy khóa giao dịch theo nhóm và `tx_id` trước khi xác định lô đã đủ. Mỗi lần đọc bản tin bắt đầu bằng payload riêng. Nếu không đọc được phong bì, DLQ ghi topic, partition và offset của bản tin hiện tại. Rollback có Claim-Check luôn xuất gói mới từ đúng release đích trong PostgreSQL, dùng thư mục có hậu tố `~<uuid>` và hạn mới. Gói đã phát trước đó không bị ghi đè.
 
-## 2. Lệnh CLI vận hành
+## 2. P6.3 · Bật có chủ đích
+
+- Dùng cùng phiên bản code và `SERVING_SELECTIVE_CLAIMS=1` cho publish, rollback, consume và replay DLQ. Publisher cần `SERVING_CLAIM_CHECK_DIR` ghi được. Thư mục này đã bật Outbox. Consumer chỉ cần đọc gói. Bỏ `--require-claim-check` trong chế độ hỗn hợp vì cờ đó bắt buộc gói cho cả bốn scope.
+- Với Airflow của Quant, `CRYPTO_QUANT_SELECTIVE_EVENTS=1` khi parse DAG chọn image `crypto-quant-runtime:p63` và mount `.local/claims` chỉ ở task publish. Cần tạo thư mục và migrate Serving trước. Rollback chạy ngoài DAG cần mount cùng kho cho phép ghi. Không dùng image cũ để rollback khi đã bật Outbox.
+- Sau khi kiểm tra topic và quyền, dùng service `events` của [Compose local](../compose.yaml) để chạy từng lệnh. Đây là CLI chạy một lần. Khi dùng thường xuyên cần điều phối relay và consumer riêng. Không bật lịch qua các lệnh này.
+
+```powershell
+docker compose run --rm --no-deps events python -m src.load.cli outbox-relay
+docker compose run --rm --no-deps events python -m src.load.cli outbox-consume --group quant-selective-v1 --timeout 6
+docker compose run --rm --no-deps events python -m src.load.cli outbox-status
+```
+
+Trước khi chuyển từ P5-D, xả hết backlog và kiểm tra sequence từng scope. Nhóm mới cần lịch sử từ sequence 1 hoặc mốc khởi tạo đã đối soát. Không đổi nhóm để bỏ qua khoảng trống. Theo dõi lag cả sau ACK của broker. Khi release PostgreSQL bị dọn, consumer Hourly/Ops phải chặn scope nếu chưa xác minh. TTL gói mặc định 168 giờ. Xem [phép thử cô lập](p6-local.md#p63).
+
+## 3. CLI cũ · gói cho mọi scope
 
 ```bash
 # Publish kèm xuất gói Claim-Check bất biến (TTL mặc định 168 giờ)
@@ -72,7 +98,7 @@ python -m src.load.cli outbox-dlq --group quant-harness-v1 --event-id <sha256> -
   --claim-check-dir /tmp/serving-claims --require-claim-check
 ```
 
-## 3. Bằng chứng nghiệm thu cô lập (29/12/2026)
+## 4. Bằng chứng nghiệm thu cô lập (29/12/2026)
 
 Đã kiểm chứng bằng unit test offline ([test_serving_outbox.py](../tests/unit/test_serving_outbox.py)), integration test trên PostgreSQL 16 ([test_serving_wap_postgres.py](../tests/integration/test_serving_wap_postgres.py), gồm kiểm `crypto_quant_reader` bị từ chối `SELECT` trên cả 6 bảng `state.serving_*` mới) và diễn tập E2E Docker cô lập (`quant-p5d-lab`: PostgreSQL 16 + Redpanda `v24.3.1` + `confluent-kafka 2.12.2` + bản sao chỉ đọc catalog Gold thật 50 mã / `19.450` dòng giá ngày):
 
@@ -84,7 +110,8 @@ python -m src.load.cli outbox-dlq --group quant-harness-v1 --event-id <sha256> -
 | Tiêm lỗi giữa publish / crash sau ACK / crash trước commit offset / gửi trùng | `0` outbox rác khi publish lỗi; `0` nhân đôi trạng thái khi phát trùng hoặc crash |
 | Rollback `daily` qua Kafka + sửa 1 byte Parquet → `serving.dlq.v1` → `replay` | Bản `v2` chuyển `INVALIDATED`; `daily` dừng tại `seq=4` nhưng `hourly` (`P0`) vẫn tiến; sau `replay` đạt `TOTAL-LAG = 0` trên cả 4 partition (`offsets 2, 6, 1, 1`) |
 | Tài nguyên container diễn tập (`docker stats`) | Redpanda `v24.3.1`: **`101,9 MiB` / `640 MiB`** (`0,38%` CPU, `4` PIDs); PostgreSQL 16: **`61,7 MiB` / `256 MiB`** |
+| **P6.3 A/B chọn lọc (`quant-p63a` vs `quant-p63b`, 30/12/2026)** | `13/13` view khớp, `186 FRESH`; `0` Parquet cho Hourly/Ops (`pg_release`), `4,39 MiB` Daily + `0,22 MiB` History (`claim_check`); DLQ thiếu gói `history` replay thành công (`TOTAL-LAG = 0`, offsets `1/1/1/2`); broker `+163–170 MiB` RAM (`~168,8 MiB`), `broker+events` `2,40–3,72` CPU-giây ([chi tiết A/B](p6-local.md#p63)) |
 
-## 4. Lịch sử
+## 5. Lịch sử
 
 Thiết kế WebSocket 5 phút đã nghỉ ngày 28/12/2026. Kết quả thử nghiệm cũ nằm trong [HISTORY](../HISTORY.md). P5-C (Claim-Check sau Raw) được giữ làm bài lab đối chứng trong [kế hoạch Batch + Kafka](../tasks/batch-kafka-plan.md); hai DAG thật vẫn ghi Bronze trực tiếp và chỉ phát sự kiện sau Serving theo Phương án D khi bật relay. [Runbook Docker](docker-local.md#broker-kafka-tùy-chọn) mô tả cấu hình broker.

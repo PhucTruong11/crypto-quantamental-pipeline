@@ -249,6 +249,8 @@ Kết nối `project_warehouse` chỉ đọc Serving. Muốn xem tình trạng n
 
 ### Broker Kafka tùy chọn
 
+Với [P6.3](kafka_streaming_design.md), `events` là CLI của Quant, chỉ chạy theo yêu cầu. Dùng image `crypto-quant-events:p63` đã build, quyền ghi trạng thái Outbox qua kết nối của ứng dụng và quyền đọc kho claims. Chuẩn bị `.local/owner.env` và `.local/claims` trước khi dùng. Để đo mà không chạm vào hệ thống chung, dùng [hai cụm riêng](p6-local.md#p63). Không chạy `up` toàn profile để thay cho lệnh relay.
+
 Xem [chế độ bật outbox](kafka_streaming_design.md) và [cấu hình thử P5](rehearsal-p5-20261229.md) để chạy với Redpanda 640 MiB trên mạng riêng. Khởi động riêng broker không tự bật việc phát sự kiện trong DAG dùng chung.
 
 Redpanda vẫn có giới hạn 768 MiB và 1 CPU. Cấu hình được kiểm bằng `docker compose --profile kafka config --quiet`. Batch hiện hành không cần broker đang chạy. Khi toàn bộ Airflow dùng ngân sách 7.424/8.192 MiB, riêng Redpanda đã chiếm phần dự phòng còn lại, chưa tính worker và web. Kiểm ngân sách thực trước mọi thử nghiệm.

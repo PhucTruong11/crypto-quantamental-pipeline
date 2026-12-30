@@ -205,7 +205,7 @@ Ví dụ minh họa lúc 09:05 UTC, mã BTC, Binance Spot, khung 1h. Các con s�
 | PostgreSQL cho state, DuckDB cho phân tích | PostgreSQL quản lý giao dịch và khóa giữa tiến trình. DuckDB phục vụ quét và tổng hợp trong runtime. | Nếu file đã đổi còn state chưa commit, phải phục hồi qua merge theo khóa. Không có transaction chung cho cả hai. |
 | dbt với macro và test cục bộ | Công thức UTC, tỷ lệ và kiểm khóa ghép được dùng lại, ít phụ thuộc bổ sung | Khi số quy tắc tăng, so công bảo trì với package như dbt-utils và kiểm tương thích adapter trước khi thêm. |
 | Docker và Airflow dùng chung | Runtime nghiệp vụ tách dependency, dùng lại hạ tầng lập lịch | Cùng chia RAM, mạng và warehouse nên cần giới hạn tài nguyên, tách database và quyền. |
-| Kafka · [D dự kiến](kafka_streaming_design.md) | Phát sự kiện từ outbox sau commit Serving cho Harness | Tắt broker vẫn đọc được release. Kiểm rollback và chống lặp |
+| Kafka · [P6.3 tùy chọn](kafka_streaming_design.md) | Outbox sau commit Serving. Hourly/Ops đối chiếu PostgreSQL theo ID, Daily/History dùng gói Parquet | Web đọc độc lập. Consumer xác minh release, chưa chạy Harness |
 
 ### Cách phân biệt ba đường chạy
 
