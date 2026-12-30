@@ -1,5 +1,7 @@
 # Kiến trúc Crypto & DeFi Lakehouse
 
+**Bản AWS v0.0.1** · [Sơ đồ](diagrams/aws-v0.0.1.svg). Luồng batch và hợp đồng Serving giống local. AWS có Airflow và hai PostgreSQL riêng, Caddy phục vụ HTTPS, S3 nhận gói DR. Phần local bên dưới mô tả cách phát triển và thử riêng Kafka.
+
 [Mục lục](README.md) · [Bài toán và chỉ tiêu](requirements.md) · [Bộ sơ đồ](diagrams/README.md) · [Các lần đo](../HISTORY.md)
 
 **Điểm bắt đầu** · Xem [hai luồng cập nhật](#hai-luồng-cập-nhật), [ranh giới triển khai](#system-design--ai-gọi-ai-và-ai-giữ-dữ-liệu) hoặc [ví dụ một nến BTC](#đọc-một-nến-từ-trái-sang-phải). Phạm vi dưới đây là thiết kế local ngày 28/12/2026. Trạng thái chạy và số đo từng ngày nằm trong [HISTORY](../HISTORY.md).
@@ -228,7 +230,7 @@ Ví dụ minh họa lúc 09:05 UTC, mã BTC, Binance Spot, khung 1h. Các con s�
 
 ## Kiến trúc dự kiến sau batch
 
-[Roadmap](../tasks/roadmap.md) ưu tiên thử AWS, sau đó GCP hoặc OCI. Các sơ đồ cũ có thể minh họa BigQuery, GCS và nhiều dịch vụ managed. [Quyết định triển khai hiện tại](deployment.md#4-cloud-staging--phase-3-dự-kiến) giữ DuckDB, Parquet và PostgreSQL trên VM trước. Chỉ một môi trường ghi dữ liệu chính.
+[Bản AWS v0.0.1](deployment.md#aws-live) dùng DuckDB, Parquet và PostgreSQL trên Lightsail. OCI hoặc GCP là phương án chuyển máy. Chỉ một môi trường ghi dữ liệu chính.
 
 | Phần mở rộng | Đọc gì? | Ghi gì và khi nào dừng? |
 |---|---|---|

@@ -1,5 +1,7 @@
 # QuantVision · Crypto & DeFi
 
+**[QuantVision v0.0.1](https://quantvision.duckdns.org/)** chạy trên [AWS Lightsail](../docs/deployment.md#aws-live). HTTPS đi qua Caddy tới FastAPI và React. Web đọc PostgreSQL Serving. Đối chiếu `cutoffs` của từng scope tại `/api/dashboard`. `/api/health` chỉ cho biết dịch vụ phản hồi. Các cổng và chế độ preview bên dưới dành cho local.
+
 QuantVision là giao diện React dùng FastAPI, chạy độc lập với [Streamlit](../dashboard/README.md). Hai giao diện dùng chung [hợp đồng đọc](../dashboard/data.py). Chọn nguồn trước khi kiểm số liệu.
 
 ## Đọc bản đã công bố

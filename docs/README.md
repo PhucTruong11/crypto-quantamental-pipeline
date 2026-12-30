@@ -1,5 +1,7 @@
 # Tài liệu Crypto & DeFi Lakehouse
 
+**v0.0.1** · [Dashboard](https://quantvision.duckdns.org/) · [Sơ đồ AWS](diagrams/aws-v0.0.1.svg) · [Hạ tầng đang chạy](deployment.md#aws-live) · [Khôi phục](../infra/aws/README.md) · [Các phiên bản tiếp theo](../tasks/roadmap.md#versions)
+
 **Bắt đầu với [kiến trúc đang chạy](architecture.md)**. Theo một nến BTC từ API đến dashboard, sau đó xem [hai luồng cập nhật](architecture.md#hai-luồng-cập-nhật) để hiểu vì sao ngày giá, giờ giao dịch và ngày nhận dữ liệu DeFi có thể khác nhau.
 
 | Bạn muốn biết | Đọc theo thứ tự |
@@ -36,7 +38,7 @@
 | Docker, Compose, Postgres, Streamlit | [Môi trường và runbook](docker-local.md) | Mount nào chứa dữ liệu thật? Reader được đọc gì? |
 | Airflow và Cosmos | [Task, DAG, retry và lịch bù](airflow_orchestration_design.md) | Vì sao chạy lại DAG ngày cũ chưa chắc lấy lại được snapshot? |
 | Kafka cho batch | [Thiết kế và nghiệm thu](../tasks/batch-kafka-plan.md) | [D sau Serving](kafka_streaming_design.md) khác lab Raw thế nào? [Đo P2](batch-runtime-p2-20261229.md). |
-| Vận hành 24/7 | [AWS và phương án chuyển cloud](deployment.md#4-cloud-staging--phase-3-dự-kiến) · [CI](deployment.md#github-và-ci) | Khi nào chuyển máy chủ và khi nào phải quay lại? |
+| Vận hành 24/7 | [AWS và phương án chuyển cloud](deployment.md#aws-live) · [CI](deployment.md#github-và-ci) | Khi nào chuyển máy chủ và khi nào phải quay lại? |
 | Phát triển tiếp | [Roadmap P0–P11](../tasks/roadmap.md) · [Batch + Kafka](../tasks/batch-kafka-plan.md) · [AI/ML Harness](ai_ml_harness.md) | Khi nào đủ bằng chứng để mở cảnh báo, trả lời bằng AI và chạy backtest? |
 
 ## Đọc theo việc đang làm
@@ -47,9 +49,9 @@
 
 ## Phạm vi đã kiểm chứng
 
-[P3 · Profile Compact, giám sát và số đo](compact.md) · [P4 · Phục hồi và benchmark](rehearsal-p4-20261229.md) · [P5 · Hai DAG với Kafka trong 4 GiB / 2 CPU](rehearsal-p5-20261229.md) · [Cloud Simulation · 4 giao diện](cloud-simulation.md) · [P6 và AWS 0.01](p6-local.md)
+[P3 · Profile Compact, giám sát và số đo](compact.md) · [P4 · Phục hồi và benchmark](rehearsal-p4-20261229.md) · [P5 · Hai DAG với Kafka trong 4 GiB / 2 CPU](rehearsal-p5-20261229.md) · [Cloud Simulation · 4 giao diện](cloud-simulation.md) · [P6 trước khi lên AWS](p6-local.md)
 
-Local đã có batch, dbt, Ops, các DAG Airflow, PostgreSQL và hai giao diện. [Hướng dẫn toàn hệ thống](full-system-walkthrough.md) đi từ nến BTC tới Serving. Luồng 5 phút đã nghỉ. Batch thật đi thẳng từ Raw qua kiểm tra tới Bronze. [Kết quả đo trên Docker](batch-runtime-20261228.md) tách hai DAG khỏi phép thử [Kafka P5](../tasks/batch-kafka-plan.md) trên kho cô lập. Harness và AWS vẫn trong kế hoạch.
+Local đã có batch, dbt, Ops, các DAG Airflow, PostgreSQL và hai giao diện. [Hướng dẫn toàn hệ thống](full-system-walkthrough.md) đi từ nến BTC tới Serving. Luồng 5 phút đã nghỉ. Batch thật đi thẳng từ Raw qua kiểm tra tới Bronze. [Kết quả đo trên Docker](batch-runtime-20261228.md) tách hai DAG khỏi phép thử [Kafka P5](../tasks/batch-kafka-plan.md) trên kho cô lập. AWS đã vận hành batch trực tiếp. Harness còn ở bước kế hoạch.
 
 
 ## Bằng chứng đã lưu

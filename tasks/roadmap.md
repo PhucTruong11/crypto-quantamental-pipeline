@@ -2,7 +2,28 @@
 
 [Kế hoạch kiểm chứng Gold](plan.md) · [Checklist sau PR #30](todo.md) · [Kế hoạch Airflow & Web](airflow-web/plan.md) · [Kế hoạch DAG & Cẩm nang Airflow](airflow-web/dag-plan-and-guide.md) · [Airflow mẫu](airflow-web/airflow-example.md)
 
-**29/12/2026 · [P6](../docs/p6-local.md) · ứng viên AWS 0.01 không gồm Harness.** Giữ batch trực tiếp, PostgreSQL Serving và cache theo release. Lịch và Kafka mặc định tắt. Thử nghiệm AWS trước, chuẩn bị Oracle từ tháng thứ tư nếu [ngân sách](../docs/deployment.md) cho phép.
+[QuantVision v0.0.1](https://quantvision.duckdns.org/) đã chạy trên [AWS Lightsail](../docs/deployment.md#aws-live) ngày 30/12/2026. Batch đi thẳng tới Serving. Kafka, ML và AI Harness nằm ngoài bản cloud này.
+
+<a id="versions"></a>
+## Các phiên bản sản phẩm
+
+Các mốc P mô tả hạ tầng và các mốc S mô tả công việc nghiên cứu. Bảng này quyết định thứ tự phát hành. Mốc sau chỉ là kế hoạch.
+
+| Phiên bản | Bàn giao | Điều kiện nghiệm thu |
+|---|---|---|
+| **v0.0.1 · Đã phát hành** | Lightsail, Airflow/Cosmos, dbt, PostgreSQL Serving, dashboard HTTPS, giám sát và công cụ sao lưu | [Nghiệm thu P7 và kiểm tra công khai](../HISTORY.md). Tiếp tục kiểm tra độ bền ở v0.0.2 |
+| **v0.0.2 · Ổn định vận hành** | Đo 72 giờ liên tục, theo dõi chi phí, cải thiện tải trang, cảnh báo và phục hồi | Checklist bên dưới có số đo và bằng chứng khôi phục |
+| **v0.1.0 · Quant Research** | Backtest, phân tích nhân tố, tối ưu danh mục, rủi ro và phân loại trạng thái thị trường | Đánh giá walk-forward có phí và trượt giá, so với BTC và danh mục đều trọng số. Dữ liệu đến sau không thay kết quả quá khứ |
+| **v0.2.0 · ML Platform** | Tạo đặc trưng theo thời điểm, MLflow tracking và registry, đánh giá mô hình, theo dõi drift | Tái lập từ phiên bản dữ liệu, mã và tham số. Đánh giá ngoài mẫu, chạy dự báo song song và thử rollback trước khi đưa lên web |
+| **v0.3.0 · AI Harness** | Trợ lý nghiên cứu, chất lượng dữ liệu, phân tích Quant và mô hình. Gọi LLM qua API, công cụ chỉ đọc, bộ nhớ theo phiên | Bộ câu hỏi chuẩn kiểm nguồn, cutoff, quyền, độ đúng và chi phí. Từ chối khi thiếu dữ liệu. Tắt AI không ảnh hưởng pipeline |
+
+### Checklist v0.0.2
+
+- [ ] Theo dõi mỗi kỳ Hourly, Daily, History, Maintenance và Watchdog trong 72 giờ. Đối chiếu watermark, độ mới và release. Điều tra các lần Daily và Platform Check thất bại trước đó.
+- [ ] Đo CPU burst, RAM toàn máy, dung lượng đĩa và chi phí. Kiểm tra hai khuyến nghị Lightsail, quyền IAM cho backup, firewall và quyền truy cập bucket.
+- [ ] Xác minh lịch sao lưu ngoài VM. Phục hồi gói tải từ S3 trên đích sạch, kiểm manifest, checksum, khóa và quyền reader. Mục tiêu RPO ≤ 24 giờ, RTO ≤ 4 giờ.
+- [ ] Sửa thang phần trăm 5xx trên Grafana. Thử cảnh báo mất nguồn, dữ liệu trễ và phục hồi qua Telegram hoặc Discord.
+- [ ] Đo p50/p95 khi cache trống và sau khi nạp, tách HTTP 200 và 304. So sánh trước/sau trên cùng cấu hình và kiểm web nhận release mới.
 
 ## Thứ tự triển khai hạ tầng
 
@@ -18,8 +39,8 @@
 | P6.1 · Giám sát | [Giám sát theo nhu cầu](../docs/p6-local.md), cảnh báo tuổi dữ liệu ngay cả khi Ops vẫn xanh | Đã kiểm 6 cảnh báo, 8 panel, 265–271 MiB ở local. Tắt giám sát không dừng web. Cần thử dài hạn trên VM |
 | P6.2 · Đo và phục hồi | [Phân tích 18 task P5-D](../docs/p6-local.md), đối chiếu manifest và thử lỗi cô lập | Đã kiểm retry, replay, cửa sổ theo watermark và phục hồi 503 → 200 → 304 trên bản sao. Ưu tiên đo khởi tạo, dbt tests và publish |
 | P6.3 · Kafka sau Serving | [Event + Claim-Check chọn lọc](../docs/kafka_streaming_design.md) cho các release mới. Giữ nguyên ingestion và DuckDB | Đã đo A/B trên hai cụm cô lập (`quant-p63a` vs `quant-p63b`, `30/12/2026`): `13/13` view khớp, `186 FRESH`, `0` Parquet cho Hourly/Ops (`pg_release`), `4,39 MiB` Daily + `0,22 MiB` History (`claim_check`), DLQ `history` replay về `TOTAL-LAG = 0`, broker `+163–170 MiB` RAM (`2,4–3,7` CPU-giây cho `broker+events`). Giữ broker tắt mặc định |
-| P7 · AWS 0.01 | Lightsail Linux 4 GB, 2 vCPU, không Harness | **Đã triển khai & nghiệm thu thực tế trên AWS Lightsail Mumbai (`ap-south-1a`, `30/12/2026`):** `9/9` container + `systemd` collector (`~888 MiB` RAM nghỉ, giám sát `~274 MiB <= 350 MiB`, `0` OOM), `platform_check` (`63,6 s`), `daily`/`hourly` (`129,2 s`)/`history` đều PASS, đủ `4/4` scope Serving (`186 FRESH`, `14 NOT_CONFIGURED`), `/api/dashboard` `2,78 s` cold / `2,64 ms` ETag `304`, Backup DR `127 MB` (`1.889` tệp + `warehouse.dump`) verified SHA-256, cổng quản trị khóa `127.0.0.1` (SSH tunnel) và đã đặt AWS Budgets (`30 USD/tháng` + `Zero-Spend`). Giữ `scheduler OFF` & `6/6` DAG `Paused` chờ duyệt sang P8. |
-| P8 · Vận hành | HTTPS, cảnh báo chi phí, tải nền và theo dõi 24–48 giờ | Chỉ mở lịch khi được duyệt. So watermark, độ mới và cảnh báo trước khi có thêm consumer. |
+| P7 · AWS v0.0.1 | Lightsail Linux 4 GB, 2 vCPU, không Harness | **Đã triển khai & nghiệm thu thực tế trên AWS Lightsail Mumbai (`ap-south-1a`, `30/12/2026`):** `9/9` container + `systemd` collector (`~888 MiB` RAM nghỉ, giám sát `~274 MiB <= 350 MiB`, `0` OOM), `platform_check` (`63,6 s`), `daily`/`hourly` (`129,2 s`)/`history` đều PASS, đủ `4/4` scope Serving (`186 FRESH`, `14 NOT_CONFIGURED`), `/api/dashboard` `2,78 s` cold / `2,64 ms` ETag `304`, Backup DR `127 MB` (`1.889` tệp + `warehouse.dump`) verified SHA-256, cổng quản trị khóa `127.0.0.1` (SSH tunnel) và đã đặt AWS Budgets (`30 USD/tháng` + `Zero-Spend`). Lúc nghiệm thu ban đầu scheduler tắt. P8 sau đó đã mở lịch trên AWS. |
+| P8 · Vận hành | HTTPS, lịch tự động, giám sát và sao lưu ngoài VM | Đã có HTTPS và các lượt chạy theo lịch. Hoàn tất kiểm chứng 72 giờ và phục hồi S3 ở v0.0.2. |
 | P9 · AI/ML | [Hai nhánh song song](../docs/ai_ml_harness.md) sau khi có hợp đồng dữ liệu. Copilot đọc Serving, ML nghiên cứu ngoại tuyến | Phát hành độc lập. Chỉ ghép dự báo có phiên bản đã nghiệm thu. [Chưa cần CDC](../docs/kafka_streaming_design.md#quyết-định-cdc-cho-aws-001). |
 | P10 · Di chuyển | Từ tháng 4 chuẩn bị OCI A1, thử image ARM64 và khôi phục trên bản sao | Ưu tiên hạn credit hơn thứ tự nghiên cứu. Chỉ một writer. Đối soát trước khi chuyển. |
 | P11 · Dài hạn | Đo lại trên Oracle, đặt hạn mức, kiểm tra phục hồi | Xem xét Iceberg, Trino khi có nhu cầu thật về lưu trữ và truy vấn. |
@@ -70,23 +91,23 @@ Hai cảnh báo vẫn mở theo chủ đích (`severity=warn`) để minh bạch
 |---|---|---|
 | S0 · Tuần 1 | Đối soát cùng cutoff UTC, đo dung lượng, thử restore, bắt đầu lưu phiên bản để [replay](plan.md) | Khôi phục riêng lake, state và Serving, so khóa, checksum, watermark và con trỏ. Ghi rõ khoảng nào thiếu bằng chứng lịch sử |
 | S1 · Tuần 2–3 | [Kafka sau Serving](../docs/kafka_streaming_design.md) | Fixture publish/rollback, replay và phục hồi khi relay gián đoạn |
-| S2 · Tuần 4–5 | [Staging AWS](../docs/deployment.md) | Đo tài nguyên, kiểm backup, xác nhận ngân sách và quyền mở lịch |
-| S3 · Tháng 2 | Copilot đọc Serving, bộ câu hỏi có đáp án chuẩn | Đạt kiểm quyền, nguồn, độ chính xác và hạn mức chi phí. Nếu chưa đạt, giữ truy vấn mẫu nội bộ |
-| S4 · Tháng 2–3 | Research Lab, báo cáo độ phủ và giá trị dự báo của từng nhân tố | Thêm bản sửa tương lai không đổi kết quả quá khứ. Chốt tập mã, thời điểm khả dụng và baseline trước khi mở tập test |
-| S5 nghiên cứu · Tháng 3–4 | Thử dự báo 24h qua nhiều cửa sổ thời gian | Tái lập được từng lần thử và so với baseline ngoài mẫu sau phí. Kết quả yếu vẫn lưu báo cáo |
-| S6 · Tháng 4–5 | Chạy dự báo song song để quan sát, theo dõi dữ liệu và sai số | Chỉ đưa model đạt tiêu chí đã chốt sang chạy thử. Thử quay về bản trước và tắt dự báo độc lập với dashboard |
+| S2 · v0.0.1–v0.0.2 | [AWS](../docs/deployment.md#aws-live) | Đã triển khai. Kiểm tra phục hồi và chi phí thực tế |
+| S3 · v0.3.0 | Copilot đọc Serving, bộ câu hỏi có đáp án chuẩn | Đạt kiểm quyền, nguồn, độ chính xác và hạn mức chi phí. Nếu chưa đạt, giữ truy vấn mẫu nội bộ |
+| S4 · v0.1.0 | Research Lab, báo cáo độ phủ và giá trị dự báo của từng nhân tố | Thêm bản sửa tương lai không đổi kết quả quá khứ. Chốt tập mã, thời điểm khả dụng và baseline trước khi mở tập test |
+| S5 nghiên cứu · v0.2.0 | Thử dự báo 24h qua nhiều cửa sổ thời gian | Tái lập được từng lần thử và so với baseline ngoài mẫu sau phí. Kết quả yếu vẫn lưu báo cáo |
+| S6 · v0.2.0 | Chạy dự báo song song để quan sát, theo dõi dữ liệu và sai số | Chỉ đưa model đạt tiêu chí đã chốt sang chạy thử. Thử quay về bản trước và tắt dự báo độc lập với dashboard |
 | S7 · Trước hạn credit | Diễn tập chuyển GCP hoặc OCI | Đối soát khóa, chỉ một writer, kiểm rollback |
 
 ```mermaid
 flowchart LR
     A["S0 · Phục hồi và phiên bản"] --> B["S1 · Đánh giá P5 hạ tầng"]
-    A --> C["S2 · Staging batch và web"]
-    B -.->|Chỉ bật khi qua nghiệm thu| C
+    A --> C["S2 · AWS batch và web"]
+    B -.->|Thử nghiệm riêng| C
     C --> D["S3 · Copilot đọc Serving"]
     A -->|Replay đúng thời điểm| E["S4 · Nghiên cứu nhân tố"]
-    E --> F["S5 nghiên cứu · Backtest"] --> G["S6 · Chạy thử model"]
+    E --> F["S5 · ML ngoại tuyến"] --> G["S6 · Chạy thử model"]
     C --> G
-    B --> H["S7 · Đánh giá mở rộng"]
+    B --> H["S7 · Diễn tập chuyển cloud"]
     D --> H
 ```
 
@@ -141,7 +162,7 @@ Năm DAG có lịch và một [DAG kiểm tra thủ công](../infra/dags/crypto_
 2. [Daily](../infra/dags/crypto_quant_batch_daily.py) · `15 0 * * *` · Nhập snapshot chờ, nạp ngày, audit, freshness, Cosmos và test rồi công bố Daily.
 3. [Watchdog](../infra/dags/crypto_quant_watchdog.py) · `30 * * * *` · Kiểm Ops và tuổi bản công bố qua reader, không sửa watermark.
 4. [History](../infra/dags/crypto_quant_defillama_history.py) · `45 1 * * *` · Tải 119 ngày, kiểm 90 ngày và công bố riêng sau khi giá D−1 sẵn sàng.
-5. [Maintenance](../infra/dags/crypto_quant_maintenance.py) · `0 2 * * *` · Kiểm dung lượng, sao lưu catalog và kiểm kê. Cần thử phục hồi cả database và lake trước khi lên cloud.
+5. [Maintenance](../infra/dags/crypto_quant_maintenance.py) · `0 2 * * *` · Kiểm dung lượng, sao lưu catalog và kiểm kê. Cần đối soát cả database và lake sau khi phục hồi từ S3.
 
 - **Ràng buộc bắt buộc (theo [airflow-example.md](airflow-web/airflow-example.md) & [airflow-web/todo.md](airflow-web/todo.md)):**
   - Mọi operator dùng `BudgetDockerOperator`, `log_opts_max_size="10m"`, `log_opts_max_file="3"`, `TZ="UTC"`, `template_ext = ()`, `do_xcom_push=False`.

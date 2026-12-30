@@ -2,7 +2,7 @@
 
 [Lộ trình S3–S7](../tasks/roadmap.md) · [Hệ thống hiện tại](architecture.md) · [Hợp đồng Serving](../src/load/tables.py) · [Replay theo thời điểm](../tasks/plan.md) · [Chọn máy chủ](deployment.md)
 
-**Kế hoạch sau P6, chưa triển khai.** AWS 0.01 chỉ vận hành nền dữ liệu và web. Chuẩn bị bằng chứng lịch sử từ P7, nghiệm thu phục hồi ở P8. Sau đó hai nhánh phát triển độc lập. Copilot có thể trả lời về dữ liệu hiện có trước khi có dự báo. Kết quả ML không phụ thuộc mô hình ngôn ngữ.
+**Chưa triển khai trên AWS v0.0.1.** [Thứ tự phát hành](../tasks/roadmap.md#versions) là v0.0.2 kiểm chứng vận hành, v0.1.0 nghiên cứu định lượng, v0.2.0 ML Platform và v0.3.0 AI Harness. Hai nhánh có thể thử riêng trên fixture. Copilot đọc được Serving ngay cả khi chưa có dự báo. ML không phụ thuộc mô hình ngôn ngữ.
 
 ## Kế hoạch tích hợp theo hệ thống
 

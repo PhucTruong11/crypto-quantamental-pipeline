@@ -1,5 +1,7 @@
 # Phương án D · sự kiện sau khi công bố Serving (Transactional Outbox + Claim-Check)
 
+**AWS v0.0.1** chạy batch trực tiếp. [Sơ đồ Lightsail](diagrams/aws-v0.0.1.svg) không có broker, relay hay consumer. P6.3 là tính năng đã kiểm chứng trong môi trường cô lập.
+
 ## P6.3 · Chính sách phân phối
 
 Batch vẫn ghi Bronze trực tiếp. Khi bật sự kiện, WAP ghi con trỏ và Outbox trong một giao dịch. Relay chuyển sự kiện lên `serving.release.v1`. Web tiếp tục đọc Serving độc lập với broker. Không chèn Kafka vào đường ingest.
@@ -26,7 +28,7 @@ flowchart LR
   H -->|Lỗi dữ liệu / hết hạn| Q[serving.dlq.v1 + tạm dừng riêng scope lỗi]
 ```
 
-## Quyết định CDC cho AWS 0.01
+## Quyết định CDC cho AWS v0.0.1
 
 Giữ batch và WAP. Binance, OKX và DefiLlama cung cấp API, không cấp nhật ký thay đổi của cơ sở dữ liệu nguồn. CDC trên PostgreSQL chỉ nhìn thấy điều Quant đã ghi. Nó không phát hiện nến đến muộn ở sàn. Mỗi lần huấn luyện hay cập nhật cache cần biết **bản nào đã qua kiểm tra và được công bố**, kể cả rollback. Theo dõi thay đổi từng dòng staging dễ phát tín hiệu trước khi đủ các scope.
 

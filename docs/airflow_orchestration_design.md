@@ -1,5 +1,20 @@
 # Airflow và Cosmos · Từ một task kiểm tra đến lịch chạy dữ liệu
 
+## Lịch AWS v0.0.1
+
+[Lightsail](deployment.md#aws-live) có scheduler riêng. Các giờ dưới đây là thời điểm lên lịch, dữ liệu có thể xuất hiện muộn hơn sau khi audit và publish. Các ví dụ chạy tay local không thay đổi lịch AWS.
+
+| DAG sau prefix `crypto_quant_` | UTC | Việt Nam | Vai trò |
+|---|---|---|---|
+| batch_hourly | Phút 05 | Phút 05 | Binance 1h, dòng lệnh và Ops |
+| watchdog | Phút 30 | Phút 30 | Kiểm độ mới và trạng thái công bố |
+| batch_daily | 00:15 | 07:15 | Giá ngày, đối soát OKX, snapshot DefiLlama |
+| defillama_history | 01:45 | 08:45 | Lịch sử riêng, không thay snapshot |
+| maintenance | 02:00 | 09:00 | Bảo trì tại máy, tách khỏi [upload S3](../infra/aws/backup_s3.sh) |
+| platform_check | Thủ công | Thủ công | Kiểm hạ tầng, `schedule=None`, giữ paused |
+
+## Môi trường local
+
 [Mục lục](README.md) · [Docker và giới hạn tài nguyên](docker-local.md) · [Luồng Python](ingestion_design.md) · [dbt](dbt/README.md)
 
 ## DAG hiện có
