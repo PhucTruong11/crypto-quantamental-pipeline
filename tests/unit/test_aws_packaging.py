@@ -62,6 +62,7 @@ def test_aws_compose_enforces_p7_guardrails():
     assert services["grafana"]["ports"] == ["127.0.0.1:3012:3000"]
     assert "ports" not in services["warehouse"]
     assert "ports" not in services["metadata"]
+    assert services["bootstrap"]["environment"]["DUCKDB_PATH"] == "/data/duckdb/crypto_quant_gold.duckdb"
     # Grafana anonymous access must be disabled on AWS.
     assert services["grafana"]["environment"]["GF_AUTH_ANONYMOUS_ENABLED"] == "false"
     # Prometheus retention is 7d on AWS per docs/deployment.md.
@@ -70,6 +71,15 @@ def test_aws_compose_enforces_p7_guardrails():
     for mon in ("exporter", "prometheus", "grafana"):
         vols = " ".join(services[mon].get("volumes", []))
         assert "docker.sock" not in vols
+
+
+def test_manual_linux_rehearsal_caps_include_cli_and_one_task():
+    services = yaml.safe_load((AWS_DIR / "compose.yaml").read_text())["services"]
+    limits = yaml.safe_load((AWS_DIR / "rehearsal.yaml").read_text())["services"]
+    active = [s | limits.get(name, {}) for name, s in services.items() if not s.get("profiles") or name == "cli"]
+    assert len(active) == 10
+    assert sum(s["cpus"] for s in active) + 1 <= 2
+    assert sum(int(s["mem_limit"].rstrip("m")) for s in active) + 1024 + 512 <= 4096
 
 
 def test_init_aws_state_uses_scram_and_preserves_existing_secrets(tmp_path: Path):
@@ -204,6 +214,20 @@ def test_full_dr_bundle_combines_backup_v2_pg_dump_and_catches_tampering(tmp_pat
     assert bundle["verified"]["full_lake"] is True
     assert bundle["verified"]["postgres_dump_verified"] is True
     assert bundle["verified"]["claims_verified_files"] == 1
+
+    def failed_dump(_):
+        raise RuntimeError("simulated pg_dump failure")
+
+    with pytest.raises(RuntimeError, match="simulated"):
+        create_full_dr_bundle(state_root, out_dir, keep_last=1, pg_dumper=failed_dump)
+    assert list(out_dir.iterdir()) == [snap_dir]
+    assert verify_full_dr_bundle(snap_dir)["postgres_dump_verified"]
+    (state_root / ".local").mkdir()
+    (state_root / "claims").rename(state_root / ".local/claims")
+    updated = create_full_dr_bundle(state_root, out_dir, keep_last=1, pg_dumper=fake_pg_dumper)
+    assert not snap_dir.exists()
+    assert updated["verified"]["claims_verified_files"] == 1
+    snap_dir = Path(updated["bundle_dir"])
 
     # Corrupt 1 byte in warehouse.dump -> verify_full_dr_bundle must reject immediately.
     dump_file = snap_dir / "warehouse.dump"

@@ -59,8 +59,8 @@ services:
       POSTGRES_DB: airflow_meta
     volumes:
       - meta:/var/lib/postgresql/data
-    mem_limit: 160m
-    memswap_limit: 160m
+    mem_limit: 128m
+    memswap_limit: 128m
     cpus: 0.08
 
   warehouse:
@@ -72,8 +72,8 @@ services:
     volumes:
       - data:/var/lib/postgresql/data
       - ${AWS_STATE_ROOT:?}/init.sql:/docker-entrypoint-initdb.d/01.sql:ro
-    mem_limit: 320m
-    memswap_limit: 320m
+    mem_limit: 224m
+    memswap_limit: 224m
     cpus: 0.20
 
   api:
@@ -83,8 +83,8 @@ services:
       metadata: {condition: service_healthy}
     ports: ["127.0.0.1:8080:8080"]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 448m
-    memswap_limit: 448m
+    mem_limit: 384m
+    memswap_limit: 384m
     cpus: 0.15
 
   processor:
@@ -149,6 +149,7 @@ services:
       - ${AWS_STATE_ROOT:?}/duckdb:/data/duckdb
       - ${AWS_STATE_ROOT:?}/backups:/data/backups
     environment:
+      DUCKDB_PATH: /data/duckdb/crypto_quant_gold.duckdb
       TZ: UTC
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
@@ -163,15 +164,15 @@ services:
     pull_policy: never
     depends_on:
       warehouse: {condition: service_healthy}
-    env_file: ${AWS_STATE_ROOT:?}/.local/reader.env
+    env_file: ${AWS_READER_ENV:-${AWS_STATE_ROOT:?}/.local/reader.env}
     environment:
       DASHBOARD_SOURCE: serving
     ports: ["127.0.0.1:3001:8000"]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
-    memswap_limit: 256m
+    mem_limit: 224m
+    memswap_limit: 224m
     cpus: 0.35
     pids_limit: 128
 
@@ -211,8 +212,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 96m
-    memswap_limit: 96m
+    mem_limit: 64m
+    memswap_limit: 64m
     cpus: 0.05
     pids_limit: 64
 
@@ -247,7 +248,7 @@ services:
     ports: ["127.0.0.1:3012:3000"]
     environment:
       GOMAXPROCS: "1"
-      GOMEMLIMIT: 135MiB
+      GOMEMLIMIT: 245MiB
       GF_SECURITY_ADMIN_USER: ${AWS_GRAFANA_USER:-quant_admin}
       GF_SECURITY_ADMIN_PASSWORD: ${AWS_GRAFANA_PASSWORD:?}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
@@ -262,8 +263,8 @@ services:
       - ../compact/monitor.json:/etc/monitor/monitor.json:ro
       - grafana:/var/lib/grafana
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 192m
-    memswap_limit: 192m
+    mem_limit: 448m
+    memswap_limit: 448m
     cpus: 0.10
     pids_limit: 128
 

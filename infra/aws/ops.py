@@ -146,6 +146,12 @@ def init_aws_state(
     if _write_if_missing(root / "compose.env", compose_env, mode=0o600):
         created.append("compose.env")
 
+    # Linux bind mounts retain host numeric ownership. Keep secrets private.
+    if os.name == "posix" and os.geteuid() == 0:
+        for rel in (".env", ".local/owner.env", ".local/reader.env", "lake", "duckdb", "backups"):
+            os.chown(root / rel, 10001, 10001, follow_symlinks=False)
+        os.chown(root / "init.sql", 999, 999, follow_symlinks=False)
+
     return {"state_root": root.as_posix(), "created": created}
 
 
@@ -235,19 +241,31 @@ def create_full_dr_bundle(
     """Create an off-VM ready DR bundle combining Backup v2 (lake + DuckDB) + PostgreSQL custom dump."""
     root = state_root.resolve()
     out_parent = bundle_parent.resolve()
-    if root == out_parent or root in out_parent.parents:
-        # Allow backups outside state_root; if inside, must not overlap lake.
-        if (root / "lake").resolve() in (out_parent, *out_parent.parents):
-            raise ValueError("DR bundle directory must not be inside lake/")
+    for source in ("lake", "duckdb", "claims", ".local"):
+        if out_parent.is_relative_to((root / source).resolve()):
+            raise ValueError(f"DR bundle directory must not be inside {source}/")
 
-    maint = run_maintenance(
-        root / "lake",
-        root / "duckdb" / "crypto_quant_gold.duckdb",
-        out_parent,
-        verify_restore=True,
-        keep_last=keep_last,
-    )
-    snap_dir = Path(maint["backup_dir"]).resolve()
+    if keep_last < 1:
+        raise ValueError("Invalid retention")
+    out_parent.mkdir(parents=True, exist_ok=True)
+    # Isolate Backup v2 rotation until the PostgreSQL dump and claims verify.
+    with tempfile.TemporaryDirectory(dir=out_parent, prefix=".dr-") as staging:
+        maint = run_maintenance(
+            root / "lake", root / "duckdb" / "crypto_quant_gold.duckdb", Path(staging),
+            verify_restore=True, keep_last=1,
+        )
+        snap = Path(maint["backup_dir"])
+        result = _finish_bundle(root, snap, warehouse_container, pg_dumper)
+        final = snap.rename(out_parent / snap.name)
+    result["bundle_dir"] = final.as_posix()
+    previous = sorted(p for p in out_parent.glob("backup_*") if p != final and not p.is_symlink()
+                      and (p / "aws_dr_manifest.json").is_file())
+    for old in previous[:max(0, len(previous) + 1 - keep_last)]:
+        shutil.rmtree(old)
+    return result
+
+
+def _finish_bundle(root, snap_dir, warehouse_container, pg_dumper):
     dump_path = snap_dir / "warehouse.dump"
     dumper = pg_dumper or (lambda target: _dump_postgres_to_file(target, warehouse_container=warehouse_container))
     dumper(dump_path)
@@ -259,10 +277,19 @@ def create_full_dr_bundle(
             raise ValueError("warehouse.dump is not a valid PostgreSQL custom-format archive (PGDMP)")
 
     claims_entries: list[dict[str, object]] = []
-    claims_src = root / "claims"
+    claims_src = root / ".local" / "claims"
+    legacy = root / "claims"
+    if claims_src.exists() and legacy.exists():
+        raise ValueError("Ambiguous claims roots")
+    if not claims_src.exists():
+        claims_src = legacy
+    if claims_src.is_symlink():
+        raise ValueError("Refusing symlink in claims")
     if claims_src.is_dir():
         claims_dst = snap_dir / "claims"
         for src_file in sorted(claims_src.rglob("*")):
+            if src_file.is_symlink():
+                raise ValueError("Refusing symlink in claims")
             if not src_file.is_file():
                 continue
             rel = src_file.relative_to(claims_src)
@@ -280,7 +307,7 @@ def create_full_dr_bundle(
     dr_manifest = {
         "schema": "aws_dr_bundle_v1",
         "created_at_utc": datetime.now(UTC).isoformat(),
-        "maintenance_backup": Path(maint["backup_dir"]).name,
+        "maintenance_backup": snap_dir.name,
         "postgres_dump": {
             "relative_path": "warehouse.dump",
             "bytes": dump_path.stat().st_size,

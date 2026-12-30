@@ -16,11 +16,11 @@
   },
   "services": {
     "metadata": {
-      "memory_mib": 160,
+      "memory_mib": 128,
       "cpus": 0.08
     },
     "airflow-api-server": {
-      "memory_mib": 448,
+      "memory_mib": 384,
       "cpus": 0.15
     },
     "airflow-dag-processor": {
@@ -34,7 +34,7 @@
     },
     "airflow-cli": {
       "memory_mib": 512,
-      "cpus": 0.30,
+      "cpus": 0.3,
       "transient": true
     }
   },
@@ -43,12 +43,12 @@
       "dbt_threads": 1,
       "services": {
         "warehouse": {
-          "memory_mib": 320,
-          "cpus": 0.20,
+          "memory_mib": 224,
+          "cpus": 0.2,
           "compose_service": "warehouse"
         },
         "web": {
-          "memory_mib": 256,
+          "memory_mib": 224,
           "cpus": 0.35,
           "compose_service": "web"
         },
@@ -58,7 +58,7 @@
           "compose_service": "caddy"
         },
         "exporter": {
-          "memory_mib": 96,
+          "memory_mib": 64,
           "cpus": 0.05,
           "compose_service": "exporter"
         },
@@ -68,8 +68,8 @@
           "compose_service": "prometheus"
         },
         "grafana": {
-          "memory_mib": 192,
-          "cpus": 0.10,
+          "memory_mib": 448,
+          "cpus": 0.1,
           "compose_service": "grafana"
         }
       },

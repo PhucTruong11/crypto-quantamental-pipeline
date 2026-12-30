@@ -12,6 +12,30 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-30 — P7.2 · Hourly và Daily trên bản sao Linux
+
+[Hướng dẫn](infra/aws/README.md) dùng Docker Desktop Linux trên máy chung, giới hạn container 3.584 MiB / 1,98 CPU khi có CLI và một task, dành 512 MiB cho host trong ngân sách 4 GiB. Gồm 9 dịch vụ nền, không có scheduler, Kafka hay Harness. Không đo kernel, Docker daemon hoặc tải đồng thời từ người dùng. Đỉnh RAM cộng theo mẫu Docker khoảng 0,7 giây, trừ inactive_file. CPU 100% là một lõi. Bằng chứng riêng tại `.local/p72/`.
+
+| Lượt | DAG (s) | Toàn lệnh (s) | Đỉnh MiB | CPU TB | CPU p95 |
+|---|---:|---:|---:|---:|---:|
+| Hourly 03 UTC | 122,8 | 157,3 | 1.407,6 | 65,3% | 118,8% |
+| Daily | 151,0 | 188,2 | 1.590,7 | 60,5% | 113,7% |
+| Hourly chạy lại 03 UTC | 102,8 | 136,4 | 1.535,2 | 56,5% | 112,3% |
+| Hourly 04 UTC | 96,0 | 126,6 | 1.551,4 | 57,2% | 115,3% |
+| Nghỉ sau tải | — | 15,6 | 1.023,5 | 7,8% | 15,2% |
+
+- 4 lượt đạt 36/36 task ngay lần đầu. Chín dịch vụ nền không restart hoặc OOM trong lúc đo. Web lab trả Hourly/Ops 04 UTC, Daily 03 UTC và History 00 UTC. Phản hồi đầy đủ cuối 10,26 s, ETag 304 mất 22,83 ms.
+- Reader xác nhận 186 FRESH, 14 NOT_CONFIGURED, 0 WARN/STALE. 16.800 khóa giờ và 19.500 khóa ngày duy nhất, đủ 50 mã. Daily tham chiếu Hourly 03 UTC. Chạy trước phút 05 lấy lại kỳ cũ, checksum release thay đổi. Khi dịch từ 03 sang 04 UTC, 16.750 dòng giá giao nhau khớp ngoài `_ingested_at`. Chưa xác nhận nguyên nhân duy nhất của thay đổi checksum cùng kỳ.
+- dbt Daily còn 15 chênh lệch trên 1% và 3 khoảng thiếu snapshot DeFi (18 ngày). History riêng vẫn tới 27/12. Chưa đo máy ảo độc lập, chạy lịch dài hạn hoặc stress web.
+
+## 2026-12-30 — P7.1 · Diễn tập Linux và khôi phục
+
+- [Gói Linux](infra/aws/README.md) khởi tạo quyền bind mount cho PostgreSQL và runtime, bổ sung bước tạo pool, sửa đường dẫn DuckDB của bootstrap. DAG kiểm tra dùng image, mạng và đường dẫn của môi trường chạy. Cập nhật web local với System Map P6.3.
+- [Backup](infra/aws/ops.py) giữ gói cũ đến khi xác minh xong gói mới, nhận cả đường dẫn claims mới và cũ. Kiểm thử lỗi dump với retention 1. Phục hồi trên volume Linux và PostgreSQL 16 mới, đối chiếu cả bốn checksum qua reader. Không thay đổi scheduler hay kho dùng chung.
+- Bản sao P6.3 mốc 30/12/2026 00:00 UTC. Giá ngày 19.500 dòng (05/12/2025–29/12/2026), giá giờ 16.800, lịch sử DeFi 4.500. 186 chuỗi FRESH, 14 NOT_CONFIGURED ở mốc này. Bằng chứng cục bộ trong `.local/p71/`. Chưa triển khai trên AWS.
+
+- Docker Desktop Linux, volume mới, giới hạn từng container theo rehearsal.yaml, scheduler tắt. Đỉnh RAM và CPU trung bình (100% là một lõi, lấy mẫu Docker, gồm CLI khi chạy DAG) lúc nghỉ 1.125,3 MiB / 10,3%, platform_check 1.578,9 MiB / 46,6% trong 114 s, warmup web 1.108 MiB / 25,7% trong 3,1 s. Ba dịch vụ giám sát đạt 458,5 MiB lúc nghỉ. Chưa đo trên VM 4 GiB riêng hay chạy tải Hourly/Daily với hạn mức này.
+
 ## 2026-12-30 — P6.3 · Event Kafka + Selective Claim-Check, System Map và benchmark A/B
 
 - Triển khai chế độ [P6.3 Selective Claim-Check](docs/kafka_streaming_design.md) (`SERVING_SELECTIVE_CLAIMS=1` trong [src/load/outbox.py](src/load/outbox.py), [src/load/wap.py](src/load/wap.py), [infra/dags/_crypto_quant_common.py](infra/dags/_crypto_quant_common.py), service CLI `events` trong [compose.yaml](compose.yaml), và lab [infra/rehearsal/p63.yaml](infra/rehearsal/p63.yaml)): `Hourly` và `Ops` không tạo gói Parquet (consumer xác minh trực tiếp qua `to_release_id` trong PostgreSQL), chỉ `Daily` và `History` tạo gói ZSTD Parquet bất biến kèm manifest SHA-256 và TTL. Cập nhật System Map ([FlowMap.tsx](web/frontend/src/FlowMap.tsx), [i18n.ts](web/frontend/src/i18n.ts), [sections.spec.ts](web/frontend/e2e/sections.spec.ts)) với nhánh tương tác `P6.3 · Sự kiện sau Serving`.
