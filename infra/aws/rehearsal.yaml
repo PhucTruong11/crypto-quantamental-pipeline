@@ -1,0 +1,15 @@
+# Use with compose.yaml only for manual runs. No scheduler or concurrent CLI jobs.
+# 9 services: 2048 MiB / 0.68 CPU, CLI: 512 MiB / 0.30, task: 1024 MiB / 1.
+services:
+  web:
+    cpus: 0.12
+  api:
+    cpus: 0.08
+  warehouse:
+    cpus: 0.12
+  processor:
+    cpus: 0.08
+  grafana:
+    cpus: 0.06
+  prometheus:
+    cpus: 0.04

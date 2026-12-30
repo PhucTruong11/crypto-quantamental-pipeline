@@ -331,6 +331,9 @@ def test_aws_network_and_image_override_keeps_dbt_offline(monkeypatch):
     monkeypatch.setenv("CRYPTO_QUANT_DOCKER_NETWORK", "quant-aws")
     monkeypatch.setenv("CRYPTO_QUANT_RUNTIME_IMAGE", "crypto-quant-runtime:aws-v1")
     dags, _, _ = _load_dags(monkeypatch, "/srv/crypto-quant")
+    check = dags["crypto_quant_platform_check"].tasks["verify_runtime"].kwargs
+    assert check["network_mode"] == "quant-aws"
+    assert check["image"] == "crypto-quant-runtime:aws-v1"
     for period in ("hourly", "daily"):
         tasks = dags[f"crypto_quant_batch_{period}"].tasks
         assert tasks[f"ingest_{period}"].kwargs["network_mode"] == "quant-aws"

@@ -10,9 +10,9 @@ Bộ tệp trong thư mục `infra/aws/` đóng gói trọn bộ hệ thống ch
   - Không khởi tạo Redpanda, relay, consumer hay dịch vụ LLM/ML trên VM 4 GB.
 - **Mạng hạn chế & khóa cổng quản trị:**
   - `:8080` (Airflow UI), `:9090` (Prometheus), `:3012` (Grafana có mật khẩu đăng nhập), `:3001` (FastAPI gốc) chỉ bind `127.0.0.1` (truy cập qua SSH tunnel / WireGuard). PostgreSQL không mở cổng host.
-  - `caddy` chỉ proxy `/` và `/api/*` sang `web:8000` (bỏ giới hạn `0,08 CPU` cũ, nâng lên `0,35 CPU` / `256 MiB`) và chặn theo danh sách `AWS_ALLOW_CIDRS` (mặc định chỉ cho loopback cho đến khi bạn mở IP cho phép).
-- **Giám sát luôn bật trên Linux (`<= 350 MiB`):**
-  - `exporter` + `prometheus` (lưu `7` ngày / `512 MB`, `GOMEMLIMIT=90MiB`) + `grafana` (`GF_AUTH_ANONYMOUS_ENABLED=false`, `GOMEMLIMIT=135MiB`) chạy thường trực.
+  - `caddy` chỉ proxy `/` và `/api/*` sang `web:8000` (0,35 CPU / 224 MiB với Compose cơ sở) và chặn theo danh sách `AWS_ALLOW_CIDRS` (mặc định chỉ cho loopback cho đến khi bạn mở IP cho phép).
+- **Giám sát luôn bật trên Linux**
+  - Exporter 64 MiB, Prometheus 128 MiB (7 ngày / 512 MB), Grafana 448 MiB (`GF_AUTH_ANONYMOUS_ENABLED=false`, `GOMEMLIMIT=245MiB`). Tổng hạn mức 640 MiB. P7.1 đo đỉnh 458,5 MiB cho ba container lúc nghỉ, vượt mục tiêu 350 MiB.
   - `collector.py` chạy ngoài host Linux (thay cho `sample.ps1` trên Windows) để ghi `/metrics/resources.json` mà **không cấp `/var/run/docker.sock` cho bất kỳ container giám sát nào**.
 
 ## 2. Kiểm tra tài khoản AWS trước khi tạo máy
@@ -23,7 +23,7 @@ Bộ tệp trong thư mục `infra/aws/` đóng gói trọn bộ hệ thống ch
 
 ## 3. Khởi tạo trên máy Linux (`Ubuntu 24.04 LTS`)
 
-Chạy từ thư mục gốc repository trên VM đích (ví dụ dùng `/srv/crypto-quant` làm thư mục dữ liệu ngoài Git):
+Chạy từ thư mục gốc repo trên VM riêng, với Python đã cài các phụ thuộc dự án. Dùng shell root cho các thao tác khởi tạo và sao lưu trên Linux. Thư mục state phải mới, chỉ quản trị viên truy cập. Docker Engine chạy rootful, không remap UID. Với image đã kiểm tra, PostgreSQL dùng UID/GID 999 cho init.sql, runtime và exporter dùng 10001 cho thông tin kết nối và dữ liệu. Xác nhận lại các ID khi đổi image. Không cấp quyền đọc chung cho secret.
 
 ```bash
 # 1. Build 3 image cục bộ trên VM (hoặc pull digest đã pin từ ECR)
@@ -47,10 +47,51 @@ COMPOSE="docker compose -p quant-aws --env-file /srv/crypto-quant/compose.env -f
 $COMPOSE up -d --wait metadata warehouse
 $COMPOSE run --rm --no-deps bootstrap python -m src.load.cli migrate
 $COMPOSE run --rm --no-deps cli db migrate
+$COMPOSE run --rm --no-deps cli pools set platform_memory 2 "Quant memory"
 
 # 4. Bật cụm dịch vụ P7 (chưa bật scheduler!)
 $COMPOSE up -d
 ```
+
+Để diễn tập trên host dùng chung, thêm `-f infra/aws/rehearsal.yaml` sau compose.yaml từ đầu. Chỉ chạy một CLI mỗi lần. Giữ scheduler tắt. Dùng project, volume, mạng và cổng trống. Cấu hình này giới hạn tổng tài nguyên container, không mô phỏng kernel hay tốc độ ổ đĩa Lightsail.
+
+Khi diễn tập, 9 dịch vụ nền dùng tối đa 2.048 MiB, CLI 512 MiB và một task 1.024 MiB. Tổng 1,98 CPU, còn 512 MiB cho hệ điều hành và Docker. CLI tạm dùng 64 MiB trong phần dự phòng 320 MiB nếu tính cả 256 MiB cho Docker. Không chạy thêm bootstrap cùng lúc.
+
+Grafana có thể khởi động rất lâu ở 0,06 CPU. Trong lần thử P7.1, khi chưa chạy CLI hoặc task, tạm cấp 0,4 CPU và 480 MiB cho riêng Grafana. Chờ `/api/health` báo database ok rồi trả về giới hạn diễn tập trước khi đo.
+
+```bash
+grafana_id=$($COMPOSE ps -q grafana)
+docker update --cpus 0.4 --memory 480m --memory-swap 480m "$grafana_id"
+curl --retry 60 --retry-delay 5 --retry-connrefused --max-time 10 -fsS http://127.0.0.1:3012/api/health
+docker update --cpus 0.06 --memory 448m --memory-swap 448m "$grafana_id"
+```
+
+Chờ API và DAG processor sẵn sàng. Kiểm tra trước khi nạp dữ liệu.
+
+```bash
+$COMPOSE run --rm --no-deps cli dags list-import-errors
+$COMPOSE run --rm --no-deps cli dags test crypto_quant_platform_check
+```
+
+Chỉ warm-up sau khi đã khôi phục dữ liệu và xác minh Serving. Database chỉ mới migrate chưa có release.
+
+### P7.2 · Kiểm thử batch trên bản sao riêng
+
+Dùng overlay diễn tập ở trên. Kiểm tra các DAG paused, không có task chờ hoặc đang chạy và không có writer khác. Hai lệnh sau ghi lake, watermark, DuckDB và Serving của lab. Chốt H là giờ UTC vừa đóng và D là nửa đêm UTC cùng ngày. Trước phút 05, nếu bỏ tham số, Airflow có thể lấy kỳ Hourly trước đó.
+
+```bash
+H=$(date -u +%Y-%m-%dT%H:00:00Z)
+D="${H%T*}T00:00:00Z"
+$COMPOSE run --rm --no-deps cli dags test -c "{\"cutoff_utc\":\"$H\"}" crypto_quant_batch_hourly
+```
+
+Chỉ chạy Daily khi Hourly đã publish và reader xác nhận nến mới nhất mở tại H trừ một giờ cho từng mã.
+
+```bash
+$COMPOSE run --rm --no-deps cli dags test -c "{\"cutoff_utc\":\"$D\",\"as_of_utc\":\"$H\"}" crypto_quant_batch_daily
+```
+
+Đối chiếu ngày D trừ một ngày, release Hourly được Daily tham chiếu, trạng thái từng nguồn trong `serving.pipeline_health` và cutoff trả về từ web. Phân biệt snapshot DeFi với lịch sử do DAG riêng cập nhật. Khi đo, cộng RAM các container cùng thời điểm, gồm cả CLI và task con. Ghi riêng thời gian DAG và thời gian toàn lệnh. Dừng cụm thử sau khi kiểm tra.
 
 ## 4. Collector tài nguyên Linux & Warm-up Web (`P6`)
 
@@ -72,10 +113,14 @@ python3 -m infra.aws.ops warmup --url http://127.0.0.1:3001
 $COMPOSE run --rm --no-deps cli dags list
 
 # Tạo gói DR trọn bộ (Backup v2 lake + DuckDB SHA-256 KÈM warehouse.dump pg_dump -Fc)
-python3 -m infra.aws.ops backup --root /srv/crypto-quant --out /srv/crypto-quant/backups
+python3 -m infra.aws.ops backup --root /srv/crypto-quant --out /srv/crypto-quant/full-dr
 
 # Kiểm định toàn vẹn SHA-256 cả lake, DuckDB và warehouse.dump trước khi đồng bộ lên S3 / máy riêng
-python3 -m infra.aws.ops verify-backup --bundle /srv/crypto-quant/backups/<ten_thu_muc_backup>
+python3 -m infra.aws.ops verify-backup --bundle "/srv/crypto-quant/full-dr/$BACKUP_NAME"
 ```
+
+Giữ writer, relay và lịch tắt trong suốt lúc sao lưu. Dùng thư mục full-dr riêng, không dùng chung nơi xoay vòng Backup v2. Gói mới chỉ xuất hiện sau khi kiểm cả lake, DuckDB, dump và claims. P6.3 dùng `.local/claims`, bản cũ dùng `claims`. Nếu cả hai cùng tồn tại phải đối soát trước. Khi phục hồi, chép `claims/` trong gói về `.local/claims/`.
+
+Diễn tập trên đích trống khác. Tạo role owner, reader và database từ phần đầu init.sql trước đoạn CREATE SCHEMA. Dùng `pg_restore --single-transaction --exit-on-error -U crypto_quant_owner -d crypto_quant_dev warehouse.dump`. Khôi phục lake và duckdb từ cùng gói, cấp quyền cho UID 10001. Đối chiếu checksum từng release, số dòng, freshness qua reader và thử mở DuckDB. Không ghi đè đích cũ khi bản mới chưa đạt.
 
 > **Lưu ý vận hành:** Luôn giữ bản sao DR ngoài VM mỗi ngày (`aws s3 sync` lên bucket mã hóa hoặc `rsync`/tải về máy riêng) và diễn tập `pg_restore` + `verify-backup` trên môi trường cô lập để bảo đảm mục tiêu `RPO <= 24h`, `RTO <= 4h` trước khi mở lịch `p8-scheduler` ở giai đoạn **P8**.
