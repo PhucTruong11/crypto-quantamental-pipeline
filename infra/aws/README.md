@@ -1,12 +1,16 @@
-# Gói triển khai độc lập cho P7 · AWS 0.01 (`Lightsail Linux 4 GB / 2 vCPU / 80 GB SSD`)
+# Gói triển khai độc lập cho P7 · AWS v0.0.1 (`Lightsail Linux 4 GB / 2 vCPU / 80 GB SSD`)
 
-Bộ tệp trong thư mục `infra/aws/` đóng gói trọn bộ hệ thống cho **1 máy Linux độc lập** theo đúng thiết kế [docs/deployment.md](../../docs/deployment.md#4-cloud-staging--phase-3-dự-kiến) và [tasks/roadmap.md](../../tasks/roadmap.md), **tách hoàn toàn khỏi Windows PowerShell (`platform.ps1`, `sample.ps1`) và `airflow-platform` dùng chung ở local**.
+[QuantVision trên AWS](https://quantvision.duckdns.org/) · [Sơ đồ v0.0.1](../../docs/diagrams/aws-v0.0.1.svg)
 
-## 1. Ranh giới an toàn mặc định của `P7 · AWS 0.01`
+Các bước P7 bên dưới dùng để dựng máy mới. Bản vận hành ngày 30/12 đã có HTTPS, lịch P8, giám sát và đích sao lưu S3. Không chạy lại bootstrap trên máy đang phục vụ.
+
+Bộ tệp trong thư mục `infra/aws/` đóng gói trọn bộ hệ thống cho **1 máy Linux độc lập** theo đúng thiết kế [docs/deployment.md](../../docs/deployment.md#aws-live) và [tasks/roadmap.md](../../tasks/roadmap.md), **tách hoàn toàn khỏi Windows PowerShell (`platform.ps1`, `sample.ps1`) và `airflow-platform` dùng chung ở local**.
+
+## 1. Ranh giới an toàn mặc định của `P7 · AWS v0.0.1`
 
 - **Không có LapLapTech / project khác:** `resources.json` chỉ khai báo `crypto_quant` trong trần `4.096 MiB` / `2 CPU`. `airflow_meta` và `crypto_quant_dev` chạy trên hai PostgreSQL 16 riêng.
 - **Giữ Scheduler, Kafka và AI/ML Harness TẮT mặc định:**
-  - `scheduler` nằm trong `profiles: [p8-scheduler]` (chỉ bật ở **P8** khi chạy thử 24–48 giờ có phê duyệt).
+  - `scheduler` thuộc profile `p8-scheduler`. VM vận hành đã mở lịch. Máy khôi phục và lab phải giữ scheduler tắt để tránh có hai writer. Không dùng trạng thái mặc định của Compose để suy ra trạng thái VM.
   - Không khởi tạo Redpanda, relay, consumer hay dịch vụ LLM/ML trên VM 4 GB.
 - **Mạng hạn chế & khóa cổng quản trị:**
   - `:8080` (Airflow UI), `:9090` (Prometheus), `:3012` (Grafana có mật khẩu đăng nhập), `:3001` (FastAPI gốc) chỉ bind `127.0.0.1` (truy cập qua SSH tunnel / WireGuard). PostgreSQL không mở cổng host.
@@ -123,4 +127,8 @@ Giữ writer, relay và lịch tắt trong suốt lúc sao lưu. Dùng thư mụ
 
 Diễn tập trên đích trống khác. Tạo role owner, reader và database từ phần đầu init.sql trước đoạn CREATE SCHEMA. Dùng `pg_restore --single-transaction --exit-on-error -U crypto_quant_owner -d crypto_quant_dev warehouse.dump`. Khôi phục lake và duckdb từ cùng gói, cấp quyền cho UID 10001. Đối chiếu checksum từng release, số dòng, freshness qua reader và thử mở DuckDB. Không ghi đè đích cũ khi bản mới chưa đạt.
 
-> **Lưu ý vận hành:** Luôn giữ bản sao DR ngoài VM mỗi ngày (`aws s3 sync` lên bucket mã hóa hoặc `rsync`/tải về máy riêng) và diễn tập `pg_restore` + `verify-backup` trên môi trường cô lập để bảo đảm mục tiêu `RPO <= 24h`, `RTO <= 4h` trước khi mở lịch `p8-scheduler` ở giai đoạn **P8**.
+### Sao lưu ngoài máy chủ
+
+[backup_s3.sh](backup_s3.sh) dùng `AWS_DR_S3_BUCKET` và prefix mặc định `aws-dr`. Thiết lập nơi nhận và quyền ghi ngoài repo. Script dùng flock để tránh hai lượt backup đồng thời, giữ một gói local, kiểm manifest rồi dùng `aws s3 cp --sse AES256`. Khóa này không ngăn DAG ghi dữ liệu. Chọn cửa sổ không có writer và kiểm thời điểm object sau mỗi lần chạy. Script không tự đặt lịch.
+
+Để nghiệm thu, tải một archive từ S3 vào đích cô lập, giải nén và kiểm lại bằng `verify-backup`. Làm theo các bước phục hồi phía trên, ghi tuổi dữ liệu mất và thời gian đến khi reader đối chiếu thành công. Mục tiêu RPO ≤ 24 giờ và RTO ≤ 4 giờ đang chờ kiểm chứng. Gói không thay thế cấu hình máy, thông tin kết nối hay metadata Airflow. Xem [kế hoạch v0.0.2](../../tasks/roadmap.md#versions).

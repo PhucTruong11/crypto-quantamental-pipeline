@@ -12,6 +12,13 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2026-12-30 — QuantVision v0.0.1 · AWS Lightsail
+
+- [Dashboard HTTPS](https://quantvision.duckdns.org/) trên Lightsail Mumbai. [Sơ đồ triển khai](docs/diagrams/aws-v0.0.1.svg) và [runbook](infra/aws/README.md). `0.01` trong các mốc P7 trước đây là tên bản thử. Phiên bản phát hành là `v0.0.1`.
+- Kiểm tra công khai lúc 09:39 UTC. Trang chủ trả HTTP 200, `/api/health` trả `ok`, `/api/dashboard` trả `preview=false`, 50 mã, 18.250 dòng giá ngày và 4.500 dòng lịch sử DeFi. Cutoff UTC ngày 30/12 lần lượt là 09:00 cho Hourly/Ops, 06:00 cho Daily và 00:00 cho History.
+- Sau nghiệm thu P7, ảnh vận hành cho thấy lịch Airflow hoạt động, Hourly mới nhất lúc 16:05 UTC+7 thành công, Platform Check tạm dừng và Grafana có dữ liệu. Lịch local độc lập. Các số đo P7.1 và P7.2 bên dưới thuộc lab.
+- [PR #47](https://github.com/PhucTruong11/crypto-quantamental-pipeline/pull/47) thêm chính sách khởi động lại và [sao lưu S3](infra/aws/backup_s3.sh). Có bằng chứng về thư mục S3. Chưa xác minh lịch sao lưu hằng ngày hay phục hồi từ S3 trên máy trống. [v0.0.2](tasks/roadmap.md#versions) ưu tiên kiểm tra hai điểm này và vận hành 72 giờ.
+
 ## 2026-12-30 — P7 · Triển khai thực tế AWS 0.01 trên Lightsail Mumbai (`ap-south-1a`)
 
 - Triển khai [gói Linux độc lập](infra/aws/README.md) (`main @ 7487ea7`, PR #44 + PR #45) trên máy ảo thực tế **AWS Lightsail** (`Ubuntu 24.04 LTS`, `4 GiB RAM / 2 vCPU / 80 GB SSD / 2 TB transfer`, `2 GiB` swap, gói `24 USD/tháng` trừ từ credit AWS Free Plan 180 ngày tại `ap-south-1a`). Không có dữ liệu LapLapTech, giữ **scheduler OFF**, **Kafka/Harness OFF**, và đặt 2 ngân sách cảnh báo AWS Budgets (`30 USD/tháng` loại trừ Credit ở mốc `50/80/100%` + `Zero-Spend Budget`).

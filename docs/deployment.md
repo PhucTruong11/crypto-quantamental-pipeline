@@ -1,4 +1,4 @@
-# GitHub CI, triển khai local và lộ trình cloud
+# GitHub CI, triển khai local và AWS Lightsail
 
 [Mục lục](README.md) · [Docker](docker-local.md) · [Airflow](airflow_orchestration_design.md) · [Sơ đồ CI và phục hồi](diagrams/07-ci-cd-recovery.svg)
 
@@ -39,17 +39,15 @@ Phần Docker/PostgreSQL chạy trên runner CI. File `tests/ci/postgres.sql` t�
 
 ### Thiết lập trang repository
 
-Description đề xuất bằng tiếng Anh để người xem GitHub hiểu phạm vi và trạng thái của project.
-
-> Crypto & DeFi lakehouse for Binance, OKX and DefiLlama. Airflow and Cosmos orchestrate Python ingestion and dbt on DuckDB. PostgreSQL serves audited releases to QuantVision and Streamlit.
-
-Topics đề xuất là `data-engineering`, `crypto`, `defi`, `quantamental`, `lakehouse`, `python`, `dbt`, `duckdb`, `postgresql`, `apache-airflow` và `docker`. Thêm Website khi có dashboard public đã kiểm chứng.
+[QuantVision](https://quantvision.duckdns.org/) · [Phiên bản v0.0.1](https://github.com/PhucTruong11/crypto-quantamental-pipeline/releases/tag/v0.0.1) · [Roadmap](../tasks/roadmap.md#versions). Phần About giới thiệu nền dữ liệu và dashboard trên AWS. Các topic mô tả cả thành phần thử nghiệm trong repo.
 
 Sau khi workflow chạy thành công trên GitHub, có thể tạo ruleset cho `main` và `develop` yêu cầu PR cùng ba checks ở bảng trên. Với repo một người, đặt số approval bắt buộc bằng 0 để chủ repo vẫn merge được sau khi CI đạt. Chặn force push và xóa hai nhánh dài hạn. Đây là cấu hình đề xuất để áp dụng trong Settings sau khi các check đã được GitHub ghi nhận.
 
-Khi chuyển cloud, bổ sung workflow phát hành image đã kiểm chứng và deploy qua environment staging/production. Phạm vi hiện tại là CI và quy trình review cho phase local.
+CI kiểm mã nguồn. Phát hành tag trên GitHub không tự triển khai image lên VM.
 
 ## 1. Ranh giới triển khai
+
+Bảng sau mô tả local. [Bản AWS](#aws-live) có Airflow, metadata và warehouse riêng.
 
 | Thành phần | Project Crypto sở hữu | Hạ tầng dùng chung |
 |---|---|---|
@@ -60,7 +58,7 @@ Khi chuyển cloud, bổ sung workflow phát hành image đã kiểm chứng và
 | Lake/DuckDB | [Mount theo môi trường](docker-local.md#xác-định-đúng-bộ-dữ-liệu) và file DuckDB của Crypto | Không dùng file DuckDB của project khác |
 | Service tùy chọn | Streamlit và Redpanda theo profile | Tài nguyên đăng ký trong resource registry chung |
 
-Không tạo thêm stack Airflow/PostgreSQL độc lập từ ví dụ Compose. [compose.yaml](../compose.yaml) khai báo runtime/UI/broker của Crypto; [platform.ps1](../platform.ps1) ghép đủ Compose và overlay của shared platform. Biến thực tế theo [.env.example](../.env.example); credentials thật ở `.env`, `.local/owner.env`, `.local/reader.env` ngoài Git.
+Ở local, dùng [platform.ps1](../platform.ps1) để ghép [Compose](../compose.yaml) với platform dùng chung. Chỉ dùng gói [infra/aws](../infra/aws/README.md) cho môi trường độc lập.
 
 ## 2. Local hiện có
 
@@ -87,13 +85,30 @@ Các bằng chứng hạ tầng và dữ liệu có ngày riêng trong [HISTORY.
 5. Sau khi đổi DAG, kiểm import và task graph trên platform. Khi thay đổi code đóng gói, dựng lại image trước khi chạy. Một lượt kiểm thử riêng lẻ không xác nhận lịch định kỳ. Không thay trạng thái dự án khác.
 
 
-## 4. Cloud staging — Phase 3 dự kiến
+<a id="4-cloud-staging--phase-3-dự-kiến"></a>
+<a id="aws-live"></a>
+## 4. QuantVision v0.0.1 trên AWS Lightsail
 
-**P7 · AWS 0.01, chưa có Harness.** Sau [P6](p6-local.md), thử Lightsail Linux IPv4 4 GB, 2 vCPU, SSD 80 GB trong mạng hạn chế bằng gói đóng gói độc lập [infra/aws/](../infra/aws/README.md) (tách hẳn khỏi `platform.ps1`, `sample.ps1` và `airflow-platform` dùng chung ở local). Chạy batch trực tiếp, PostgreSQL và web. Để scheduler, broker, relay và consumer tắt. Không mang metadata, tài khoản hay dữ liệu LapLapTech lên máy thử. Chỉ chuyển bản sao Quant đã được phép, kiểm phục hồi và phân quyền reader trước khi nhận người dùng.
+[Dashboard](https://quantvision.duckdns.org/) · [Compose](../infra/aws/compose.yaml) · [Runbook và phục hồi](../infra/aws/README.md) · [Nhật ký](../HISTORY.md)
+
+[![Luồng AWS v0.0.1](diagrams/aws-v0.0.1.svg)](diagrams/aws-v0.0.1.svg)
+
+Một máy Ubuntu 24.04 tại Mumbai (2 vCPU, 4 GB RAM, 80 GB SSD) chạy Docker Compose. Việc tách container vẫn để lại một điểm lỗi chung là máy và đĩa. Không có broker, Streamlit hay dịch vụ ML/LLM trong cụm này.
+
+| Ranh giới | Hoạt động |
+|---|---|
+| Truy cập | DuckDNS trỏ tên miền về máy chủ. [Caddy](../infra/aws/Caddyfile) kết thúc TLS và chuyển yêu cầu đến FastAPI phục vụ React và API đọc. Airflow, Grafana và Prometheus bind loopback, quản trị qua SSH. |
+| Điều phối | P7 khởi tạo 9 dịch vụ với scheduler tắt. Bản vận hành thêm scheduler qua profile `p8-scheduler`. Airflow lưu metadata trong PostgreSQL riêng và tạo task Docker theo [hạn mức](../infra/aws/resources.json). CLI và bootstrap chỉ chạy khi gọi. |
+| Lưu trữ | Raw, Bronze Parquet và DuckDB nằm trên đĩa máy. PostgreSQL nghiệp vụ giữ watermark trong state và các view Serving. Không dùng DB hay mạng local của LapLapTech. |
+| Công bố | dbt kiểm Silver, Gold và Ops. Publisher kiểm khóa, số dòng và chỉ tiêu trước khi chuyển view. Reader đọc 4 scope có cutoff độc lập. Không dùng thời gian web vừa tải để kết luận dữ liệu mới. |
+| Vận hành | Collector ghi số đo host. Exporter đọc file và Serving. Prometheus thu metrics từ exporter và web, Grafana hiển thị. Các dịch vụ nền có chính sách `unless-stopped`. |
+| Phục hồi | [backup_s3.sh](../infra/aws/backup_s3.sh) kiểm gói DR, nén và tải lên S3 với SSE-S3. Đây là kho sao lưu ngoài VM. Không suy ra lịch chạy hay khả năng phục hồi từ sự tồn tại của thư mục S3. |
+
+**Bằng chứng ngày 30/12/2026.** Biên bản P7 lúc 06:00 UTC ghi 186 FRESH, 14 NOT_CONFIGURED, không WARN/STALE. Sau khi mở lịch, ảnh Airflow cho thấy 5 DAG bật và Platform Check tạm dừng. Lúc 09:39 UTC, API HTTPS trả dữ liệu Serving với Hourly/Ops 09:00, Daily 06:00 và History 00:00. Mốc này chưa chứng minh SLA dài hạn. Xem [tiêu chí v0.0.2](../tasks/roadmap.md#versions).
 
 ### Giám sát theo môi trường
 
-Ở local, mặc định tắt bộ giám sát. Chỉ bật khi cần đo tải hoặc chẩn đoán, rồi tắt sau khi dùng. Trên AWS 0.01, mục tiêu là giám sát liên tục ngay cả khi lịch Airflow tắt. Cấu hình AWS dưới đây cần được kiểm chứng trên máy thật.
+Local chỉ bật giám sát khi đo tải hoặc chẩn đoán. Trên VM, bộ thu thập chạy bằng systemd mỗi 15 giây. Prometheus đọc hai target theo [cấu hình AWS](../infra/aws/prometheus.yml).
 
 | Thành phần | Local | AWS 4 GB |
 |---|---|---|
@@ -101,12 +116,12 @@ Các bằng chứng hạ tầng và dữ liệu có ngày riêng trong [HISTORY.
 | Grafana | Bật khi cần | Luôn bật |
 | Quant Exporter | Bật cùng Prometheus | Luôn bật |
 | Resource Collector | Bật khi cần đo tài nguyên | Luôn bật |
-| Chu kỳ thu thập của Prometheus | 30 giây | 30–60 giây |
+| Chu kỳ thu thập của Prometheus | 30 giây | 30 giây |
 | Thời gian lưu số liệu | 3 ngày | 7 ngày, có giới hạn dung lượng |
 | Cảnh báo | Tùy chọn | Nên bật |
 | RAM mục tiêu cho cả bộ giám sát | ≤350 MiB | ≤350 MiB |
 
-Khi triển khai AWS, dùng bộ thu thập tài nguyên tương thích Linux, bật xác thực Grafana và giữ các cổng giám sát trong mạng riêng. Kiểm tra dữ liệu có cập nhật, thử cảnh báo khi mất nguồn và đo tổng RAM của bốn thành phần khi chạy batch. Mốc 350 MiB là mục tiêu dựa trên [phép đo Compact](compact.md), cần đo lại trên AWS.
+Ở lần nghiệm thu P7, ba container giám sát dùng khoảng 274 MiB. Số này chưa gồm collector trên host. Không suy ra RAM toàn máy từ panel chỉ theo dõi một nhóm container. Cần thử cảnh báo khi mất nguồn và đo lại sau 72 giờ.
 
 ### Ngân sách dự kiến
 
@@ -127,7 +142,7 @@ Theo [AWS Free Tier](https://aws.amazon.com/free/free-tier-faqs/), kiểm số d
 
 ### Thành phần tối thiểu và phương án thay thế
 
-| Thành phần | OCI · phương án chuyển tiếp | AWS · thử trước |
+| Thành phần | OCI · phương án chuyển tiếp | AWS · đang vận hành |
 |---|---|---|
 | Máy và mạng | A1 Flex, VCN, subnet và quy tắc mạng. Thử ARM64 cho cả image lẫn thư viện native | Lightsail Linux, kiểm kiến trúc image, firewall và IP. Thử 4 GB trước nếu đáp ứng tải, chỉ nâng 8/16 GB khi duyệt chi phí |
 | Lưu trữ | Gợi ý 50 GB boot + 100 GB data, tối đa 5 volume backup trong hạn mức. Tài khoản Always Free-only sau trial có 20 GB Object Storage tổng cộng | Đĩa gói VM, dự toán snapshot và bản sao S3 hoặc tải về máy riêng trước khi bật |

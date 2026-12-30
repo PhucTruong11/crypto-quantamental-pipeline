@@ -1,5 +1,9 @@
 # System Architecture Diagrams — Crypto & DeFi Quantamental Platform
 
+**[AWS v0.0.1 · Sơ đồ triển khai thực tế](aws-v0.0.1.svg)** · [Giải thích các luồng](../deployment.md#aws-live). Các poster C4 có cả phương án mở rộng và lab.
+
+[![QuantVision trên Lightsail](aws-v0.0.1.svg)](aws-v0.0.1.svg)
+
 **Bộ sơ đồ hiện hành ([C4 Architecture Suite](c4-suite/README.md)):** [01 Overview](c4-suite/01-platform-overview.png) · [02 System Master](c4-suite/02-system-architecture-overview.png) · [02a Layers 1–2](c4-suite/02a-system-architecture-layers-1-2.png) · [02b Layer 3 Serving & Ops](c4-suite/02b-system-architecture-layer-3-serving-web-ops.png) · [03 Table Lineage](c4-suite/03-medallion-and-wap-table-lineage.png) · [04 Deployment Topology](c4-suite/04-deployment-and-runtime-topology.png) · [05 WAP Sequence & ERD](c4-suite/05-wap-sequence-and-erd.md)
 
 **Đọc sơ đồ theo phiên bản.** Các poster ngày 27/12 còn nhánh 5 phút đã nghỉ. Xem [kiến trúc batch](../architecture.md) và [luồng được kiểm chứng ngày 28/12](../batch-runtime-20261228.md) trước khi dùng sơ đồ để vận hành.

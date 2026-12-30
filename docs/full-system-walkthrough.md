@@ -449,7 +449,7 @@ Airflow giữ điều phối theo cửa sổ UTC. Dashboard đọc trực tiếp
 
 ### Bước 16 · Chuyển từ local lên cloud có kiểm soát
 
-[Phương án triển khai](deployment.md) ưu tiên AWS, sau đó thử GCP hoặc OCI. Kiểm quyền truy cập API, sao lưu, ngân sách và khả năng chạy liên tục trước khi chuyển.
+[QuantVision v0.0.1](deployment.md#aws-live) chạy trên Lightsail Mumbai. Airflow có metadata riêng. Khi publisher đổi view, FastAPI đọc bản mới từ Serving và trả qua Caddy HTTPS. Xem [sơ đồ AWS](diagrams/aws-v0.0.1.svg). Diễn tập khôi phục từ S3 trước khi tính đến OCI hoặc GCP.
 
 | Giai đoạn dự kiến | Điều kiện để đi tiếp |
 |---|---|

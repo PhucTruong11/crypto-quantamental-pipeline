@@ -1,6 +1,6 @@
 # P6 · Chế độ local và tải dashboard ngày 29/12/2026
 
-**Có thể thử AWS 0.01 trong mạng hạn chế.** Đo API đọc dữ liệu trên Docker Desktop. Chưa kiểm chứng tải có scheduler trên máy 4 GB hoặc trải nghiệm trình duyệt qua Internet. Xem [roadmap](../tasks/roadmap.md), [ngân sách dự kiến](deployment.md) và [benchmark có DAG của P5](rehearsal-p5-20261229.md).
+**Mốc P6 trước triển khai.** Xem [AWS v0.0.1](deployment.md#aws-live) để biết trạng thái sau P7. Đo API đọc dữ liệu trên Docker Desktop. Chưa kiểm chứng tải có scheduler trên máy 4 GB hoặc trải nghiệm trình duyệt qua Internet. Xem [roadmap](../tasks/roadmap.md), [ngân sách dự kiến](deployment.md) và [benchmark có DAG của P5](rehearsal-p5-20261229.md).
 
 ## P6.3
 

@@ -1,6 +1,6 @@
 # Crypto & DeFi Quantamental Pipeline: Yêu cầu chức năng, phi chức năng và khái niệm
 
-> Yêu cầu gốc v2.1 ngày 04/12/2026. Cập nhật phạm vi cloud và nghiên cứu ngày 27/12/2026. P1–P3 trong bảng yêu cầu là Phase 1–3, khác các mốc công việc P0–P7 trong [roadmap](../tasks/roadmap.md).
+> Yêu cầu gốc v2.1 ngày 04/12/2026. Cập nhật phạm vi cloud và nghiên cứu ngày 30/12/2026. P1–P3 trong bảng yêu cầu là Phase 1–3, khác các mốc công việc P0–P7 trong [roadmap](../tasks/roadmap.md).
 > Đây là yêu cầu đích, khái niệm và quyết định của project. Tiến độ thực tế nằm trong [HISTORY.md](../HISTORY.md); nghiệm thu ingestion và giới hạn nguồn ở [báo cáo 50 mã](reports/phase-1a-acceptance-2026-12-05.md).
 > Xem thêm: [architecture.md](architecture.md) và [deployment.md](deployment.md).
 
@@ -13,7 +13,7 @@
 | `FR-xxx-nn` | Functional Requirement (yêu cầu chức năng), nhóm `xxx`, số thứ tự `nn` |
 | `NFR-xxx-nn` | Non-Functional Requirement (yêu cầu phi chức năng) |
 | Ưu tiên `M` / `S` / `C` | Must (bắt buộc) / Should (nên có) / Could (có thì tốt) |
-| Phase `P1` / `P2` / `P3` | P1 · Batch local 1h/1d. P2 · Thử Kafka cho batch. P3 · Thử AWS sau nghiệm thu local |
+| Phase `P1` / `P2` / `P3` | P1 · Batch local 1h/1d. P2 · Thử Kafka cho batch. P3 · AWS Lightsail v0.0.1 |
 
 ---
 
@@ -60,7 +60,7 @@ Curated 50 mã thuộc 5 ngành, Batch `1h` (OHLCV + Orderflow) và `1d` (đối
   - OKX `1d` dùng để đối soát chéo. Giá Binance vẫn là nguồn chính.
   - DefiLlama Bulk Daily: `/protocols`, `/v2/chains`, `/overview/fees` cho fees và revenue — 3 loại endpoint, 4 request. Chỉ có TVL, fees và revenue; không có dataset stablecoin/yield riêng trong phạm vi hiện tại.
 - **Thử nghiệm ingestion:** [Batch + Kafka](../tasks/batch-kafka-plan.md) giữ batch và chỉ chuyển tham chiếu đến Raw bất biến.
-- **Triển khai dự kiến (Phase 3)** · Thử AWS trước, sau đó đánh giá GCP hoặc OCI. Dùng Docker, lake trên volume, dbt/DuckDB, PostgreSQL và QuantVision. Streamlit tùy chọn. Đọc [điều kiện chuyển môi trường](deployment.md).
+- **Triển khai (Phase 3)** · [AWS Lightsail v0.0.1](deployment.md#aws-live). GCP hoặc OCI là lựa chọn chuyển tiếp. Dùng Docker, lake trên volume, dbt/DuckDB, PostgreSQL và QuantVision. Streamlit tùy chọn. Đọc [điều kiện chuyển môi trường](deployment.md).
 - **Sau MVP** · [AI/ML Harness](ai_ml_harness.md) gồm Copilot chỉ đọc với bộ câu hỏi chuẩn và thử nghiệm ML theo thời gian. Nghiên cứu cần kiểm replay tại từng mốc trước khi backtest.
 
 ### 3.2 Ngoài phạm vi

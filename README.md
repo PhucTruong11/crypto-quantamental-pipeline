@@ -1,10 +1,22 @@
-# Crypto & DeFi Quantamental Lakehouse
+# QuantVision · Crypto & DeFi Quantamental Lakehouse
+
+[**Mở dashboard**](https://quantvision.duckdns.org/) · [v0.0.1](https://github.com/PhucTruong11/crypto-quantamental-pipeline/releases/tag/v0.0.1) · [Vận hành AWS](docs/deployment.md#aws-live) · [Roadmap](tasks/roadmap.md#versions)
 
 [**Case study · Từ nến đóng đến báo cáo Crypto & DeFi**](docs/case-study/README.md) — Câu hỏi phân tích, độ phủ chỉ số, đối soát liên sàn và lựa chọn kiến trúc.
 
 Dự án phân tích **50 tài sản crypto thuộc 5 nhóm ngành**. Binance cung cấp giá và dòng giao dịch chủ động. OKX cung cấp giá đối chiếu. DefiLlama bổ sung TVL, phí và doanh thu. Từ đó người dùng có thể kiểm tra một mã tăng giá có đi cùng lực mua hay không, so với BTC và xem dữ liệu giao thức có đủ mới để tính điểm.
 
 **Đọc theo nhu cầu** · [Toàn hệ thống và luồng dữ liệu](docs/architecture.md) · [Lịch chạy và xử lý lỗi](docs/airflow_orchestration_design.md) · [Cách tính và công bố](docs/dbt_medallion_design.md) · [Xem dữ liệu trên web](web/README.md)
+
+## QuantVision trên AWS · v0.0.1
+
+Một máy **Lightsail tại Mumbai** chạy Ubuntu 24.04, 2 vCPU, 4 GB RAM và SSD 80 GB. Airflow điều phối các lượt nạp theo giờ và ngày. Sau khi dbt kiểm tra dữ liệu, bước công bố chuyển các view PostgreSQL sang phiên bản đã kiểm toán. Dashboard đọc qua FastAPI và Caddy.
+
+[![Sơ đồ AWS với Airflow, lake Parquet, dbt, DuckDB, Serving, web, giám sát và sao lưu S3](docs/diagrams/aws-v0.0.1.svg)](docs/diagrams/aws-v0.0.1.svg)
+
+**Kiểm tra công khai ngày 30/12/2026 lúc 09:39 UTC.** API trả 50 mã, 18.250 dòng giá ngày và 4.500 dòng lịch sử DeFi. Hourly và Ops chốt lúc 09:00, Daily lúc 06:00 và History lúc 00:00 UTC. Các mốc này thay đổi độc lập. Radar dùng nến giờ đã đóng.
+
+[Runbook AWS](infra/aws/README.md) · [Lịch 6 DAG](docs/airflow_orchestration_design.md) · [Kết quả nghiệm thu](HISTORY.md)
 
 ## Tiến độ
 
@@ -40,15 +52,16 @@ Danh mục trong [seed](dbt/seeds/dim_asset_universe.csv) gồm Layer1, Layer2, 
 
 ## Kiến trúc hệ thống
 
-### Tổng quan 3 tầng & cổng chất lượng (Full-System Overview)
+[Sơ đồ AWS v0.0.1](docs/diagrams/aws-v0.0.1.svg) thể hiện bản đang vận hành. Các poster C4 bên dưới bao gồm cả lab và phương án mở rộng. AWS chạy batch trực tiếp. Kafka và Selective Claim-Check đã được thử riêng ở P6.3. Luồng 5 phút đã nghỉ.
 
-[![Crypto & DeFi Quantamental Platform: overview — toàn cảnh 3 lớp Data Platform (DP1–DP4, WAP Serving và làn streaming 5 phút), Serving Gateway/QuantVision & 0-HTTP Replay, Watchdog/Maintenance/CI/Cloud và 8 trụ cột tech stack.](docs/diagrams/c4-suite/01-platform-overview.png)](docs/diagrams/c4-suite/01-platform-overview.svg)
+<details>
+<summary>Xem hai poster C4 về kiến trúc tổng thể và môi trường thử nghiệm</summary>
 
-### Kiến trúc triển khai & luồng xử lý thực tế (Deployment & White-Box Topology)
+[![Tổng quan các lớp dữ liệu và kiểm tra chất lượng](docs/diagrams/c4-suite/01-platform-overview.png)](docs/diagrams/c4-suite/01-platform-overview.svg)
 
-[![Deployment & Runtime Topology — cụm WSL2 Docker Data & Batch (trái) <-> Storage Spine LAKE_URI (giữa) <-> cụm Serving, Web UI, AI/ML Harness, CI/CD & Observability (phải).](docs/diagrams/c4-suite/04-deployment-and-runtime-topology.png)](docs/diagrams/c4-suite/04-deployment-and-runtime-topology.svg)
+[![Các dịch vụ và luồng xử lý trong môi trường thử nghiệm](docs/diagrams/c4-suite/04-deployment-and-runtime-topology.png)](docs/diagrams/c4-suite/04-deployment-and-runtime-topology.svg)
 
-Hai sơ đồ ghi lại thiết kế trước đây. Luồng 5 phút đã nghỉ. Batch Hourly và Daily vẫn chạy theo cấu hình hiện có khi được kích hoạt. P5 thử Kafka sau Raw trên kho riêng. Cloud và Harness còn ở bước kế hoạch.
+</details>
 
 **Bộ sơ đồ C4 đầy đủ ([c4-suite](docs/diagrams/c4-suite/README.md)):** [01 Overview (SVG)](docs/diagrams/c4-suite/01-platform-overview.svg) · [02 System Master](docs/diagrams/c4-suite/02-system-architecture-overview.svg) · [02a Layers 1–2](docs/diagrams/c4-suite/02a-system-architecture-layers-1-2.svg) · [02b Layer 3 Serving & Ops](docs/diagrams/c4-suite/02b-system-architecture-layer-3-serving-web-ops.svg) · [03 Table Lineage (50+ bảng)](docs/diagrams/c4-suite/03-medallion-and-wap-table-lineage.svg) · [04 Deployment Topology](docs/diagrams/c4-suite/04-deployment-and-runtime-topology.svg) · [05 WAP Sequence & ERD](docs/diagrams/c4-suite/05-wap-sequence-and-erd.md) · [Tất cả sơ đồ](docs/diagrams/README.md)
 
@@ -59,16 +72,21 @@ Hai sơ đồ ghi lại thiết kế trước đây. Luồng 5 phút đã nghỉ
 | Biến đổi dữ liệu | dbt đọc Bronze qua bốn view. Silver chuẩn hóa và giữ lịch sử mã rời danh mục. Gold tạo chỉ tiêu orderflow, tương quan với BTC, screener và baseline 7 ngày. |
 | Kiểm định và công bố | Cổng Write–Audit–Publish kiểm khóa, độ mới và đối soát giữa nguồn. Khi test mức lỗi thất bại, người dùng tiếp tục đọc bản đã công bố gần nhất. |
 | Serving và phân tích | FastAPI phục vụ QuantVision. Streamlit đọc riêng. Hai giao diện chỉ đọc Serving hoặc bản preview được chọn trước. |
-| [Batch + Kafka](tasks/batch-kafka-plan.md) | Airflow chạy batch trực tiếp. [D](docs/kafka_streaming_design.md) dự kiến phát sự kiện sau Serving cho Harness. Web [Radar](http://127.0.0.1:3001/#radar) dùng mức nền theo giờ. |
+| [Batch + Kafka](tasks/batch-kafka-plan.md) | AWS chạy batch. [Lab P6.3](docs/kafka_streaming_design.md) phát sự kiện sau khi công bố Serving. [Radar](https://quantvision.duckdns.org/#radar) dùng mức nền theo giờ. |
 | Điều phối, state và vận hành | Airflow/Cosmos điều phối batch. PostgreSQL lưu version danh mục, run log và watermark sau khi Bronze đã ghi bền vững. Docker, CI, watchdog và backup hỗ trợ các lớp trên. |
 
 [Thiết kế luồng dữ liệu](docs/architecture.md) · [Mô hình dbt](docs/dbt_medallion_design.md) · [Kế hoạch Kafka](tasks/batch-kafka-plan.md) · [Triển khai local và cloud](docs/deployment.md)
 
-### Lộ trình 3–6 tháng
+### Các phiên bản tiếp theo
 
-Xem [P3 Compact và giám sát](docs/compact.md), [đối soát P2 và benchmark Docker](docs/batch-runtime-p2-20261229.md). P5-C đã qua thử nghiệm replay cô lập. [Roadmap](tasks/roadmap.md) tiếp tục đánh giá chi phí và phục hồi trước khi thử [AWS](docs/deployment.md) với bản 0.01 không Harness. Xem [P6 và tiêu chí thử máy](docs/p6-local.md). Diễn tập chuyển cloud trước khi hết credit.
+| Phiên bản | Ưu tiên |
+|---|---|
+| v0.0.2 | Theo dõi 72 giờ, thử phục hồi từ S3, kiểm tra cảnh báo và tốc độ web |
+| v0.1.0 | Phân tích nhân tố, rủi ro và backtest theo thời gian |
+| v0.2.0 | MLflow, quản lý phiên bản mô hình và theo dõi sai số |
+| v0.3.0 | AI Harness truy vấn dữ liệu theo quyền đọc, dẫn nguồn và kiểm soát chi phí |
 
-[AI/ML Harness](docs/ai_ml_harness.md) có hai nhánh dự kiến. Copilot giải thích số liệu từ Serving và dẫn chứng theo phiên bản. Nhánh nghiên cứu kiểm tra khả năng dự báo ngoài mẫu bằng dữ liệu đã có tại từng thời điểm. Chỉ tiêu nghiệm thu nằm trong từng kế hoạch.
+Xem [tiêu chí nghiệm thu mỗi phiên bản](tasks/roadmap.md#versions) và [thiết kế ML và AI](docs/ai_ml_harness.md).
 
 ## Cấu trúc và điểm bắt đầu
 
