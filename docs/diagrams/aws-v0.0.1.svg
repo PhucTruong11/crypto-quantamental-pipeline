@@ -54,9 +54,9 @@
 </g>
 <path d="M596 250H671" stroke="#355ba8" stroke-width="2.6" fill="none" marker-end="url(#a1)"/>
 <path d="M1348 250H1286" stroke="#355ba8" stroke-width="2.6" fill="none" marker-end="url(#a1)"/>
-<path d="M1160 313V395" stroke="#355ba8" stroke-width="2.6" fill="none" marker-end="url(#a1)"/>
-<text x="1175" y="362" font-size="16" class="strong" style="fill:#355ba8">HTTP</text>
 <rect x="297" y="376" width="1000" height="346" rx="14" fill="#e2f4ef" stroke="#afd6c9"/>
+<path d="M1160 313V397" stroke="#355ba8" stroke-width="2.6" fill="none" marker-end="url(#a1)"/>
+<text x="1175" y="362" font-size="16" class="strong" style="fill:#355ba8">HTTP</text>
 <path d="M815 313V351H411V395" stroke="#355ba8" stroke-width="2.6" fill="none" marker-end="url(#a1)"/>
 <text x="451" y="340" font-size="16" class="strong" style="fill:#355ba8">Docker tasks   /   one writer at a time</text>
 <g>
