@@ -71,6 +71,14 @@ def test_aws_compose_enforces_p7_guardrails():
     for mon in ("exporter", "prometheus", "grafana"):
         vols = " ".join(services[mon].get("volumes", []))
         assert "docker.sock" not in vols
+    # Long-running P8 services recover automatically after VM reboot; one-shot jobs never loop.
+    for daemon in (
+        "metadata", "warehouse", "api", "processor", "scheduler",
+        "web", "caddy", "exporter", "prometheus", "grafana",
+    ):
+        assert services[daemon].get("restart") == "unless-stopped"
+    for oneshot in ("cli", "bootstrap"):
+        assert "restart" not in services[oneshot]
 
 
 def test_manual_linux_rehearsal_caps_include_cli_and_one_task():
