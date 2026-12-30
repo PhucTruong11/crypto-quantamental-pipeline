@@ -12,15 +12,9 @@ Dự án phân tích **50 tài sản crypto thuộc 5 nhóm ngành**. Binance cu
 
 Một máy **Lightsail tại Mumbai** chạy Ubuntu 24.04, 2 vCPU, 4 GB RAM và SSD 80 GB. Airflow điều phối các lượt nạp theo giờ và ngày. Sau khi dbt kiểm tra dữ liệu, bước công bố chuyển các view PostgreSQL sang phiên bản đã kiểm toán. Dashboard đọc qua FastAPI và Caddy.
 
-### 06 · Kiến trúc AWS Lightsail
-
-[![Kiến trúc AWS Lightsail](docs/diagrams/c4-suite/06-aws-cloud-hosting-architecture.png)](docs/diagrams/c4-suite/06-aws-cloud-hosting-architecture.svg)
-
-Poster 06 dùng tên thiết kế cũ 0.01 và có cả phương án mở rộng. Xem [cấu hình đang chạy của v0.0.1](docs/deployment.md#aws-live) và [các sơ đồ C4](#c4).
-
 **Kiểm tra công khai ngày 30/12/2026 lúc 09:39 UTC.** API trả 50 mã, 18.250 dòng giá ngày và 4.500 dòng lịch sử DeFi. Hourly và Ops chốt lúc 09:00, Daily lúc 06:00 và History lúc 00:00 UTC. Các mốc này thay đổi độc lập. Radar dùng nến giờ đã đóng.
 
-[Runbook AWS](infra/aws/README.md) · [Lịch 6 DAG](docs/airflow_orchestration_design.md) · [Kết quả nghiệm thu](HISTORY.md)
+[Sơ đồ C4](#c4) · [Runbook AWS](infra/aws/README.md) · [Lịch 6 DAG](docs/airflow_orchestration_design.md) · [Kết quả nghiệm thu](HISTORY.md)
 
 ## Tiến độ
 
@@ -57,7 +51,7 @@ Danh mục trong [seed](dbt/seeds/dim_asset_universe.csv) gồm Layer1, Layer2, 
 <a id="c4"></a>
 ## Kiến trúc hệ thống · C4
 
-Chọn một poster để mở bản SVG. [Poster AWS 06](docs/diagrams/c4-suite/06-aws-cloud-hosting-architecture.svg) nằm ở đầu trang. [Danh mục C4](docs/diagrams/c4-suite/README.md) có thông tin chi tiết về từng sơ đồ.
+Chọn một poster để mở bản SVG. [Danh mục C4](docs/diagrams/c4-suite/README.md) có thông tin chi tiết về từng sơ đồ.
 
 AWS chạy batch trực tiếp. Kafka và Selective Claim-Check thuộc môi trường thử nghiệm P6.3. Luồng 5 phút đã dừng. Hai poster 07 và 08 mô tả kế hoạch phát triển.
 
@@ -68,18 +62,6 @@ AWS chạy batch trực tiếp. Kafka và Selective Claim-Check thuộc môi tr�
 ### 02 · Kiến trúc hệ thống và các lớp dịch vụ
 
 [![Kiến trúc hệ thống và các lớp dịch vụ](docs/diagrams/c4-suite/02-system-architecture-overview.png)](docs/diagrams/c4-suite/02-system-architecture-overview.svg)
-
-### 02a · Airflow, điều phối tác vụ và lưu trữ
-
-[![Airflow, điều phối tác vụ và lưu trữ](docs/diagrams/c4-suite/02a-system-architecture-layers-1-2.png)](docs/diagrams/c4-suite/02a-system-architecture-layers-1-2.svg)
-
-### 02b · PostgreSQL Serving, QuantVision và giám sát
-
-[![PostgreSQL Serving, QuantVision và giám sát](docs/diagrams/c4-suite/02b-system-architecture-layer-3-serving-web-ops.png)](docs/diagrams/c4-suite/02b-system-architecture-layer-3-serving-web-ops.svg)
-
-### 03 · Luồng dữ liệu từ nguồn đến từng bảng và các bước kiểm tra
-
-[![Luồng dữ liệu từ nguồn đến từng bảng và các bước kiểm tra](docs/diagrams/c4-suite/03-medallion-and-wap-table-lineage.png)](docs/diagrams/c4-suite/03-medallion-and-wap-table-lineage.svg)
 
 ### 04 · Triển khai Docker và kết nối giữa các dịch vụ
 
@@ -389,6 +371,12 @@ erDiagram
     state_serving_releases ||--o{ state_ops_backing_2_tables : "ops scope"
     state_serving_active_release ||--o{ serving_public_15_views : "JOIN (scope, release_id)"
 ```
+
+### 06 · Kiến trúc AWS Lightsail
+
+[![Kiến trúc AWS Lightsail](docs/diagrams/c4-suite/06-aws-cloud-hosting-architecture.png)](docs/diagrams/c4-suite/06-aws-cloud-hosting-architecture.svg)
+
+Poster 06 dùng tên thiết kế cũ 0.01 và có cả phương án mở rộng. Xem [cấu hình đang chạy của v0.0.1](docs/deployment.md#aws-live).
 
 ### 07 · AI Harness · Kế hoạch v0.3.0
 
