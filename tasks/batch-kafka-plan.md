@@ -1,5 +1,7 @@
 # Batch + Kafka · kế hoạch thay luồng 5 phút
 
+**30/12/2026 · [P6.3](../docs/kafka_streaming_design.md)** giữ đường ghi của phương án D. Mỗi release mới phát metadata khi bật Outbox. Daily và History có thêm tham chiếu Parquet, Hourly và Ops xác minh bản trong PostgreSQL. Xem [cách đo A/B](../docs/p6-local.md#p63). Sơ đồ Raw dưới đây là thử nghiệm cũ.
+
 **29/12/2026 · Đã triển khai & nghiệm thu cô lập [D · sự kiện sau Serving](../docs/kafka_streaming_design.md).** Giữ ingest → Bronze → dbt → WAP trực tiếp. Outbox 1-TX (`state.serving_outbox`), Claim-Check ZSTD Parquet SHA-256 (`parquet_bundle_v1`), Relay theo thứ tự từng scope, Consumer idempotent và xử lý DLQ đã kiểm chứng trên PostgreSQL 16 + Redpanda `v24.3.1` cô lập (`101,9 MiB` RAM broker, `TOTAL-LAG = 0`). Giữ broker mặc định tắt cho đến khi bật consumer thật của Harness P9. Thử nghiệm C dưới đây đã kết thúc trên đích cô lập; không nối consumer Raw vào DAG thật.
 
 **Mốc 28/12/2026.** Giữ batch Hourly và Daily làm nguồn công bố chính. Ngừng vận hành luồng 5 phút. Thử Kafka trên giao thức tương thích của Redpanda trước khi đưa lên AWS. Mục tiêu là học cách bàn giao công việc, phục hồi sau lỗi và chuyển cloud có kiểm chứng. Chưa có bằng chứng Kafka tiết kiệm tài nguyên ở quy mô 50 mã.

@@ -1,0 +1,16 @@
+services:
+  warehouse:
+    command: [postgres, -c, "cluster_name=quant-${DRILL:?}", -c, shared_buffers=32MB, -c, work_mem=2MB, -c, max_connections=40]
+  bootstrap:
+    image: crypto-quant-events:p63
+    volumes:
+      - ../../.local/${DRILL:?}/claims:/data/claims
+    environment:
+      KAFKA_BOOTSTRAP: broker:9092
+      SERVING_CLAIM_CHECK_DIR: /data/claims
+      SERVING_SELECTIVE_CLAIMS: "1"
+  broker:
+    extends: {file: kafka.yaml, service: broker}
+    profiles: [manual]
+volumes:
+  broker:

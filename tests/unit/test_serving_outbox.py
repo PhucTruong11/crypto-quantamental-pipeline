@@ -28,6 +28,46 @@ from src.load.wap import _default_release_id, extract_scope_payload
 from tests.unit.test_serving_wap import seed_fixture_gold_duckdb
 
 
+def test_selective_claim_policy(monkeypatch):
+    from src.load.outbox import VALID_SCOPES, needs_bundle
+
+    monkeypatch.delenv("SERVING_SELECTIVE_CLAIMS", raising=False)
+    assert all(needs_bundle(s) for s in VALID_SCOPES)
+    monkeypatch.setenv("SERVING_SELECTIVE_CLAIMS", "1")
+    assert {s for s in VALID_SCOPES if needs_bundle(s)} == {"daily", "history"}
+
+
+def test_selective_writer_requires_store_before_staging(monkeypatch):
+    from src.load.wap import publish_scope, rollback_scope
+
+    monkeypatch.setenv("SERVING_SELECTIVE_CLAIMS", "1")
+    monkeypatch.delenv("SERVING_CLAIM_CHECK_DIR", raising=False)
+    pg = MagicMock()
+    with pytest.raises(ValueError, match="claim directory"):
+        publish_scope(pg, "unused.duckdb", "daily")
+    with pytest.raises(ValueError, match="claim directory"):
+        rollback_scope(pg, "history")
+    pg.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("scope", ["hourly", "daily", "history", "ops"])
+def test_selective_consumer_never_accepts_envelope_only(scope, monkeypatch, tmp_path):
+    from src.load.outbox import apply_release_event
+
+    monkeypatch.setenv("SERVING_SELECTIVE_CLAIMS", "1")
+    now = datetime.now(UTC)
+    event = build_release_event(
+        tx_id="selective", batch_scopes=[scope], scope=scope, scope_seq=1, action="PUBLISH",
+        from_release_id=None, to_release_id=scope + "-1", as_of_utc=now, published_at_utc=now,
+        source_hourly_release_id=None, checksum_sha256="a" * 64, row_counts={}, reason="fixture",
+    )
+    pg = MagicMock()
+    pg.execute.return_value.fetchone.return_value = None
+    error = "no claim_check" if scope in {"daily", "history"} else "already pruned"
+    with pytest.raises(MissingReleaseSnapshotError, match=error):
+        apply_release_event(pg, consumer_group="test", event=event, claim_root=tmp_path, verify_pg_release=False)
+
+
 def test_claim_check_bundle_preserves_decimal_38_18_null_vs_zero_and_signed_revenue(tmp_path):
     # Two decimals that collapse to identical IEEE 754 float64 values AND >28-digit DECIMAL(38,18)
     # values (e.g. high-supply meme token volumes) must round-trip without InvalidOperation or loss.

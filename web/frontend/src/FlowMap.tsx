@@ -145,6 +145,33 @@ function useMapZoom(){
   return {scroller,board,scale,initial,min,max,resize,fit:()=>setZoom('fit'),start,pan,end}
 }
 
+function ReleaseHandoff(){
+  const [bundle,setBundle]=useState(false)
+  const [focus,pick]=useState(3)
+  const steps=[
+    {name:'WAP',note:'Serving · PostgreSQL',icon:Database,info:'Sau kiểm định, ghi con trỏ Serving và sự kiện trong cùng giao dịch. Dashboard đọc Serving ngay cả khi Kafka tắt.'},
+    {name:'Outbox',note:'Relay · scope_seq',icon:Layers3,info:'Relay gửi các sự kiện đã commit theo thứ tự từng scope. Sự kiện chưa được broker xác nhận vẫn nằm trong Outbox.'},
+    {name:'Redpanda',note:'serving.release.v1',icon:RadioTower,info:'Bốn phân vùng cho Hourly, Daily, History và Ops. Kafka chuyển ID và metadata, dữ liệu bảng ở ngoài broker.'},
+    bundle
+      ?{name:'Claim-Check',note:'Parquet · SHA-256',icon:Archive,info:'WAP tạo gói trước khi công bố. Consumer kiểm manifest, hạn dùng và checksum. Thiếu gói thì dừng, không đọc bản mới nhất.'}
+      :{name:'PostgreSQL',note:'to_release_id',icon:Database,info:'Consumer đối chiếu checksum đã ghi và đếm dòng đúng release trong PostgreSQL. Hourly và Ops không tạo gói Parquet.'},
+    {name:'Consumer',note:'ACK · serving.dlq.v1',icon:ShieldCheck,info:'Ghi kết quả trước khi xác nhận offset. Lỗi xác minh chặn scope liên quan để xử lý và phát lại.'},
+  ]
+  return <div className="handoff release-path">
+    <div className="signal-controls">
+      <h3>{t('P6.3 · Sự kiện sau Serving')}</h3>
+      <SlidingTabs label={t('Cách xác minh release')}>
+        {[false,true].map(mode=><button key={String(mode)} className={bundle===mode?'active':''}
+          aria-pressed={bundle===mode} onClick={()=>{setBundle(mode);pick(3)}}>
+          {mode?'Daily + History':'Hourly + Ops'}
+        </button>)}
+      </SlidingTabs>
+    </div>
+    <HandoffSteps steps={steps} focus={focus} pick={pick}/>
+    <small>{t('Sơ đồ minh họa. Chọn nhánh chỉ thay đổi cách xem, không bật Kafka hay lịch Airflow.')}</small>
+  </div>
+}
+
 function RawHandoff(){
   const [pilot,setPilot]=useState(false)
   const [focus,pick]=useState(1)
@@ -160,7 +187,7 @@ function RawHandoff(){
       'Ghi watermark và kết quả trước khi xác nhận offset. Khi phát lại, kết quả đã ghi giúp tránh ghi Bronze lần nữa.':
       'Ghi trạng thái theo mã và tập dữ liệu. Batch mặc định hoạt động khi broker tắt.'},
   ]
-  return <div className="handoff">
+  return <div className="handoff raw-path">
     <div className="signal-controls">
       <h3>{t('Từ Raw đến Bronze')}</h3>
       <SlidingTabs label={t('So sánh luồng ghi')}>
@@ -170,6 +197,15 @@ function RawHandoff(){
         </button>)}
       </SlidingTabs>
     </div>
+    <HandoffSteps steps={steps} focus={focus} pick={pick} pilot={pilot}/>
+  </div>
+}
+
+function HandoffSteps({steps,focus,pick,pilot}:{
+  steps:{name:string;note:string;icon:LucideIcon;info:string}[]
+  focus:number;pick:(i:number)=>void;pilot?:boolean
+}){
+  return <>
     <div className="handoff-path">
       {steps.map(({name,note,icon:Icon},i)=><button key={name} aria-pressed={i===focus} onClick={()=>pick(i)}>
         <Icon size={17}/><b>{t(name)}</b><small>{note}</small>
@@ -179,8 +215,7 @@ function RawHandoff(){
       <span>{t(steps[focus].info)}</span>
       {pilot&&<a className="text-link" href="#operations">{t('Xem số đo P5')} →</a>}
     </div>
-    <small>{t('Sơ đồ minh họa. Chọn nhánh chỉ thay đổi cách xem, không bật Kafka hay lịch Airflow.')}</small>
-  </div>
+  </>
 }
 
 export function FlowMap({data,paused,control,onOpen,selected='',clear}:Props) {
@@ -253,6 +288,7 @@ export function FlowMap({data,paused,control,onOpen,selected='',clear}:Props) {
       </div>
     </div>
     <div className="atlas-extra" role="group" aria-label={t('Nhánh bổ sung')}>{extra.map(button)}</div>
+    <ReleaseHandoff/>
     <RawHandoff/>
   </section>
 }

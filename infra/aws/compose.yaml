@@ -1,0 +1,281 @@
+# Standalone single-VM Linux stack for P7 AWS 0.01 (4 GB RAM / 2 vCPU / 80 GB SSD).
+# Zero LapLapTech data, zero Kafka/Harness by default, scheduler OFF until P8 approval,
+# always-on private monitoring (<= 350 MiB target) with Grafana login enabled.
+name: quant-aws
+
+x-airflow: &airflow
+  image: ${AWS_AIRFLOW_IMAGE:-crypto-quant-airflow:aws-v1}
+  pull_policy: never
+  pids_limit: 256
+  environment:
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AWS_META_PASS:?}@metadata:5432/airflow_meta
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__PARALLELISM: "1"
+    AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "1"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://api:8080/execution/
+    AIRFLOW__API__SECRET_KEY: ${AWS_API_SECRET:?}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AWS_JWT_SECRET:?}
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+    AIRFLOW__DAG_PROCESSOR__MIN_FILE_PROCESS_INTERVAL: "180"
+    AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT: "120"
+    AIRFLOW__DAG_PROCESSOR__DAG_FILE_PROCESSOR_TIMEOUT: "150"
+    AIRFLOW_RESOURCE_POLICY: /opt/airflow/resources.json
+    CRYPTO_QUANT_HOST_ROOT: ${AWS_STATE_ROOT:?}
+    CRYPTO_QUANT_LAKE_SUBPATH: lake
+    CRYPTO_QUANT_DUCKDB_SUBPATH: duckdb
+    CRYPTO_QUANT_BACKUPS_SUBPATH: backups
+    CRYPTO_QUANT_DOCKER_NETWORK: quant-aws
+    CRYPTO_QUANT_RUNTIME_IMAGE: ${AWS_RUNTIME_IMAGE:-crypto-quant-runtime:aws-v1}
+    CRYPTO_QUANT_COMPACT: "1"
+  volumes:
+    - ./resources.json:/opt/airflow/resources.json:ro
+    - ./budget_docker.py:/opt/airflow/dags/budget_docker.py:ro
+    - ./platform_resource_policy.py:/opt/airflow/dags/platform_resource_policy.py:ro
+    - ../dags:/opt/airflow/dags/crypto_quant:ro
+    - ../../dbt/seeds/dim_asset_universe.csv:/app/dbt/seeds/dim_asset_universe.csv:ro
+    - logs:/opt/airflow/logs
+
+x-db: &db
+  image: postgres:16
+  command: [postgres, -c, shared_buffers=32MB, -c, work_mem=2MB, -c, max_connections=40]
+  pids_limit: 128
+  security_opt: ["no-new-privileges:true"]
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d postgres"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+
+services:
+  metadata:
+    <<: *db
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${AWS_META_PASS:?}
+      POSTGRES_DB: airflow_meta
+    volumes:
+      - meta:/var/lib/postgresql/data
+    mem_limit: 160m
+    memswap_limit: 160m
+    cpus: 0.08
+
+  warehouse:
+    <<: *db
+    command: [postgres, -c, cluster_name=quant-aws, -c, shared_buffers=32MB, -c, work_mem=2MB, -c, max_connections=40]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${AWS_PG_PASS:?}
+    volumes:
+      - data:/var/lib/postgresql/data
+      - ${AWS_STATE_ROOT:?}/init.sql:/docker-entrypoint-initdb.d/01.sql:ro
+    mem_limit: 320m
+    memswap_limit: 320m
+    cpus: 0.20
+
+  api:
+    <<: *airflow
+    command: api-server
+    depends_on:
+      metadata: {condition: service_healthy}
+    ports: ["127.0.0.1:8080:8080"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 448m
+    memswap_limit: 448m
+    cpus: 0.15
+
+  processor:
+    <<: *airflow
+    command: dag-processor
+    depends_on:
+      metadata: {condition: service_healthy}
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    cpus: 0.12
+
+  scheduler:
+    <<: *airflow
+    profiles: [p8-scheduler]
+    command: scheduler
+    depends_on:
+      metadata: {condition: service_healthy}
+      api: {condition: service_started}
+    group_add: ["${AWS_DOCKER_GID:-0}"]
+    volumes:
+      - ./resources.json:/opt/airflow/resources.json:ro
+      - ./budget_docker.py:/opt/airflow/dags/budget_docker.py:ro
+      - ./platform_resource_policy.py:/opt/airflow/dags/platform_resource_policy.py:ro
+      - ../dags:/opt/airflow/dags/crypto_quant:ro
+      - ../../dbt/seeds/dim_asset_universe.csv:/app/dbt/seeds/dim_asset_universe.csv:ro
+      - logs:/opt/airflow/logs
+      - /var/run/docker.sock:/var/run/docker.sock
+    mem_limit: 448m
+    memswap_limit: 448m
+    cpus: 0.15
+
+  cli:
+    <<: *airflow
+    profiles: [manual]
+    depends_on:
+      metadata: {condition: service_healthy}
+    group_add: ["${AWS_DOCKER_GID:-0}"]
+    volumes:
+      - ./resources.json:/opt/airflow/resources.json:ro
+      - ./budget_docker.py:/opt/airflow/dags/budget_docker.py:ro
+      - ./platform_resource_policy.py:/opt/airflow/dags/platform_resource_policy.py:ro
+      - ../dags:/opt/airflow/dags/crypto_quant:ro
+      - ../../dbt/seeds/dim_asset_universe.csv:/app/dbt/seeds/dim_asset_universe.csv:ro
+      - logs:/opt/airflow/logs
+      - /var/run/docker.sock:/var/run/docker.sock
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 0.30
+
+  bootstrap:
+    image: ${AWS_RUNTIME_IMAGE:-crypto-quant-runtime:aws-v1}
+    pull_policy: never
+    profiles: [manual]
+    depends_on:
+      warehouse: {condition: service_healthy}
+    volumes:
+      - ${AWS_STATE_ROOT:?}/.env:/run/crypto/settings.env:ro
+      - ${AWS_STATE_ROOT:?}/.local/owner.env:/run/crypto/owner.env:ro
+      - ${AWS_STATE_ROOT:?}/.local/reader.env:/run/crypto/reader.env:ro
+      - ${AWS_STATE_ROOT:?}/lake:/data/lake
+      - ${AWS_STATE_ROOT:?}/duckdb:/data/duckdb
+      - ${AWS_STATE_ROOT:?}/backups:/data/backups
+    environment:
+      TZ: UTC
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      DBT_THREADS: "1"
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    cpus: 1
+    pids_limit: 256
+
+  web:
+    image: ${AWS_WEB_IMAGE:-crypto-quant-web:aws-v1}
+    pull_policy: never
+    depends_on:
+      warehouse: {condition: service_healthy}
+    env_file: ${AWS_STATE_ROOT:?}/.local/reader.env
+    environment:
+      DASHBOARD_SOURCE: serving
+    ports: ["127.0.0.1:3001:8000"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.35
+    pids_limit: 128
+
+  caddy:
+    image: caddy:2.9-alpine
+    depends_on:
+      web: {condition: service_started}
+    environment:
+      AWS_TLS_DOMAIN: ${AWS_TLS_DOMAIN:-localhost}
+      AWS_ALLOW_CIDRS: ${AWS_ALLOW_CIDRS:-127.0.0.1/32 ::1/128}
+    ports:
+      - "${AWS_PUBLIC_BIND:-127.0.0.1}:${AWS_HTTP_PORT:-8088}:80"
+      - "${AWS_PUBLIC_BIND:-127.0.0.1}:${AWS_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: 0.05
+    pids_limit: 64
+
+  exporter:
+    image: ${AWS_WEB_IMAGE:-crypto-quant-web:aws-v1}
+    pull_policy: never
+    init: true
+    depends_on:
+      warehouse: {condition: service_healthy}
+    entrypoint: [python, -m, exporter]
+    volumes:
+      - ../compact/exporter.py:/app/exporter.py:ro
+      - ${AWS_STATE_ROOT:?}/.local/reader.env:/run/crypto/reader.env:ro
+      - ${AWS_STATE_ROOT:?}/metrics:/metrics:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    memswap_limit: 96m
+    cpus: 0.05
+    pids_limit: 64
+
+  prometheus:
+    image: prom/prometheus@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    depends_on:
+      exporter: {condition: service_started}
+      web: {condition: service_started}
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../compact/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - metrics:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 90MiB
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.06
+    pids_limit: 96
+
+  grafana:
+    image: grafana/grafana@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    depends_on:
+      prometheus: {condition: service_started}
+    ports: ["127.0.0.1:3012:3000"]
+    environment:
+      GOMAXPROCS: "1"
+      GOMEMLIMIT: 135MiB
+      GF_SECURITY_ADMIN_USER: ${AWS_GRAFANA_USER:-quant_admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${AWS_GRAFANA_PASSWORD:?}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/monitor/monitor.json
+    volumes:
+      - ../compact/datasource.yml:/etc/grafana/provisioning/datasources/quant.yml:ro
+      - ../compact/monitor-dashboards.yml:/etc/grafana/provisioning/dashboards/quant.yml:ro
+      - ../compact/monitor.json:/etc/monitor/monitor.json:ro
+      - grafana:/var/lib/grafana
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    memswap_limit: 192m
+    cpus: 0.10
+    pids_limit: 128
+
+volumes:
+  logs:
+  meta:
+  data:
+  metrics:
+  grafana:
+  caddy_data:
+  caddy_config:
+
+networks:
+  default:
+    name: quant-aws

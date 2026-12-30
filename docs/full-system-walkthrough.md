@@ -445,7 +445,7 @@ Bước 15 đã chạy cô lập. Các bước 16–18 vẫn là kế hoạch.
 
 ### Bước 15 · Kafka sau Serving và thử nghiệm Raw trước đây
 
-Airflow giữ điều phối theo cửa sổ UTC. [Phương án D dự kiến](kafka_streaming_design.md) thông báo cho Harness sau khi Serving commit. Dashboard vẫn đọc trực tiếp. Trước đây P5-C thử chuyển tham chiếu manifest qua outbox và raw.ready.v1 sau khi đã ghi Raw. Consumer xác minh checksum rồi gọi cùng đường ghi Bronze với batch trực tiếp. Đối soát đủ khóa trước khi cho dbt chạy. Xem [kế hoạch, xử lý lỗi và rollback](../tasks/batch-kafka-plan.md).
+Airflow giữ điều phối theo cửa sổ UTC. Dashboard đọc trực tiếp Serving. Khi bật [P6.3](kafka_streaming_design.md), giao dịch công bố ghi thêm Outbox. Relay gửi `serving.release.v1` sau commit. Consumer đối chiếu ID trong PostgreSQL cho Hourly và Ops, mở gói Parquet theo manifest cho Daily và History. Harness là bên dùng dự kiến. Thử nghiệm [P5-C](../tasks/batch-kafka-plan.md) với `raw.ready.v1` trước Bronze vẫn tách riêng.
 
 ### Bước 16 · Chuyển từ local lên cloud có kiểm soát
 

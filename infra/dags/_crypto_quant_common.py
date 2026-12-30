@@ -16,8 +16,14 @@ DUCKDB_FILE = os.environ.get("CRYPTO_QUANT_DUCKDB_FILE", "crypto_quant_gold.duck
 LAKE_HOST = f"{ROOT}/{LAKE_SUBPATH}"
 DUCKDB_HOST = f"{ROOT}/{DUCKDB_SUBPATH}"
 BACKUPS_HOST = f"{ROOT}/{BACKUPS_SUBPATH}"
-P5 = ROOT.endswith("/.local/p5d")
-IMAGE = "crypto-quant-runtime:p5d" if P5 else "crypto-quant-runtime:local-v1"
+LAB = ROOT.rsplit("/", 1)[-1] if ROOT.endswith(("/.local/p4", "/.local/p5d", "/.local/p63a", "/.local/p63b")) else ""
+SELECTIVE = LAB == "p63b" or (not LAB and os.getenv("CRYPTO_QUANT_SELECTIVE_EVENTS") == "1")
+DEFAULT_NETWORK = os.environ.get("CRYPTO_QUANT_DOCKER_NETWORK", "laplaptech-lab")
+IMAGE = "crypto-quant-runtime:p5d" if LAB == "p5d" else "crypto-quant-runtime:local-v1"
+if SELECTIVE or LAB == "p63a":
+    IMAGE = "crypto-quant-runtime:p63"
+if os.environ.get("CRYPTO_QUANT_RUNTIME_IMAGE"):
+    IMAGE = os.environ["CRYPTO_QUANT_RUNTIME_IMAGE"]
 LAKE_URI = "file:///data/lake"
 STATE_PREFIX = os.environ.get("CRYPTO_QUANT_STATE_PREFIX", "p1a50_")
 
@@ -102,11 +108,14 @@ def docker_task(
         lock = "--exclusive" if mode == "dbt" else "--shared"
         command = ["flock", "--no-fork", lock, "--timeout", "120", "/data/duckdb", *command]
 
-    if P5 and mode == "publish":
-        mounts.append(Mount("/data/claims", f"{ROOT}/claims", type="bind"))
+    if (LAB == "p5d" or SELECTIVE) and mode == "publish":
+        claims = f"{ROOT}/claims" if LAB else f"{ROOT}/.local/claims"
+        mounts.append(Mount("/data/claims", claims, type="bind"))
         env["SERVING_CLAIM_CHECK_DIR"] = "/data/claims"
-    if network == "laplaptech-lab" and (P5 or ROOT.endswith("/.local/p4")):
-        network = "quant-p5d" if P5 else "quant-p4"
+        if SELECTIVE:
+            env["SERVING_SELECTIVE_CLAIMS"] = "1"
+    if network == "laplaptech-lab":
+        network = f"quant-{LAB}" if LAB else DEFAULT_NETWORK
 
     op = BudgetDockerOperator(
         task_id=task_id,

@@ -10,8 +10,10 @@ from pathlib import Path
 repo = Path(__file__).resolve().parents[2]
 
 
-def run(period, stamp, kafka=False):
-    lab = "p5d" if kafka else "p4"
+def run(period, stamp, kafka=False, p63=None):
+    if p63 not in (None, "p63a", "p63b") or (p63 and kafka):
+        raise ValueError("Unknown or conflicting rehearsal target")
+    lab = "p5d" if kafka else (p63 or "p4")
     root = repo / ".local" / lab
     compose = ["docker", "compose", "-p", f"quant-{lab}", "--env-file", str(root / "compose.env"),
                "-f", str(repo / "infra/rehearsal/compose.yaml")]
@@ -48,6 +50,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("period", choices=("hourly", "daily"))
     parser.add_argument("as_of")
-    parser.add_argument("--kafka", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--kafka", action="store_true")
+    mode.add_argument("--p63", choices=("p63a", "p63b"))
     args = parser.parse_args()
-    run(args.period, args.as_of, args.kafka)
+    run(args.period, args.as_of, args.kafka, args.p63)

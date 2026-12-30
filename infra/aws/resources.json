@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "host": {
+    "memory_mib": 4096,
+    "processors": 2,
+    "swap_mib": 1024,
+    "engine_overhead_mib": 256
+  },
+  "headroom_mib": 320,
+  "airflow": {
+    "parallelism": 1,
+    "max_active_tasks_per_dag": 1,
+    "pool": "platform_memory",
+    "pool_slots": 2,
+    "slot_mib": 512
+  },
+  "services": {
+    "metadata": {
+      "memory_mib": 160,
+      "cpus": 0.08
+    },
+    "airflow-api-server": {
+      "memory_mib": 448,
+      "cpus": 0.15
+    },
+    "airflow-dag-processor": {
+      "memory_mib": 384,
+      "cpus": 0.12
+    },
+    "airflow-scheduler": {
+      "memory_mib": 448,
+      "cpus": 0.15,
+      "optional": true
+    },
+    "airflow-cli": {
+      "memory_mib": 512,
+      "cpus": 0.30,
+      "transient": true
+    }
+  },
+  "projects": {
+    "crypto_quant": {
+      "dbt_threads": 1,
+      "services": {
+        "warehouse": {
+          "memory_mib": 320,
+          "cpus": 0.20,
+          "compose_service": "warehouse"
+        },
+        "web": {
+          "memory_mib": 256,
+          "cpus": 0.35,
+          "compose_service": "web"
+        },
+        "caddy": {
+          "memory_mib": 64,
+          "cpus": 0.05,
+          "compose_service": "caddy"
+        },
+        "exporter": {
+          "memory_mib": 96,
+          "cpus": 0.05,
+          "compose_service": "exporter"
+        },
+        "prometheus": {
+          "memory_mib": 128,
+          "cpus": 0.06,
+          "compose_service": "prometheus"
+        },
+        "grafana": {
+          "memory_mib": 192,
+          "cpus": 0.10,
+          "compose_service": "grafana"
+        }
+      },
+      "tasks": {
+        "check": {
+          "memory_mib": 1024,
+          "cpus": 1
+        },
+        "ingest": {
+          "memory_mib": 1024,
+          "cpus": 1
+        },
+        "dbt": {
+          "memory_mib": 1024,
+          "cpus": 1
+        },
+        "publish": {
+          "memory_mib": 1024,
+          "cpus": 1
+        },
+        "ops": {
+          "memory_mib": 512,
+          "cpus": 0.5
+        }
+      }
+    }
+  },
+  "external_services": {}
+}

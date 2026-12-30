@@ -14,8 +14,10 @@ catalog = repo / ".local/duckdb/crypto_quant_gold.duckdb"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kafka", action="store_true")
-    lab = "p5d" if parser.parse_args().kafka else "p4"
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--kafka", action="store_const", dest="lab", const="p5d")
+    mode.add_argument("--p63", dest="lab", choices=("p63a", "p63b"))
+    lab = parser.parse_args().lab or "p4"
     target = repo / ".local" / lab
     if Path(str(catalog) + ".wal").exists() or not catalog.is_file():
         raise SystemExit("Need a checkpointed DuckDB and idle writers")

@@ -44,7 +44,7 @@ P6.1 kiểm tuổi dữ liệu độc lập với trạng thái Ops đã lưu. P
 
 - **Copilot dùng API trước.** Công cụ chạy local với reader chỉ đọc. Chỉ gửi thống kê tổng hợp đã lọc, kèm mốc UTC và ID bản công bố. Giới hạn token, chi phí tháng và timeout. Không gửi khóa, bảng thô hay ghi chú cá nhân. Khi hết hạn mức, trả bảng và diễn giải theo mẫu. Chưa chốt nhà cung cấp.
 - **Quant và ML bảng chạy trên CPU riêng.** Giữ tính toán, đánh giá theo thời gian và kiểm rò rỉ ở code. Dùng MLflow khi bắt đầu huấn luyện, Feast khi cần chia sẻ feature đúng thời điểm. Chỉ so LLM local trên máy riêng nếu yêu cầu riêng tư, độ trễ hoặc chi phí API đáng để đổi.
-- Mặc định kiểm release khi có yêu cầu. Khi có consumer nền, [Kafka D](kafka_streaming_design.md) có thể thông báo phiên bản mới. Đợi đủ các scope của lô và kiểm lại con trỏ trước khi sử dụng. Chỉ gọi LLM khi có câu hỏi hoặc tác vụ đã cấp ngân sách. Khóa cache gồm phạm vi quyền, câu hỏi, tham số, phiên bản dữ liệu, model và prompt.
+- Mặc định kiểm release khi có yêu cầu. [Kafka P6.3](kafka_streaming_design.md) xác minh Hourly và Ops theo ID trong PostgreSQL, Daily và History theo gói Parquet có hạn dùng. Harness dự kiến đợi đủ scope trong lô và kiểm lại con trỏ trước khi sử dụng. Lưu riêng tập huấn luyện cần tái lập lâu hơn TTL. Chỉ gọi LLM khi có câu hỏi hoặc tác vụ đã cấp ngân sách. Khóa cache gồm phạm vi quyền, câu hỏi, tham số, phiên bản dữ liệu, model và prompt.
 
 Harness là phần điều phối và kiểm thử bao quanh mô hình. Nó giới hạn dữ liệu mô hình được dùng, ghi lại các bước và so kết quả với đáp án hoặc tiêu chí độc lập. Một câu trả lời hay vẫn có thể sai ngày. Một mô hình đạt điểm cao vẫn có thể đã nhìn thấy bản sửa từ tương lai. Hai nhánh dưới đây kiểm hai lỗi đó theo cách khác nhau.
 

@@ -89,7 +89,7 @@ Các bằng chứng hạ tầng và dữ liệu có ngày riêng trong [HISTORY.
 
 ## 4. Cloud staging — Phase 3 dự kiến
 
-**P7 · AWS 0.01, chưa có Harness.** Sau [P6](p6-local.md), thử Lightsail Linux IPv4 4 GB, 2 vCPU, SSD 80 GB trong mạng hạn chế. Chạy batch trực tiếp, PostgreSQL và web. Để scheduler, broker, relay và consumer tắt. Không mang metadata, tài khoản hay dữ liệu LapLapTech lên máy thử. Chỉ chuyển bản sao Quant đã được phép, kiểm phục hồi và phân quyền reader trước khi nhận người dùng.
+**P7 · AWS 0.01, chưa có Harness.** Sau [P6](p6-local.md), thử Lightsail Linux IPv4 4 GB, 2 vCPU, SSD 80 GB trong mạng hạn chế bằng gói đóng gói độc lập [infra/aws/](../infra/aws/README.md) (tách hẳn khỏi `platform.ps1`, `sample.ps1` và `airflow-platform` dùng chung ở local). Chạy batch trực tiếp, PostgreSQL và web. Để scheduler, broker, relay và consumer tắt. Không mang metadata, tài khoản hay dữ liệu LapLapTech lên máy thử. Chỉ chuyển bản sao Quant đã được phép, kiểm phục hồi và phân quyền reader trước khi nhận người dùng.
 
 ### Giám sát theo môi trường
 

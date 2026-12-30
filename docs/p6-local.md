@@ -2,6 +2,68 @@
 
 **Có thể thử AWS 0.01 trong mạng hạn chế.** Đo API đọc dữ liệu trên Docker Desktop. Chưa kiểm chứng tải có scheduler trên máy 4 GB hoặc trải nghiệm trình duyệt qua Internet. Xem [roadmap](../tasks/roadmap.md), [ngân sách dự kiến](deployment.md) và [benchmark có DAG của P5](rehearsal-p5-20261229.md).
 
+## P6.3
+
+So sánh hai cụm Docker riêng, cùng code và mốc UTC. A chạy batch, B thêm Redpanda và [Claim-Check chọn lọc](kafka_streaming_design.md). Bật chế độ theo thư mục lab. Không trỏ lab về database thật. Cần dừng writer, kiểm checkpoint DuckDB, đối chiếu watermark với Serving và kiểm tra không có scheduler. Chỉ dùng thư mục và volume mới.
+
+```powershell
+docker build -t crypto-quant-runtime:p63 .
+docker build -f infra/rehearsal/Dockerfile.events --build-arg RUNTIME=crypto-quant-runtime:p63 -t crypto-quant-events:p63 .
+python infra/rehearsal/prepare.py --p63 p63a
+python infra/rehearsal/prepare.py --p63 p63b
+```
+
+Chạy lần lượt từng cụm. Thay `p63a` bằng `p63b` cho B. Chọn mốc giờ đóng phù hợp bản sao. Chỉ chạy lượt sau khi lượt trước thành công.
+
+```powershell
+$lab = 'p63a'
+$d = @('compose','-p',"quant-$lab",'--env-file',".local/$lab/compose.env",'-f','infra/rehearsal/compose.yaml','-f','infra/rehearsal/p63.yaml')
+docker @d up -d --wait metadata warehouse
+docker @d run --rm --no-deps bootstrap python -m src.load.cli migrate
+docker @d run --rm --no-deps cli db migrate
+if ($lab -eq 'p63b') {
+    docker @d up -d --wait broker
+    docker @d exec broker rpk topic create serving.release.v1 -p 4
+    docker @d exec broker rpk topic create serving.dlq.v1 -p 1
+}
+foreach ($period in 'hourly','daily') {
+    python infra/rehearsal/run.py $period 2026-12-30T00:00:00Z --p63 $lab
+    if ($LASTEXITCODE) { throw "DAG $period" }
+    if ($lab -eq 'p63b') {
+        docker @d run --rm --no-deps bootstrap python -m src.load.cli outbox-relay
+        docker @d run --rm --no-deps bootstrap python -m src.load.cli outbox-consume --group p63bench --timeout 6
+        docker @d run --rm --no-deps bootstrap python -m src.load.cli outbox-status
+        docker @d exec broker rpk group describe p63bench
+    }
+}
+```
+
+Đối chiếu release, số dòng, manifest, ACK và offset trước khi `docker @d --profile manual stop`. Giữ volume để phục hồi. Mốc hiện tại đã có dữ liệu nên phép đo tập trung vào kiểm tra, dựng lại dbt và công bố.
+
+### Kết quả đo A/B ngày 30/12/2026 (`2026-12-30T00:00:00Z`)
+
+Chạy tuần tự hai cụm cô lập cùng code `crypto-quant-runtime:p63`, `crypto-quant-events:p63` và cùng mốc dữ liệu 50 mã (giữ lịch Airflow chung tắt, không chạm `laplaptech_pipeline`). Chỉ đo một lượt A/B trên Docker Desktop nên có nhiễu nền host ở bước `dbt` Daily; chi phí thực của lớp sự kiện tách rõ ở dòng `publish_*` và `broker + events`.
+
+| Chỉ số | Hourly A (Batch) | Hourly B (P6.3 Kafka) | Daily A (Batch) | Daily B (P6.3 Kafka) |
+|---|---:|---:|---:|---:|
+| Task thành công | 9/9 | 9/9 | 9/9 | 9/9 |
+| Thời gian DAG (`airflow dags test`), giây | 121,89 | 118,39 | 162,87 | 179,51 |
+| Tổng cửa sổ mẫu (+ relay & consume), giây | 123,32 | 131,41 | 163,29 | 194,37 |
+| Task `publish_*` (wall / RAM đỉnh / CPU) | 6,44 s / 104,1 MiB / 2,26 s | 6,31 s / 96,1 MiB / 2,10 s | 7,46 s / 107,7 MiB / 2,31 s | 9,37 s / 156,1 MiB / 3,22 s |
+| RAM đỉnh cụm đồng thời, MiB | 542,34 | 711,87 (+169,5) | 642,42 | 805,63 (+163,2) |
+| RAM trung bình cụm, MiB | 379,11 | 516,33 | 439,05 | 589,34 |
+| RAM đỉnh `broker` (Redpanda), MiB | — | 168,67 | — | 168,84 |
+| RAM đỉnh `events` (relay/consume), MiB | — | 45,53 | — | 112,72 |
+| CPU tích lũy cả cửa sổ, CPU-giây | 63,29 | 62,20 | 73,36 | 88,56* |
+| CPU riêng `broker` + `events`, CPU-giây | — | 0,62 + 1,78 (2,40) | — | 0,97 + 2,75 (3,72) |
+| CPU trung bình / p95 cụm, lõi | 0,51 / 1,04 | 0,47 / 1,04 | 0,45 / 1,02 | 0,46 / 1,03 |
+
+\* Chênh lệch tổng thời gian và CPU ở Daily B chủ yếu đến từ dao động host ở `dbt_daily_models` (`12,76 → 17,18 s`), `dbt_daily_tests` (`34,14 → 38,91 s`) và `freshness_daily` (`10,88 → 13,62 s`); riêng bước ghi gói Parquet ở `publish_daily` tăng `+1,91 s` wall, `+0,91` CPU-giây và `+48,3 MiB` RAM đỉnh, còn `broker + events` chiếm `3,72` CPU-giây.
+
+- **Đối soát 13 view Serving (A vs B):** Cả hai cụm đạt `186 FRESH`, `14 NOT_CONFIGURED`, `0 WARN/STALE`; 13/13 view khớp 100% số dòng (`fact_price_1h` `16.800`, `feature_orderflow_1h` `16.800`, `fact_price_daily` `19.500`, `feature_technical_daily` `19.500`, `feature_orderflow_daily` `4.500`, `fact_protocol_fundamental` `400`, `pipeline_health` `200`, `screener_score` `50`, ...) và SHA-256 mọi cột nghiệp vụ, chỉ khác các cột dấu thời gian `_ingested_at`, `latest_ingested_at`, `published_at`.
+- **Claim-Check chọn lọc & phân vùng:** `Hourly` và `Ops` không tạo tệp Parquet nào (`0` tệp) và được consumer xác minh qua `verified_via = pg_release` (`P0` offset `0`, `P3` offset `0..1`). Chỉ `Daily` (`9` tệp, `4.599.944 B` / `4,39 MiB`, `P1` offset `0`) và `History` (`2` tệp, `234.800 B` / `0,22 MiB`, `4.500` dòng, `P2` offset `0`) tạo gói ZSTD Parquet bất biến và xác minh qua `verified_via = claim_check`.
+- **Kiểm lỗi thiếu gói & phát lại DLQ (`history`):** Cho consumer đọc thư mục claims trống bắt đúng `MissingReleaseSnapshotError`, đẩy vào `serving.dlq.v1` (`dlq_offset = 0`) và chặn `history` ở `seq = 1` (`open_dlq = 1`). Chạy `outbox-dlq --group p63bench --event-id dc00878ec92573538c6b0c6671f5b69c8fa13356661b5c342823ae6cc8c3896d --action replay` với `/data/claims` thật xác minh lại thành công `4.500` dòng (`status = REPLAYED`), lượt `outbox-consume` kế tiếp trả `0` trùng / `0` DLQ, `outbox-status = healthy` (`0` pending, `0` open DLQ) và `rpk group describe p63bench` đạt `TOTAL-LAG = 0` trên cả 4 partition (`offsets 1/1/1/2`). Hai cụm `quant-p63a` và `quant-p63b` đã dừng sạch và giữ volume.
+
 ## Chọn chế độ
 
 Để dùng [web chính](http://127.0.0.1:3001), giữ bốn dịch vụ chung và web-serving. Không thay cấu hình của airflow-platform hay dừng PostgreSQL dùng chung. Khi cần xem Kafka, Grafana và Airflow riêng, mở lại [bản sao P5-D](cloud-simulation.md). Kiểm tra bộ nhớ trống trên host, P4, scheduler, writer, CLI và consumer trước khi đổi chế độ. Script chỉ thao tác với project Compose `quant-p5d` đã được tạo. Không xóa volume, tạo cụm, bật lịch hoặc tự động nâng phiên bản image.
@@ -118,7 +180,7 @@ Mỗi dòng JSONL có dạng `[epoch_seconds, [["task", "container_id", MiB, cpu
 
 Manifest HTTP cho thấy Hourly có 51 phản hồi 200, p95 1.402 ms. Daily có 110 lượt, p95 493 ms, gồm 11 lượt OKX trả 429 rồi thành công 200 ở cùng nhãn yêu cầu. Không cộng thời gian các yêu cầu chạy song song. Ưu tiên đo thời gian khởi tạo, truy vấn kiểm thử dbt và chờ khi publish trước khi đổi thư viện.
 
-Trên ba ca ingestion cô lập dùng HTTP giả, cProfile ghi 27 lần merge khoảng 1,45 giây, 13 lần validate_candles khoảng 0,009 giây. Các hàm gọi lồng nhau. Nếu thử Polars ở P6.3, bắt đầu với merge trên cùng bản sao, so khóa, giá trị, null, watermark và RAM trước khi cân nhắc thay thế.
+Trên ba ca ingestion cô lập dùng HTTP giả, cProfile ghi 27 lần merge khoảng 1,45 giây, 13 lần validate_candles khoảng 0,009 giây. Các hàm gọi lồng nhau. Giữ PyArrow và DuckDB. P6.3 tập trung vào [phân phối release](kafka_streaming_design.md).
 
 **Phục hồi.** Fixture kiểm cửa sổ BTC sau gián đoạn dài hơn lookback 3 giờ, lỗi trước ghi Bronze và trước commit, replay, dedup và đổi hoặc quay lại release. Trên bản sao P5-D, kho tắt trả 503. Sau khi kho sẵn sàng, cùng web trả 200 trong 9,78 giây, đủ 50 mã và 8.400 dòng order flow, cutoff Hourly 08:00 UTC. Đọc lại với ETag trả 304. Đây là thời gian truy vấn lạnh sau khi kho sẵn sàng. Chưa đo toàn bộ thời gian khôi phục máy.
 

@@ -38,7 +38,17 @@ test('options keep the selected expiry and currency, legacy pulse opens hourly r
 
 test('system shows both write paths and historical P5 costs',async({page})=>{
   await page.goto('/#pipeline')
-  const path=page.locator('.handoff')
+  const release=page.locator('.release-path')
+  await expect(release).toContainText('serving.release.v1')
+  await expect(release).toContainText('to_release_id')
+  await release.getByRole('button',{name:'Daily + History'}).click()
+  await expect(release).toContainText('Claim-Check')
+  await expect(release).not.toContainText('to_release_id')
+  await release.getByRole('button',{name:/Consumer/}).click()
+  await expect(release.locator('.handoff-info')).toContainText('offset')
+  await release.getByRole('button',{name:'Hourly + Ops'}).click()
+  await expect(release.locator('.handoff-info')).toContainText('PostgreSQL')
+  const path=page.locator('.raw-path')
   await expect(path.getByRole('button',{name:'Batch · Mặc định'})).toHaveAttribute('aria-pressed','true')
   await path.getByRole('button',{name:'P5 · Thử nghiệm'}).click()
   await expect(path).toContainText('raw.ready.v1')
