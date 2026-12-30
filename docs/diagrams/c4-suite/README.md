@@ -1,36 +1,12 @@
 # C4 Architecture Poster Suite — Crypto & DeFi Quantamental Platform
 
-**Bản đang vận hành** · [Sơ đồ AWS v0.0.1](../aws-v0.0.1.svg). Poster 06 giữ tên thiết kế cũ 0.01 và cả phương án tương lai. Xem [phạm vi triển khai](../../deployment.md#aws-live) trước khi dùng các poster để vận hành.
+**Bản đang vận hành** · [AWS Lightsail v0.0.1](../../deployment.md#aws-live). Poster 06 giữ tên thiết kế cũ 0.01 và cả phương án tương lai. Xem [phạm vi triển khai](../../deployment.md#aws-live) trước khi dùng các poster để vận hành.
 
 Bộ **9 poster kiến trúc C4 Editorial Blueprint** (SVG + High-DPI PNG) kèm **tài liệu Sequence & ERD (`05`)** — cập nhật đồng bộ theo hiện trạng **2026-12-29** đã kiểm chứng **`P0–P6 Local`** và lộ trình đã duyệt **`P7 AWS 0.01 → P8 Vận hành → P9 AI Harness & ML Platform → P10 Oracle OCI A1 → P11 Dài hạn`**.
 
 - **Đối chiếu thực đo & thiết kế hiện hành:** [P6 Local & Stress Test](../../p6-local.md) · [Cloud Simulation P5-D](../../cloud-simulation.md) · [Diễn tập P5.1–P5.3 + Kafka](../../rehearsal-p5-20261229.md) · [Diễn tập P4 (4 GiB / 2 CPU)](../../rehearsal-p4-20261229.md) · [Kafka Phương án D](../../kafka_streaming_design.md) · [P9 AI Harness & ML Platform](../../ai_ml_harness.md) · [Triển khai P7–P11](../../deployment.md) · [Roadmap](../../../tasks/roadmap.md)
 
-## Phân cấp bộ sơ đồ (Từ Tổng quan -> Zoom-in từng Layer -> Lineage, Deployment, Cloud & P9 AI/ML)
-
-```mermaid
-flowchart TD
-  P01["01 · Full-System Functional Overview<br/>3 Layers + DP1..DP4 + P5-D Outbox/Claim-Check + P6 Release-Keyed/ETag + P7-P11 Roadmap"]
-  P02["02 · System Architecture — Master Overview (All Layers)<br/>Outside + Control Plane (6 DAGs) + Layers 1-2 (P5-D Opt-In) + Layer 3 (P6 ETag/GZip & Local/Sim) + CI & P7-P11"]
-  P02A["02a · System Architecture — Zoom-in Layers 1 & 2<br/>Airflow 6 DAGs, 5 Mount Modes, Backup v2 (11.4k SHA-256), P2/P3 Compact dbt & 4-Scope WAP + P5-D State"]
-  P02B["02b · System Architecture — Zoom-in Layer 3<br/>P6 Release-Keyed Cache + Weak ETag 304 (668 ms p95), P5-D Outbox/DLQ, Local/Sim Modes & P7-P11"]
-  P03["03 · Component & Data Lineage Deep-Dive<br/>7 Cột · 50+ Bảng/View, 38-50d Decimal, 186 FRESH / 2 Warns, Backup v2 & P5-D Claim-Check Parquet"]
-  P04["04 · Deployment & White-Box Runtime Topology<br/>Docker Batch + P5-D Outbox (Trái) <-> Storage Spine LAKE_URI (Giữa) <-> P6 ETag Web, Local/Sim, CI & P7-P11 (Phải)"]
-  P05["05 · WAP Sequence, Fault Recovery & Gold/Serving ERD<br/>Trục thời gian 1-TX Swap, Rollback <1s & Star Schema / Release Pointer ERD"]
-  P06["06 · AWS 0.01 Cloud Hosting Architecture (P7 Lightsail 4 GB -> P10 OCI A1 -> P11)<br/>18 Core AWS Tiles: P7 Restricted Net/Caddy vs P8 WAF/CF, Lightsail 4 GB ($24/mo · No Harness), S3 DR & On-VM Prom <=350M"]
-  P07["07 · P9 AI Harness Topology (Planned · Compact Poster 04 Style)<br/>Inputs & Contracts (Trái) <-> FastAPI AI Harness Core (Chính) <-> Filtered LLM API, UX, 20-Q Eval >=95% & Ops (Phải)"]
-  P08["08 · P9 ML Platform Topology (Planned · Compact Poster 04 Style)<br/>P9.0 Evidence & Specs (Trái) <-> Local CPU S4 PIT Lab & S5 Training Core (Chính) <-> Shadow S6, PSI Drift & P9.4 (Phải)"]
-
-  P01 --> P02
-  P01 --> P04
-  P02 -->|"Zoom-in Data & Orchestration"| P02A
-  P02 -->|"Zoom-in Serving, Web & Ops"| P02B
-  P02A & P02B --> P03
-  P03 & P04 --> P05
-  P04 -->|"Cloud Target (P7-P11)"| P06
-  P04 -->|"P9.1A / S3 & P9.4 (Planned)"| P07
-  P04 -->|"P9.1B-P9.4 / S4-S6 (Planned)"| P08
-```
+## Danh mục sơ đồ C4
 
 | Mã | Poster | Cấp độ C4 & Nội dung chi tiết | Kích thước | Vector SVG / High-DPI PNG |
 |---|---|---|---|---|
@@ -45,7 +21,7 @@ flowchart TD
 | **07** | **P9 AI Harness Topology (`Planned`)** | **Compact Poster 04 Style (`1` khối chính + `2` khối phụ 2 bên · `P9.1A / S3` & `P9.4`, bám sát [ai_ml_harness.md](../../ai_ml_harness.md)):** **Trái (`4` thẻ):** `PG 16 Serving RO (15 views)`, `P9.0 Manifests & Prompts`, `Opt-In Hooks (P5-D & P9.4)` & `Blocked Actions` ↔ **Khối chính (`FastAPI AI Harness Core`):** Guard + đồng hồ UTC `P6.1` + Release Cache, 1 Orchestrator (`AI RISSER`), 4 công cụ RO + kiểm chứng SQL/Python (`0` LLM math), luồng mẫu `PARTIAL` & fallback bảng `\$0` ↔ **Phải (`4` thẻ):** `Filtered LLM API`, `QuantVision Copilot Panel`, `20-Q Golden & Red-Team Eval (>=95%)` & `Audit Ledger / FinOps`. | `2040 × 1160` | [SVG](07-ai-harness-architecture.svg) · [PNG](07-ai-harness-architecture.png) |
 | **08** | **P9 ML Platform Topology (`Planned`)** | **Compact Poster 04 Style (`1` khối chính + `2` khối phụ 2 bên · `P9.1B / S4 → P9.2 / S5 → P9.3 / S6 → P9.4`):** **Trái (`4` thẻ):** `Raw Archive & P9.0 Manifests`, `Market/Flow & Gated DeFi (90–180d)`, `Pre-Registration & Stat Rigor` & `Privilege Separation (3 Roles)` ↔ **Khối chính (`Offline Local CPU Research & Training Core`):** DuckDB Replay cô lập (`0` leakage), Local CPU + MLflow (Feast trì hoãn), chứng minh `1` mã BTC → `50` mã, nhãn `24h` mở cửa, walk-forward toàn cục UTC, điều kiện dừng & đóng gói artifact ↔ **Phải (`4` thẻ):** `Shadow Batch Scorer (S6)`, `Forecast Contract Ledger`, `PSI Drift & Rollback Kill-Switch` & `P9.4 Opt-In P5-D / RO Serving`. | `2040 × 1160` | [SVG](08-ml-platform-architecture.svg) · [PNG](08-ml-platform-architecture.png) |
 
-> **Cập nhật 29/12/2026 (`P0–P6` verified → `P7–P11`):** Toàn bộ 7 poster đã đồng bộ theo hệ thống hiện tại (**P4/P5** `1,56–1,76 GiB` peak, `18/18` task, `8` sự kiện Claim-Check, `0` lag, backup v2 `11.409` tệp SHA-256; **P6 Local** release-keyed cache + Weak ETag `304` giảm `20`-req post-TTL p95 từ `6.712 → 668 ms`, chế độ `Local` `1.073 MiB` vs `Simulation` `:13011–14`) và lộ trình đã duyệt (**P7 AWS 0.01** `4 GB / 2 vCPU · \$24/mo` không Harness/Kafka, giám sát luôn bật trên AWS `<= 350 MiB` và chỉ bật khi cần ở local → **P8 Vận hành 24–48h** → **P9 AI/ML Harness** → **P10 Oracle OCI A1 ARM64 từ tháng 4+** → **P11 Iceberg/Trino dài hạn**). Tại mốc 29/12, cloud còn là thiết kế. Bản triển khai ngày 30/12 được ghi ở [sơ đồ AWS v0.0.1](../aws-v0.0.1.svg).
+> **Cập nhật 29/12/2026 (`P0–P6` verified → `P7–P11`):** Các poster đã đồng bộ theo hệ thống hiện tại (**P4/P5** `1,56–1,76 GiB` peak, `18/18` task, `8` sự kiện Claim-Check, `0` lag, backup v2 `11.409` tệp SHA-256; **P6 Local** release-keyed cache + Weak ETag `304` giảm `20`-req post-TTL p95 từ `6.712 → 668 ms`, chế độ `Local` `1.073 MiB` vs `Simulation` `:13011–14`) và lộ trình đã duyệt (**P7 AWS 0.01** `4 GB / 2 vCPU · \$24/mo` không Harness/Kafka, giám sát luôn bật trên AWS `<= 350 MiB` và chỉ bật khi cần ở local → **P8 Vận hành 24–48h** → **P9 AI/ML Harness** → **P10 Oracle OCI A1 ARM64 từ tháng 4+** → **P11 Iceberg/Trino dài hạn**). Tại mốc 29/12, cloud còn là thiết kế. Bản triển khai ngày 30/12 được ghi ở [tài liệu triển khai AWS](../../deployment.md#aws-live).
 
 ---
 
