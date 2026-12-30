@@ -43,6 +43,7 @@ x-db: &db
   image: postgres:16
   command: [postgres, -c, shared_buffers=32MB, -c, work_mem=2MB, -c, max_connections=40]
   pids_limit: 128
+  restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
   healthcheck:
     test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d postgres"]
@@ -78,6 +79,7 @@ services:
 
   api:
     <<: *airflow
+    restart: unless-stopped
     command: api-server
     depends_on:
       metadata: {condition: service_healthy}
@@ -89,6 +91,7 @@ services:
 
   processor:
     <<: *airflow
+    restart: unless-stopped
     command: dag-processor
     depends_on:
       metadata: {condition: service_healthy}
@@ -99,6 +102,7 @@ services:
 
   scheduler:
     <<: *airflow
+    restart: unless-stopped
     profiles: [p8-scheduler]
     command: scheduler
     depends_on:
@@ -162,6 +166,7 @@ services:
   web:
     image: ${AWS_WEB_IMAGE:-crypto-quant-web:aws-v1}
     pull_policy: never
+    restart: unless-stopped
     depends_on:
       warehouse: {condition: service_healthy}
     env_file: ${AWS_READER_ENV:-${AWS_STATE_ROOT:?}/.local/reader.env}
@@ -178,6 +183,7 @@ services:
 
   caddy:
     image: caddy:2.9-alpine
+    restart: unless-stopped
     depends_on:
       web: {condition: service_started}
     environment:
@@ -201,6 +207,7 @@ services:
   exporter:
     image: ${AWS_WEB_IMAGE:-crypto-quant-web:aws-v1}
     pull_policy: never
+    restart: unless-stopped
     init: true
     depends_on:
       warehouse: {condition: service_healthy}
@@ -219,6 +226,7 @@ services:
 
   prometheus:
     image: prom/prometheus@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    restart: unless-stopped
     depends_on:
       exporter: {condition: service_started}
       web: {condition: service_started}
@@ -243,6 +251,7 @@ services:
 
   grafana:
     image: grafana/grafana@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    restart: unless-stopped
     depends_on:
       prometheus: {condition: service_started}
     ports: ["127.0.0.1:3012:3000"]
