@@ -247,3 +247,28 @@ def test_full_dr_bundle_combines_backup_v2_pg_dump_and_catches_tampering(tmp_pat
     # Restore byte -> passes again.
     dump_file.write_bytes(orig)
     assert verify_full_dr_bundle(snap_dir)["postgres_dump_verified"] is True
+
+
+def test_aws_cd_workflow_and_remote_deploy_guardrails():
+    wf_path = REPO / ".github" / "workflows" / "deploy-aws.yml"
+    script_path = AWS_DIR / "deploy_remote.sh"
+    wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
+    script_raw = script_path.read_bytes()
+    script_text = script_raw.decode("utf-8")
+
+    # Never overlap deployments and require verified host keys + CI gate.
+    assert wf["concurrency"]["cancel-in-progress"] is False
+    on_cfg = wf.get("on") or wf.get(True)
+    assert on_cfg["workflow_run"]["workflows"] == ["CI"]
+    assert on_cfg["workflow_run"]["branches"] == ["main"]
+    wf_raw = wf_path.read_text(encoding="utf-8")
+    assert "StrictHostKeyChecking=yes" in wf_raw
+    assert "AWS_LIGHTSAIL_SSH_KEY" in wf_raw
+    assert "13.232." not in wf_raw and "13.201." not in wf_raw
+
+    # Remote script must use pure LF, lock against overlap, wait for batch, verify health & warmup.
+    assert b"\r\n" not in script_raw
+    assert "flock -n" in script_text
+    assert "com.airflow.project=crypto_quant" in script_text
+    assert "/api/health" in script_text
+    assert "infra.aws.ops warmup" in script_text
