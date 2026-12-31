@@ -182,7 +182,8 @@ def _parse_series(path, asset, metric, slug, end):
     with gzip.open(path) as f:
         if metric != "tvl":
             body = json.load(f, parse_float=Decimal)
-            if body["slug"] != slug:
+            canonical_ids = {body.get("slug"), body.get("id"), body.get("defillamaId")}
+            if slug not in canonical_ids and f"parent#{slug}" not in canonical_ids:
                 raise ValueError(f"Wrong protocol for {symbol} {metric}")
             pairs = body["totalDataChart"]
         elif asset["chain_name"]:

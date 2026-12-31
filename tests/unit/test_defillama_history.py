@@ -212,3 +212,21 @@ def test_parse_series_skips_only_trailing_intraday_tvl_tick_on_previous_day(tmp_
     )
     with pytest.raises(ValueError, match="Invalid UTC date or duplicate"):
         _parse_series(fees_intraday, asset, "fees", "raydium", end)
+
+    # Accept canonical parent#<slug> ID when DefiLlama shortens display slug (e.g. pancakeswap -> pancake).
+    cake = {"symbol": "CAKE", "chain_name": None, "tvl_slug": "pancakeswap", "fees_slug": "pancakeswap"}
+    cake_ok = write_gz(
+        "cake_ok.gz",
+        {"id": "parent#pancakeswap", "defillamaId": "parent#pancakeswap", "slug": "pancake",
+         "totalDataChart": [[d_prev, 12345]]},
+    )
+    assert _parse_series(cake_ok, cake, "fees", "pancakeswap", end) == {date(2026, 12, 30): Decimal(12345)}
+
+    # Still reject genuinely mismatched protocol responses.
+    cake_wrong = write_gz(
+        "cake_wrong.gz",
+        {"id": "parent#uniswap", "defillamaId": "parent#uniswap", "slug": "uniswap",
+         "totalDataChart": [[d_prev, 999]]},
+    )
+    with pytest.raises(ValueError, match="Wrong protocol"):
+        _parse_series(cake_wrong, cake, "fees", "pancakeswap", end)
