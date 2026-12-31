@@ -189,11 +189,21 @@ def _parse_series(path, asset, metric, slug, end):
             pairs = ((r["date"], r["tvl"]) for r in ijson.items(f, "item"))
         else:
             pairs = ((r["date"], r["totalLiquidityUSD"]) for r in ijson.items(f, "tvl.item"))
+        trailing_intraday = False
         for ts, value in pairs:
+            if trailing_intraday:
+                raise ValueError(f"Non-trailing intraday point: {symbol} {metric}")
             dt = datetime.fromtimestamp(ts, UTC).date()
             if not end - 119 * DAY <= dt < end:
                 continue
-            if ts % 86400 or dt in values:
+            if ts % 86400:
+                # DefiLlama appends one live intraday TVL tick at the end of the series;
+                # if an indexer lags past 00:00 UTC, that trailing tick still carries (end - 1d).
+                if metric == "tvl" and dt == end - DAY:
+                    trailing_intraday = True
+                    continue
+                raise ValueError(f"Invalid UTC date or duplicate: {symbol} {metric} {dt}")
+            if dt in values:
                 raise ValueError(f"Invalid UTC date or duplicate: {symbol} {metric} {dt}")
             if value is not None and (type(value) not in (int, Decimal) or not Decimal(value).is_finite()
                                       or (metric != "revenue" and value < 0)):

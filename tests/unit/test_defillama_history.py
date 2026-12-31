@@ -128,3 +128,87 @@ def test_history_discards_corrupt_staging_and_respects_retry_after_cap(tmp_path,
         with pytest.raises(httpx.HTTPStatusError):
             capture(cfg, end + timedelta(days=1), client, retries=3)
     assert cap_calls == 1
+
+
+def test_parse_series_skips_only_trailing_intraday_tvl_tick_on_previous_day(tmp_path):
+    import gzip
+    import json
+    from decimal import Decimal
+
+    from src.ingestion.defillama_history import _parse_series
+
+    end = date(2026, 12, 31)
+    d_prev = int(datetime(2026, 12, 30, tzinfo=UTC).timestamp())
+    d_old = int(datetime(2026, 12, 29, tzinfo=UTC).timestamp())
+    asset = {"symbol": "RAY", "chain_name": None, "tvl_slug": "raydium", "fees_slug": "raydium"}
+
+    def write_gz(name, payload):
+        p = tmp_path / name
+        with gzip.open(p, "wt", encoding="utf-8") as handle:
+            json.dump(payload, handle)
+        return p
+
+    # Valid case: closed 00:00 UTC + one trailing live intraday point on (end - 1d).
+    ok_path = write_gz(
+        "ok.gz",
+        {
+            "tvl": [
+                {"date": d_old, "totalLiquidityUSD": 675929872},
+                {"date": d_prev, "totalLiquidityUSD": 668930425},
+                {"date": d_prev + 85000, "totalLiquidityUSD": 691211428},
+            ]
+        },
+    )
+    parsed = _parse_series(ok_path, asset, "tvl", "raydium", end)
+    assert parsed == {
+        date(2026, 12, 29): Decimal(675929872),
+        date(2026, 12, 30): Decimal(668930425),
+    }
+
+    # Reject non-trailing intraday tick (another point follows it).
+    non_trailing = write_gz(
+        "non_trailing.gz",
+        {
+            "tvl": [
+                {"date": d_prev, "totalLiquidityUSD": 100},
+                {"date": d_prev + 3600, "totalLiquidityUSD": 105},
+                {"date": d_prev + 86400, "totalLiquidityUSD": 110},
+            ]
+        },
+    )
+    with pytest.raises(ValueError, match="Non-trailing intraday"):
+        _parse_series(non_trailing, asset, "tvl", "raydium", end)
+
+    # Reject intraday tick on an earlier day (dt < end - 1d).
+    earlier_intraday = write_gz(
+        "earlier.gz",
+        {
+            "tvl": [
+                {"date": d_old + 3600, "totalLiquidityUSD": 100},
+                {"date": d_prev, "totalLiquidityUSD": 110},
+            ]
+        },
+    )
+    with pytest.raises(ValueError, match="Invalid UTC date or duplicate"):
+        _parse_series(earlier_intraday, asset, "tvl", "raydium", end)
+
+    # Still reject duplicate 00:00 UTC midnight points on (end - 1d).
+    dup_midnight = write_gz(
+        "dup.gz",
+        {
+            "tvl": [
+                {"date": d_prev, "totalLiquidityUSD": 100},
+                {"date": d_prev, "totalLiquidityUSD": 101},
+            ]
+        },
+    )
+    with pytest.raises(ValueError, match="Invalid UTC date or duplicate"):
+        _parse_series(dup_midnight, asset, "tvl", "raydium", end)
+
+    # Still reject intraday ticks on fees/revenue.
+    fees_intraday = write_gz(
+        "fees.gz",
+        {"slug": "raydium", "totalDataChart": [[d_prev, 10], [d_prev + 3600, 12]]},
+    )
+    with pytest.raises(ValueError, match="Invalid UTC date or duplicate"):
+        _parse_series(fees_intraday, asset, "fees", "raydium", end)
