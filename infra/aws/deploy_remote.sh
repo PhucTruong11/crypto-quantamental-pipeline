@@ -88,7 +88,8 @@ fi
 $COMPOSE --profile p8-scheduler up -d
 
 echo "Verifying web /api/health..."
-curl --retry 20 --retry-delay 2 --retry-connrefused --max-time 5 -fsS http://127.0.0.1:3001/api/health
+sleep 2
+curl --retry 20 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:3001/api/health
 echo ""
 
 if (( NEED_WEB == 1 || NEED_COMPOSE == 1 )); then
