@@ -70,7 +70,7 @@ export function atlas(data:Snapshot) {
     tile('audit',0,Archive,'Đối soát ghi','Audit · Watermark',0,['audit','watermark','manifest']),
     tile('reject',0,ShieldCheck,'Dữ liệu lỗi','Quarantine',0,['check','quarantine']),
     tile('ops',0,Activity,'dbt Ops','DuckDB',0,['ops_symbol_freshness','ops_quality_summary']),
-    tile('options',0,Layers3,'Quyền chọn',count(data.options),0,data.preview?['options','deribit']:['options']),
+    tile('options',0,Layers3,'Quyền chọn',count(data.options),0,data.preview||data.options?['options','deribit']:['options']),
     tile('status',0,Server,'Trạng thái nạp',data.preview?'Chỉ đọc từ Serving':count(data.ops),0,['status']),
   ]
   return {columns,extra}

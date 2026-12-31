@@ -22,6 +22,8 @@ Các mốc P mô tả hạ tầng và các mốc S mô tả công việc nghiên
 
 ### Checklist v0.0.2
 
+- [ ] [Deribit BTC và ETH](../docs/ingestion_design.md#quyền-chọn-deribit-theo-giờ) · Đã thử cô lập. Trước nghiệm thu AWS, kiểm hai kỳ Hourly liên tiếp, xác nhận slot đổi và dashboard cập nhật cả hai mã. So CPU, RAM và thời gian toàn DAG với mốc trước. Theo dõi giờ thiếu và độ phủ tích lũy tới 90 ngày.
+
 - [ ] P8.1 · Theo dõi mỗi kỳ Hourly, Daily, History, Maintenance và Watchdog trong 72 giờ. So watermark, độ mới và release. Điều tra lỗi Daily và Platform Check trước đó. Ghi CPU burst, RAM toàn máy, đĩa và chi phí.
 - [ ] P8.2 · Kiểm tra hai khuyến nghị Lightsail, quyền IAM cho backup, firewall và quyền truy cập bucket.
 - [ ] P8.3 · Xác minh lịch sao lưu ngoài VM bằng thời điểm và checksum của từng gói trên S3. Kiểm khả năng phát hiện một kỳ bị thiếu.

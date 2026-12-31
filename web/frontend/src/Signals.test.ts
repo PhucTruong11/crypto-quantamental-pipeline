@@ -41,7 +41,7 @@ test('system map resolves every branch, with distinct preview and Serving inputs
       const {nodes,parents}=lineage(tile.path,data,false)
       for(const step of tile.steps) expect(nodes[step],tile.id).toBeDefined()
       for(const parent of Object.values(parents).flat()) expect(nodes[parent],parent).toBeDefined()
-      expect(parents.options).toEqual(preview?['deribit']:[])
+      expect(parents.options).toEqual(['deribit'])
       expect(parents.read).not.toContain('alerts')
       expect(parents.read).toContain('asset_baseline_7d')
       expect(parents.read).not.toContain('ops_quality_summary')
@@ -100,6 +100,17 @@ const call = {
   as_of: '2026-01-01T00:00:00Z', oi: 4, iv: 45,
 } as const
 const put = { ...call, side: 'P', oi: 2, iv: 55 } as const
+
+test('Max Pain uses USD intrinsic payout, lower strike on ties and complete OI',()=>{
+  const highCall = {...call,strike:110}
+  const highPut = {...put,strike:110,oi:5}
+  // At 95 the payout is 75 USD. At 110 it is 60 USD.
+  expect(optionTerm([highPut,call,put,highCall]).pain).toBe(110)
+  expect(optionTerm([{...highPut,oi:4},call,put,highCall]).pain).toBe(95)
+  expect(optionTerm([call,put,highCall]).pain).toBeNull()
+  expect(optionTerm([call,{...put,oi:null}]).pain).toBeNull()
+  expect(optionTerm([{...call,oi:0},{...put,oi:0}]).pain).toBeNull()
+})
 
 test('ATM uses both mark IVs at the closest strike, preserving percentage units', () => {
   expect(optionTerm([call, put])).toMatchObject({ atm: 95, iv: 50, ratio: 0.5 })

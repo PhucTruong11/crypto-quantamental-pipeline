@@ -61,6 +61,7 @@ def clean_serving_db(monkeypatch):
                 "state.serving_release_leases, state.serving_consumer_state, "
                 "state.serving_consumer_events, state.serving_consumer_dlq CASCADE"
             )
+            owner.execute("TRUNCATE state.deribit_current")
             owner.execute("DROP TABLE IF EXISTS state.wap_test_ingestion_watermark")
             owner.execute(
                 """
@@ -81,6 +82,37 @@ def clean_serving_db(monkeypatch):
                 """
             )
     yield
+
+
+def test_deribit_independent_transaction_and_cache(clean_serving_db, monkeypatch, tmp_path):
+    from src.ingestion.deribit import HOUR, publish
+
+    slot = datetime(2026, 12, 25, tzinfo=UTC)
+    gold = tmp_path / "gold.duckdb"
+    seed_fixture_gold_duckdb(
+        gold, day=date(2026, 12, 24), btc_close=Decimal("95000"),
+        hourly_as_of=slot - HOUR, ops_evaluated_at=slot,
+    )
+    rows = [(coin, date(2027, 1, 1), 1500, side, slot, 0, 50, 1500)
+            for coin in ("BTC", "ETH") for side in ("C", "P")]
+    with _open_role(monkeypatch, "owner") as owner, _open_role(monkeypatch, "reader") as reader:
+        publish_scope(owner, gold, "all", as_of_utc=slot.isoformat(), state_prefix="wap_test_")
+        before, data = dashboard_data.read_versioned_serving(reader)
+        assert not data["options"]
+        assert publish(owner, slot, rows) == "published"
+        after, updated = dashboard_data.read_versioned_serving(reader, before)
+        assert after != before and updated["bars"] == data["bars"]
+        assert len(updated["options"]) == 4
+        assert publish(owner, slot, rows) == "already_published"
+        assert publish(owner, slot - HOUR, rows) == "older_slot"
+        with pytest.raises(ValueError):
+            publish(owner, slot, rows[:-1])
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            publish(owner, slot + HOUR, rows + rows)
+        assert dashboard_data.read_versioned_serving(reader, after) == (after, None)
+        assert len(dashboard_data.read_versioned_serving(reader)[1]["options"]) == 4
+        with pytest.raises(InsufficientPrivilege):
+            reader.execute("DELETE FROM serving.option_chain")
 
 
 def test_full_wap_lifecycle_fault_isolation_retry_rollback_and_web_api(

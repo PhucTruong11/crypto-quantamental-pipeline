@@ -92,4 +92,13 @@ with DAG(
         retries=1,
     )
 
-    ingest >> audit >> freshness >> dbt_hourly >> models >> dbt_tests >> refresh_ops >> publish
+    # Deribit is a live snapshot, never a historical Binance backfill.
+    options = docker_task(
+        "deribit_options_hourly",
+        "ingest",
+        ["python", "-m", "src.ingestion.deribit", "--slot", HOURLY_CUTOFF],
+        mode="options",
+        timeout_minutes=4,
+        retries=1,
+    )
+    ingest >> audit >> freshness >> dbt_hourly >> models >> dbt_tests >> refresh_ops >> publish >> options

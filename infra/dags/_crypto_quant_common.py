@@ -63,6 +63,11 @@ def docker_task(
             Mount("/data/lake", LAKE_HOST, type="bind"),
             Mount("/data/duckdb", DUCKDB_HOST, type="bind"),
         ]
+    elif mode == "options":
+        mounts += [
+            Mount("/run/crypto/owner.env", f"{ROOT}/.local/owner.env", type="bind", read_only=True),
+            Mount("/data/lake", LAKE_HOST, type="bind"),
+        ]
     elif mode == "history":
         mounts.append(Mount("/data/lake", LAKE_HOST, type="bind"))
     elif mode == "dbt":
