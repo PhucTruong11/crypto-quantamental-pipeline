@@ -271,4 +271,5 @@ def test_aws_cd_workflow_and_remote_deploy_guardrails():
     assert "flock -n" in script_text
     assert "com.airflow.project=crypto_quant" in script_text
     assert "/api/health" in script_text
+    assert "--retry-all-errors" in script_text
     assert "infra.aws.ops warmup" in script_text
