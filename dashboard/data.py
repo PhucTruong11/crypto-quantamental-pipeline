@@ -42,7 +42,15 @@ QUERIES = {
                      order by bar_date desc, symbol limit 100""",
 }
 
+# 24 visible hourly candles and 29 earlier closes for SMA 30.
+HOURLY_BARS = 24 + 29
 OPTIONAL = {
+    "hourly_bars": f"""select symbol, bar_ts, open, high, low, close, quote_asset_volume as volume
+               from serving.fact_price_1h
+               where close_time < current_timestamp
+                 and bar_ts > (select max(bar_ts) from serving.fact_price_1h
+                               where close_time < current_timestamp) - interval '{HOURLY_BARS} hours'
+               order by bar_ts, symbol limit {HOURLY_BARS * 100 + 1}""",
     "flow": """select symbol, bar_ts, session_bucket as session_name, is_missing,
                quote_asset_volume as volume, taker_sell_quote_vol as sell,
                net_taker_flow_usd as net, number_of_trades as trades, vol_zscore_24h as z
@@ -117,6 +125,7 @@ def read_versioned_serving(db, previous=None):
                     return revision, None
         queries = dict(QUERIES)
         for key, table in [("ops", "pipeline_health"),
+                           ("hourly_bars", "fact_price_1h"),
                            ("flow", "feature_orderflow_1h"), ("options", "option_chain"),
                            ("hourly_days", "feature_orderflow_daily"),
                            ("defi_history", "fact_defillama_history")]:
@@ -129,7 +138,7 @@ def read_versioned_serving(db, previous=None):
 def read_preview(folder):
     import pyarrow.parquet as pq
 
-    extra = [k for k in ("flow", "options", "hourly_days", "defi_history") if (folder / f"{k}.parquet").is_file()]
+    extra = [k for k in ("hourly_bars", "flow", "options", "hourly_days", "defi_history") if (folder / f"{k}.parquet").is_file()]
     return {key: records(pq.ParquetFile(folder / f"{key}.parquet").read().to_pylist())
             for key in [*QUERIES, *extra]}
 
@@ -139,6 +148,8 @@ def validate(data):
         return False
     if len(data["assets"]) > 100 or len(data["bars"]) > MAX_BARS:
         raise ValueError("Snapshot exceeds dashboard limit")
+    if len(data.get("hourly_bars", [])) > HOURLY_BARS * 100:
+        raise ValueError("Truncated hourly prices")
     if len(data.get("flow", [])) > 16800 or len(data.get("options", [])) > 10000:
         raise ValueError("Truncated hourly or options data")
     if any(len(data.get(key, [])) > 9000 for key in ("hourly_days", "defi_history")):
@@ -150,7 +161,7 @@ def validate(data):
                 raise ValueError("Invalid hourly profile")
     for key, columns in {"bars": ("symbol", "day"), "assets": ("symbol",),
                          "hourly_days": ("symbol", "day"), "defi_history": ("symbol", "day"),
-                         "flow": ("symbol", "bar_ts"),
+                         "flow": ("symbol", "bar_ts"), "hourly_bars": ("symbol", "bar_ts"),
                          "options": ("currency", "expiry", "strike", "side"),
                          "defi": ("symbol", "day"), "baseline": ("symbol",),
                          "sectors": ("sector",), "matrix": ("sector_a", "sector_b")}.items():
