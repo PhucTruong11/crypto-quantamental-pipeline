@@ -9,15 +9,15 @@ import { ArrowDownRight, ArrowUpRight, ChartCandlestick, ChartNoAxesCombined, Ch
 import { Coin, names } from './Coin'
 import { Chart } from './Chart'
 import { useChartPalette, type ChartPalette } from './ChartColors'
-import { calendar, pricePeriods, seriesFor, summarize, volumeDelta, movingAverage } from './market'
+import { calendar, pricePeriods, seriesFor, summarize, volumeDelta, movingAverage, priceWindow, candleRange } from './market'
 import { analyzeCloses, summarizeSector } from './quant'
 import { compact, num, pct, price, shortDate, tone } from './format'
-import type { Bar, PageProps, Snapshot } from './types'
+import type { Candle, ChartPeriod, PageProps, Snapshot } from './types'
 
 type WatchProps = PageProps & {
   editColors:()=>void
   candles:boolean; setCandles:(candles:boolean)=>void
-  editWatch?:()=>void; days:number; setDays:(days:number)=>void
+  editWatch?:()=>void; days:ChartPeriod; setDays:(days:ChartPeriod)=>void
   studies:number[]; setStudies:(periods:number[])=>void
 }
 
@@ -87,25 +87,29 @@ function Picker({data,symbol,onSymbol}:PageProps) {
   </label>
 }
 
-function Period({days, set, periods}:{days:number;set:(days:number)=>void;periods:number[]}) {
+function periodLabel(n:ChartPeriod) {
+  return typeof n==='string'?n:n>365?'MAX':n+t('N')
+}
+
+function Period<T extends ChartPeriod>({days, set, periods}:{days:T;set:(days:T)=>void;periods:T[]}) {
   return <SlidingTabs periods label={t('Khoảng thời gian')}>
-    {periods.map(n=><button key={n} className={days===n?'active':''} aria-pressed={days===n} onClick={()=>set(n)}>{n>365?'MAX':n+t('N')}</button>)}
+    {periods.map(n=><button key={n} className={days===n?'active':''} aria-pressed={days===n} onClick={()=>set(n)}>{periodLabel(n)}</button>)}
   </SlidingTabs>
 }
 
-function pointLabel(day:string, bar:Bar|null) {
+function pointLabel(day:string, bar:Candle|null) {
     return day+' UTC\n'+(!bar?t('Thiếu nến'):
       [t('Mở')+'   '+price(bar.open),t('Cao')+'   '+price(bar.high),t('Thấp')+'   '+price(bar.low),
       t('Đóng')+'   '+price(bar.close),t('Giá trị')+'   '+compact(bar.volume)+' USDT'].join('\n'))
 }
 
 type Average = {period:number; color:string; values:(number|null)[]; enabled:boolean}
-function priceChart(rows:(Bar|null)[], dates:string[], candles:boolean, large:boolean, colors:ChartPalette,
+function priceChart(rows:(Candle|null)[], dates:string[], candles:boolean, large:boolean, colors:ChartPalette,
   averages:Average[], labels:string[]):EChartsOption {
   const {up,down,wickUp,wickDown,line:accent} = colors
   const close = rows.at(-1)?.close
   const right = Math.max(72,price(close).length*7+14)
-  const axis = {type:'category' as const,data:dates,boundaryGap:candles, splitLine:{show:false}}
+  const axis = {type:'category' as const,data:dates,boundaryGap:true, splitLine:{show:false}}
   const ohlc = rows.map(b=>b?[b.open,b.close,b.low,b.high]:[NaN,NaN,NaN,NaN])
   return {
     axisPointer:{link:[{xAxisIndex:'all'}]},
@@ -115,7 +119,7 @@ function priceChart(rows:(Bar|null)[], dates:string[], candles:boolean, large:bo
         return labels[i]
       }},
     grid:[{left:9,right,top:15,bottom:70},{left:9,right,height:42,bottom:30}],
-    xAxis:[{...axis,axisLabel:{show:false}},{...axis,gridIndex:1,axisLabel:{formatter:shortDate,hideOverlap:true,margin:13}}],
+    xAxis:[{...axis,axisLabel:{show:false}},{...axis,gridIndex:1,axisLabel:{formatter:(v:string)=>v.length>10?v.slice(-5):shortDate(v),hideOverlap:true,margin:13}}],
     yAxis:[{type:'value',scale:true,position:'right',splitNumber:5,boundaryGap:['8%','8%'],
       axisLabel:{margin:13,formatter:(v:number)=>v>=100?num(v,0):String(Number(v.toPrecision(5)))}},
       {type:'value',gridIndex:1,show:false}],
@@ -124,7 +128,7 @@ function priceChart(rows:(Bar|null)[], dates:string[], candles:boolean, large:bo
       {
         ...(candles ? {type:'candlestick' as const, data:ohlc,barMaxWidth:18,
           itemStyle:{color:up,color0:down,borderColor:wickUp,borderColor0:wickDown}} :
-          {type:'line' as const, data:rows.map(r=>r?.close??null),showSymbol:false,smooth:.13,
+          {type:'line' as const, data:rows.map(r=>r?.close??null),showSymbol:dates.length<=4,smooth:.13,
             lineStyle:{width:2,color:accent},itemStyle:{color:accent},
             areaStyle:{color:{type:'linear' as const,x:0,y:0,x2:0,y2:1,colorStops:[
               {offset:0,color:accent+'61'},{offset:1,color:accent+'00'}]}}}),
@@ -143,34 +147,35 @@ function priceChart(rows:(Bar|null)[], dates:string[], candles:boolean, large:bo
 
 function PricePanel(props:WatchProps & {large?:boolean}) {
   const {data,symbol,large,watchlist,toggleWatch,setDays,studies,setStudies} = props
-  const periods=pricePeriods(data)
-  const span=periods.at(-1)!
-  const days=periods.includes(props.days)?props.days:span
+  const periods:ChartPeriod[]=data.hourly_bars?.length ? ['4H','1D',...pricePeriods(data)] : pricePeriods(data)
+  const days=periods.includes(props.days)?props.days:periods.at(-1)!
+  const intraday=typeof days==='string'
   const {candles,setCandles} = props
   const language = document.documentElement.lang
   const colors = useChartPalette()
-  const {dates, rows, option, averages, labels, total} = useMemo(()=>{
-    // Use the pre-window closes already in the snapshot for both moving averages.
-    const history = calendar(data.release,days+29)
-    const all = seriesFor(data.bars,symbol,history)
-    const closes = all.map(b=>b?.close??null)
-    const dates = history.slice(-days-1), rows = all.slice(-days-1)
+  const {dates, rows, option, averages, labels, total, end, change, range} = useMemo(()=>{
+    const {history,dates,end,dailyChange}=priceWindow(data,symbol,days)
+    const rows=history.slice(-dates.length)
+    const closes=history.map(b=>b?.close??null)
+    const range=intraday?candleRange(rows):null
     const averages=[7,30].map((period,i)=>({
       period, enabled:studies.includes(period), color:i?colors.sma30:colors.sma7,
-      values:movingAverage(closes,period).slice(-days-1),
+      values:movingAverage(closes,period).slice(-dates.length),
     }))
     const labels=rows.map((bar,i)=>pointLabel(dates[i],bar)+averages.filter(a=>a.enabled)
       .map(a=>'\nSMA '+a.period+'   '+price(a.values[i])).join(''))
-    return {dates, rows, averages, labels, total:analyzeCloses(closes.slice(-days-1)).change,
+    return {dates, rows, averages, labels, end, range, change:intraday?range?.change:dailyChange,
+      total:intraday?null:analyzeCloses(closes.slice(-dates.length)).change,
       option:priceChart(rows,dates,candles,!!large,colors,averages,labels)}
-  },[data.release,data.bars,symbol,days,candles,large,colors,language,studies])
-  const current = rows.at(-1), change = current?.change_1d
+  },[data,symbol,days,intraday,candles,large,colors,language,studies])
+  const current = rows.at(-1)
+  const summary = intraday?range:current
   const watch = watchlist.includes(symbol)
   return <section className="panel price-panel" aria-label={t('Diễn biến giá')}>
     <div className="panel-head price-head">
       <Picker {...props}/>
       <div className="chart-tools">
-        <Period days={days} set={n=>setDays(n>365?0:n)} periods={periods}/>
+        <Period days={days} set={n=>setDays(typeof n==='number'&&n>365?0:n)} periods={periods}/>
         <SlidingTabs>
           <button title={t('Đường giá')} aria-label={t('Đường giá')} aria-pressed={!candles} onClick={()=>setCandles(false)}><ChartSpline size={17}/></button>
           <button title={t('Nến')} aria-label={t('Nến')} aria-pressed={candles} onClick={()=>setCandles(true)}><ChartCandlestick size={17}/></button>
@@ -183,27 +188,29 @@ function PricePanel(props:WatchProps & {large?:boolean}) {
       </div>
     </div>
     <div className="quote"><strong key={symbol}>{price(current?.close)}</strong>
-      <span className={'change '+tone(change)}>{change!=null && change!==0 && (change>0?<ArrowUpRight/>:<ArrowDownRight/>)}{pct(change)} · 1{t('N')}</span>
+      <span className={'change '+tone(change)}>{change!=null && change!==0 && (change>0?<ArrowUpRight/>:<ArrowDownRight/>)}{pct(change)} · {intraday?days:'1'+t('N')}</span>
       <a href="#asset" className="text-link">{t('Hồ sơ')} {symbol}<ArrowUpRight size={15}/></a>
     </div>
-    {large && <div className="ohlc">{[t('Mở'),t('Cao'),t('Thấp'),t('Giá trị')].map((s,i)=><div key={s}>{s} <b>
-      {i===3?compact(current?.volume)+' USDT':price([current?.open,current?.high,current?.low][i])}</b></div>)}</div>}
+    {(large || intraday) && <div className="ohlc">{intraday && <strong>{periodLabel(days)}</strong>}{[t('Mở'),t('Cao'),t('Thấp'),t('Giá trị')].map((s,i)=><div key={s}>{s} <b>
+      {i===3?compact(summary?.volume)+' USDT':price([summary?.open,summary?.high,summary?.low][i])}</b></div>)}</div>}
     <div className="studies">
       {averages.map(a=><button key={a.period} aria-pressed={a.enabled}
-        title={t('Trung bình giá đóng cửa')+' · '+a.period+' '+t('ngày')}
+        title={t('Trung bình giá đóng cửa')+' · '+a.period+' '+t(intraday?'giờ':'ngày')}
         onClick={()=>setStudies(a.enabled?studies.filter(p=>p!==a.period):[...studies,a.period])}>
         <i style={{color:a.color}}>{a.enabled&&<Check size={11}/>}</i>
         SMA {a.period} <b>{price(a.values.at(-1))}</b>
       </button>)}
-      <span key={days} className="window-return">{days}{t('N')} <b className={tone(total)}>{pct(total)}</b></span>
+      <span key={days} className="window-return">{intraday
+        ? <b>{rows.filter(Boolean).length}/{rows.length} {t('nến')} · 1H</b>
+        : <>{periodLabel(days)} <b className={tone(total)}>{pct(total)}</b></>}</span>
     </div>
     {rows.some(Boolean)?<div className="price-plot">
-      <Chart label={t('Giá và giá trị giao dịch')+' '+symbol+' '+t('trong')+' '+days+' '+t('ngày. Dùng phím trái và phải để xem từng nến.')}
+      <Chart label={t('Giá và giá trị giao dịch')+' '+symbol+' '+t('trong')+' '+(intraday?days+' · 1H':days+' '+t('ngày. Dùng phím trái và phải để xem từng nến.'))}
         height={large?405:285} points={labels} option={option}/>
       <i className="plot-sweep" aria-hidden="true" key={symbol+'-'+days+'-'+candles}/>
     </div> : <p className="muted">{t('Chưa có nến trong kỳ đã chọn.')}</p>}
-    <div className="chart-meta"><span>{large?t('Ctrl + cuộn để thu phóng'):t('Binance Spot · Nến 1 ngày')}</span>
-      <span>{rows.includes(null)?rows.filter(Boolean).length+' / '+rows.length+' '+t('nến'):dates[0]+' – '+data.release+' UTC'}</span>
+    <div className="chart-meta"><span>{intraday?t('Binance Spot · Nến 1 giờ'):large?t('Ctrl + cuộn để thu phóng'):t('Binance Spot · Nến 1 ngày')}</span>
+      <span>{!intraday && rows.includes(null)?rows.filter(Boolean).length+' / '+rows.length+' '+t('nến'):dates[0]+' – '+end+' UTC'}</span>
     </div>
   </section>
 }

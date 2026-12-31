@@ -12,6 +12,11 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## Chưa phát hành · Biểu đồ giá trong ngày
+
+- Dashboard đọc thêm tối đa 53 nến giờ đã đóng mỗi mã trong cùng bản dữ liệu. Tổng quan và Biểu đồ hiển thị 4H và 1D, có kiểm tra độ phủ trước khi tính lợi suất và giá trị giao dịch. Radar và Dòng tiền thêm mốc 4 giờ.
+- Kiểm thử bằng fixture API và preview local trên desktop và mobile. Chưa triển khai lên AWS. Không đổi DAG, lịch chạy hoặc dữ liệu đã công bố.
+
 ## 2026-12-30 — QuantVision v0.0.1 · AWS Lightsail
 
 - [Dashboard HTTPS](https://quantvision.duckdns.org/) trên Lightsail Mumbai. [Sơ đồ triển khai](docs/diagrams/aws-v0.0.1.svg) và [runbook](infra/aws/README.md). `0.01` trong các mốc P7 trước đây là tên bản thử. Phiên bản phát hành là `v0.0.1`.

@@ -9,6 +9,7 @@ import { Activity, ArrowLeftRight, CandlestickChart, Check, ChevronDown, CircleA
   ChartScatter, ShieldHalf, Grid3X3, ChartPie, ChartNoAxesCombined, Scale, Clock3, Workflow, Server } from 'lucide-react'
 import '@fontsource-variable/inter'
 import './style.css'
+import type { ChartPeriod } from './types'
 import { Overview, Terminal, AssetView } from './MarketView'
 import { Screener, Sectors, Defi, Compare } from './Research'
 import { Orderflow, Options, Radar, Health, Operations } from './Signals'
@@ -301,7 +302,7 @@ function App() {
     setPrefs(next)
   }
   const [chosen,setChosen] = useState(()=>stored('symbol','BTC',v=>typeof v==='string'))
-  const [chartDays,setChartDays] = useState(()=>stored<number>('chartDays',90,v=>[0,7,30,90,180,365].includes(v)))
+  const [chartDays,setChartDays] = useState(()=>stored<ChartPeriod>('chartDays',90,v=>v==='4H'||v==='1D'||[0,7,30,90,180,365].includes(v)))
   const [studies,setStudies] = useState(()=>stored('studies',[7],v=>Array.isArray(v)&&v.every(n=>n===7||n===30)))
   const [candleMode,setCandleMode] = useState(()=>stored<boolean|null>('candleMode',null,v=>typeof v==='boolean'))
   const quickMarker=useSlidingMarker()

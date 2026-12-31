@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { calendar, seriesFor, summarize, volumeDelta, movingAverage, watchlistCSV } from './market'
+import { calendar, seriesFor, summarize, volumeDelta, movingAverage, watchlistCSV, priceWindow, candleRange } from './market'
 import { price, pct } from './format'
 import type { Bar } from './types'
 
@@ -49,4 +49,29 @@ test('day-over-day volume compares the same assets and keeps valid zeroes', () =
   expect(volumeDelta(summarize([start, { ...eth, volume: 0 }]), prev)).toBe(-1)
   expect(volumeDelta(summarize([start]), summarize([start]))).toBeNull()
   expect(summarize([{ ...start, volume: -1 }]).volume).toBeNull()
+})
+
+const hourly_bars = Array.from({length:53},(_,i)=>({
+  symbol:'BTC', bar_ts:new Date(Date.UTC(2026,0,2,1+i-52)).toISOString(),
+  open:100+i,close:101+i,low:98+i,high:102+i,volume:i===52?0:10,
+}))
+const snapshot = {hourly_bars,release:start.day,bars:[start]}
+
+test('4H and 1D use closed UTC hourly slots across midnight and keep SMA warmup separate',()=>{
+  const short=priceWindow(snapshot,'BTC','4H')
+  expect(short.dates).toEqual(['2026-01-01 22:00','2026-01-01 23:00','2026-01-02 00:00','2026-01-02 01:00'])
+  expect(short.end).toBe('2026-01-02 02:00')
+  expect(candleRange(short.history.slice(-4))).toEqual({open:149,low:147,high:154,volume:30,change:153/149-1})
+  const day=priceWindow(snapshot,'BTC','1D')
+  expect(day.dates).toHaveLength(24)
+  expect(movingAverage(day.history.map(b=>b?.close??null),30).at(-24)).toBe(115.5)
+  expect(priceWindow(snapshot,'BTC',7).dates.at(-1)).toBe(start.day)
+})
+
+test('a missing hour leaves a chart gap and withholds window statistics',()=>{
+  const missing=hourly_bars.map((b,i)=>i===52?{...b,symbol:'ETH'}:b)
+  const rows=priceWindow({...snapshot,hourly_bars:missing},'BTC','4H').history.slice(-4)
+  expect(rows.at(-1)).toBeNull()
+  expect(candleRange(rows)).toBeNull()
+  expect(candleRange([null,...hourly_bars.slice(-3)])).toBeNull()
 })

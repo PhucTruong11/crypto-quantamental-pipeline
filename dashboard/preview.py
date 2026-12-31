@@ -48,6 +48,9 @@ def quant_queries(db):
             cross join (select max(bar_date) as last_day from main_gold.fact_price_daily)
             where metric_date between last_day - 89 and last_day
             order by symbol, day limit 9001"""
+    if db.sql("""select 1 from information_schema.tables where table_schema='main_gold'
+                 and table_name='fact_price_1h'""").fetchall():
+        queries["hourly_bars"] = OPTIONAL["hourly_bars"].replace("serving.", "main_gold.")
     return queries
 
 

@@ -39,7 +39,7 @@
 | Airflow và Cosmos | [Task, DAG, retry và lịch bù](airflow_orchestration_design.md) | Vì sao chạy lại DAG ngày cũ chưa chắc lấy lại được snapshot? |
 | Kafka cho batch | [Thiết kế và nghiệm thu](../tasks/batch-kafka-plan.md) | [D sau Serving](kafka_streaming_design.md) khác lab Raw thế nào? [Đo P2](batch-runtime-p2-20261229.md). |
 | Vận hành 24/7 | [AWS và phương án chuyển cloud](deployment.md#aws-live) · [CI](deployment.md#github-và-ci) | Khi nào chuyển máy chủ và khi nào phải quay lại? |
-| Phát triển tiếp | [Roadmap P0–P11](../tasks/roadmap.md) · [Batch + Kafka](../tasks/batch-kafka-plan.md) · [AI/ML Harness](ai_ml_harness.md) | Khi nào đủ bằng chứng để mở cảnh báo, trả lời bằng AI và chạy backtest? |
+| Phát triển tiếp | [Roadmap P0–P11](../tasks/roadmap.md) · [Batch + Kafka](../tasks/batch-kafka-plan.md) · [Bài học từ 5 repo](model_lessons.md) · [Quản trị dữ liệu](../tasks/roadmap.md#governance) · [Quant Research](quant_research.md) · [ML Platform](ai_ml_harness.md#ml-track) · [Vận hành mô hình](ai_ml_harness.md#ml-ops) · [AI Harness](ai_ml_harness.md#ai-track) | Cần kiểm chứng gì trước khi làm Quant, ML rồi mới đến Copilot? |
 
 ## Đọc theo việc đang làm
 

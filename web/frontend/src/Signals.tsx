@@ -66,6 +66,7 @@ export function flowTotals(rows: (Hour | undefined)[]) {
   return { buy, sell, net, share: volume && buy != null ? buy / volume : null }
 }
 
+const flowPeriods = [4, 24, 72, 168]
 const sessions = [
   ['Asia', 'Châu Á', '00–07h'],
   ['Europe', 'Châu Âu', '08–15h'],
@@ -91,8 +92,8 @@ export function Orderflow({ data, symbol, onSymbol }: PageProps) {
         <span className="muted">Binance Spot</span>
       </div>
       <SlidingTabs>
-        {[24, 72, 168].map(n => <button key={n} className={n === hours ? 'active' : ''}
-          aria-pressed={n === hours} onClick={() => setHours(n)}>{n === 168 ? t('7 ngày') : n + ' '+t('giờ')}</button>)}
+        {flowPeriods.map(n => <button key={n} className={n === hours ? 'active' : ''}
+          aria-pressed={n === hours} onClick={() => setHours(n)}>{n === 168 ? t('7 ngày') : n === 24 ? t('1 ngày') : n + ' '+t('giờ')}</button>)}
       </SlidingTabs>
     </div>
     <div className="kpis">
@@ -114,23 +115,25 @@ export function Orderflow({ data, symbol, onSymbol }: PageProps) {
           tooltip: { trigger: 'axis', confine: true },
           legend: { top: 2, data: [t('Mua'), t('Bán'), t('Ròng')] },
           xAxis: { type: 'category', data: slots.map(s => stamp(s.time)),
-            axisLabel: { formatter: (v: string) => hours === 24 ? v.slice(-5) : v.slice(0, 5) + '\n' + v.slice(-5) } },
+            axisLabel: { formatter: (v: string) => hours <= 24 ? v.slice(-5) : v.slice(0, 5) + '\n' + v.slice(-5) } },
           yAxis: { type: 'value', axisLabel: { formatter: (v: number) => compact(v) } },
           series: [
             { name: t('Mua'), type: 'bar', stack: 'volume', data: rows.map(r => bought(r) ?? '-') },
             { name: t('Bán'), type: 'bar', stack: 'volume', data: rows.map(r => r?.sell ?? '-') },
-            { name: t('Ròng'), type: 'line', symbolSize: 5, showSymbol: hours === 24, data: rows.map(r => r?.net ?? '-') },
+            { name: t('Ròng'), type: 'line', symbolSize: 5, showSymbol: hours <= 24, data: rows.map(r => r?.net ?? '-') },
           ],
         }} />}
     </section>
     <section className="panel">
       <div className="panel-head"><h2>{t('Phân bổ theo phiên')}</h2><small className="muted">{t('Chỉ tính giờ có nến · USDT')}</small></div>
       <Table columns={[t('Phiên UTC'), t('Số giờ'), t('Mua'), t('Bán'), t('Tỷ trọng mua'), t('Ròng')]}>
-        {sessions.map(([key, name, time]) => {
+        {sessions.map(([key, name, time], index) => {
+          const expected = slots.filter(s=>Math.floor(new Date(s.time).getUTCHours()/8)===index).length
+          if (!expected) return null
           const group = rows.filter(r => r?.session_name === key)
           const { buy, sell, share, net } = flowTotals(group)
           return <tr key={key}>
-            <td>{t(name)} <span className="muted">{time}</span></td><td>{group.length} / {hours / 3}</td>
+            <td>{t(name)} <span className="muted">{time}</span></td><td>{group.length} / {expected}</td>
             <td>{compact(buy)}</td><td>{compact(sell)}</td>
             <td><span className="signal-inline">
               {share != null && <progress className="signal-share" aria-hidden value={share} max={1} />}{percent(share)}
@@ -323,8 +326,8 @@ function RadarCharts({data:{baseline,flow=[]},symbol,onSymbol}: RadarProps) {
             {baseline.map(r=><option key={r.symbol} value={r.symbol}>{r.symbol} / USDT</option>)}
           </select>
         </div>
-        <SlidingTabs>{[24,72,168].map(n=><button key={n} className={hours===n?'active':''}
-          aria-pressed={hours===n} onClick={()=>setHours(n)}>{n===168?t('7 ngày'):n+'H'}</button>)}</SlidingTabs>
+        <SlidingTabs>{flowPeriods.map(n=><button key={n} className={hours===n?'active':''}
+          aria-pressed={hours===n} onClick={()=>setHours(n)}>{n===168?t('7 ngày'):n===24?'1D':n+'H'}</button>)}</SlidingTabs>
       </div>
       <div className="signal-controls">
         <div className="radar-value">
@@ -342,10 +345,10 @@ function RadarCharts({data:{baseline,flow=[]},symbol,onSymbol}: RadarProps) {
         option={{
           grid:{...grid,top:22},tooltip:{trigger:'axis',confine:true,valueFormatter:v=>typeof v==='number'?format(v):'—'},
           xAxis:{type:'category',data:slots.map(s=>stamp(s.time)),boundaryGap:net,
-            axisLabel:{hideOverlap:true,formatter:(v:string)=>hours===24?v.slice(-5):v.slice(0,5)+'\n'+v.slice(-5)}},
+            axisLabel:{hideOverlap:true,formatter:(v:string)=>hours<=24?v.slice(-5):v.slice(0,5)+'\n'+v.slice(-5)}},
           yAxis:{type:'value',scale:!net,splitNumber:4,axisLabel:{formatter:(v:number)=>net?compact(v):v+'%'}},
           series:net?[{type:'bar',name:label,data:values.map(v=>v==null?'-':{value:v,itemStyle:{color:v>=0?up:down}})}]:
-            [{type:'line',name:label,color:up,showSymbol:hours===24,symbolSize:5,data:values,
+            [{type:'line',name:label,color:up,showSymbol:hours<=24,symbolSize:5,data:values,
               areaStyle:{color:{type:'linear',x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color:up},{offset:1,color:'transparent'}]},opacity:.22}},
              ...(ref==null?[]:[{type:'line' as const,name:t('Trung bình 7 ngày'),color:text,showSymbol:false,
                lineStyle:{type:'dashed' as const,width:1},data:slots.map(()=>ref*100)}])],

@@ -123,6 +123,31 @@ Local chỉ bật giám sát khi đo tải hoặc chẩn đoán. Trên VM, bộ 
 
 Ở lần nghiệm thu P7, ba container giám sát dùng khoảng 274 MiB. Số này chưa gồm collector trên host. Không suy ra RAM toàn máy từ panel chỉ theo dõi một nhóm container. Cần thử cảnh báo khi mất nguồn và đo lại sau 72 giờ.
 
+<a id="research-budget"></a>
+### Phân bổ tài nguyên cho các bản nghiên cứu
+
+Trước khi thêm tải nghiên cứu, hoàn thành [kiểm chứng vận hành và quản trị dữ liệu](../tasks/roadmap.md#versions). Tách quyền đọc Serving khỏi quyền replay và khôi phục. Chỉ dùng bản sao cô lập để diễn tập mất dữ liệu. Thử chuyển lại image cũ và kiểm tính tương thích của schema trước khi tự động hóa triển khai.
+
+Mục tiêu cần đo trước khi mở tính năng theo [roadmap](../tasks/roadmap.md#versions). AWS v0.0.1 tiếp tục chạy batch và web. [Backtest](quant_research.md), dựng tập lịch sử, huấn luyện, MLflow và dự báo thử chạy ở máy nghiên cứu. Không cần broker, Feast hay máy chủ LLM trên Lightsail cho giai đoạn này.
+
+| Hạng mục trên VM | Dự trù MiB |
+|---|---:|
+| Hệ điều hành và Docker | 500 |
+| Airflow | 900 |
+| Hai PostgreSQL | 400 |
+| Web và Caddy | 300 |
+| Giám sát | 350 |
+| RAM tăng thêm của Copilot dùng LLM API | 150 |
+| Một batch hoặc một lượt suy luận nhẹ | 950 |
+| Dự phòng | 546 |
+| **Tổng ngân sách giả định** | **4.096** |
+
+Kiểm RAM thực tế hệ điều hành nhận được trước khi áp dụng. Không coi các con số này là giới hạn Compose hay kết quả benchmark.
+
+1. Đo mốc nền với web và giám sát bật, ghi riêng Hourly, Daily và khi nghỉ. Lặp lại cùng dữ liệu, mức tải, trạng thái cache và thời gian đo khi thêm từng tính năng.
+2. Theo dõi RAM toàn máy, swap, OOM, CPU burst, thời gian DAG, độ mới, p95 HTTP 200 và 304, tỷ lệ 5xx và chi phí LLM. Không chạy inference đồng thời với batch nặng trong lần thử đầu.
+3. Chặn phát hành nếu mất phần dự phòng, có OOM, trễ kỳ dữ liệu hoặc vượt ngưỡng độ trễ và chi phí đã chốt trước thử nghiệm. Tắt Copilot riêng hoặc chuyển inference về máy nghiên cứu. Đối chiếu lại web và Serving sau khi tắt.
+
 ### Ngân sách dự kiến
 
 Dùng [giá Lightsail](https://aws.amazon.com/lightsail/pricing/) 24 USD/tháng làm giả định cho máy 4 GB. Dành riêng 3–6 USD/tháng cho snapshot, log và lưu lượng. Kiểm region, thuế, hạn mức, giá thực tế và quyền áp dụng credit trước khi tạo máy. Không bao gồm tên miền hay dịch vụ ML.

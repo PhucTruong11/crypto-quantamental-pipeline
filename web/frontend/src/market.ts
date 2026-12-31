@@ -1,4 +1,4 @@
-import type { Bar, Snapshot } from './types'
+import type { Bar, Snapshot, ChartPeriod, Candle } from './types'
 
 export const csvColumns = {
   open:['open_usdt','Mở cửa'], high:['high_usdt','Cao nhất'],
@@ -32,6 +32,32 @@ export function flowWindow(flow: NonNullable<Snapshot['flow']>, symbol: string, 
     const timestamp = latest - (hours - 1 - i) * 3_600_000
     return { time: new Date(timestamp).toISOString(), row: index.get(timestamp) }
   })
+}
+
+// Hourly windows follow the market clock, even if the selected symbol missed its last bar.
+export function priceWindow(data:Pick<Snapshot,'release'|'bars'|'hourly_bars'|'flow'>, symbol:string, period:ChartPeriod) {
+  if(typeof period==='number') {
+    const dates=calendar(data.release,period+29)
+    const history=seriesFor(data.bars,symbol,dates)
+    return {history, dates:dates.slice(-period-1), end:data.release, dailyChange:history.at(-1)?.change_1d}
+  }
+  const hours=period==='4H'?4:24
+  const prices=data.hourly_bars ?? []
+  const last=Math.max(...prices.map(b=>Date.parse(b.bar_ts)),...(data.flow??[]).map(b=>Date.parse(b.bar_ts)))
+  const index=new Map(prices.filter(b=>b.symbol===symbol).map(b=>[Date.parse(b.bar_ts),b]))
+  const stamp=(time:number)=>new Date(time).toISOString().slice(0,16).replace('T',' ')
+  const times=Array.from({length:hours+29},(_,i)=>last-(hours+28-i)*3600000)
+  return {history:times.map(time=>index.get(time)??null), dates:times.slice(-hours).map(stamp),
+    end:stamp(last+3600000),dailyChange:null}
+}
+
+export function candleRange(rows:(Candle|null)[]) {
+  const bars=rows.filter(b=>b!==null)
+  if(!bars.length || bars.length!==rows.length) return null
+  const open=bars[0].open
+  return {open, high:Math.max(...bars.map(b=>b.high)), low:Math.min(...bars.map(b=>b.low)),
+    volume:bars.every(b=>b.volume!=null)?bars.reduce((sum,b)=>sum+b.volume!,0):null,
+    change:open>0?bars.at(-1)!.close/open-1:null}
 }
 
 // Return periods need one extra closing price. CSV and coverage count candles.

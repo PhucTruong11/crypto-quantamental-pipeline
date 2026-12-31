@@ -44,6 +44,7 @@ Một máy **Lightsail tại Mumbai** chạy Ubuntu 24.04, 2 vCPU, 4 GB RAM và 
 | Dòng giao dịch mua chủ động tập trung ở đâu và khi nào? | Tính `taker_buy_ratio`, giá trị giao dịch trung bình từ quote volume/trade count và nhóm giờ UTC theo phiên Á–Âu–Mỹ. | `feature_orderflow_1h` |
 | Tài sản nào nổi bật trong cùng nhóm ngành? | Xếp hạng percentile theo momentum, taker flow, liquidity, low volatility, fees và Fee/TVL. Trả kèm `data_completeness` và trạng thái `RANKED`, `PARTIAL`, `NOT_RANKABLE`. | `screener_score` |
 | Số liệu đang xem mới đến đâu và đáng tin cậy đến mức nào? | Theo dõi freshness, khoảng thiếu, khóa trùng, mã stale, đối soát nến `1h`/`1d` và Binance/OKX. | `pipeline_health`, màn hình Data Quality & Pipeline Ops |
+| Giá thay đổi thế nào trong 4 giờ hoặc 1 ngày gần nhất? | [Biểu đồ 4H và 1D](web/README.md#đọc-dashboard) dùng 4 hoặc 24 nến giờ đã đóng. Có trên bản mã mới khi nguồn cấp giá giờ. | `fact_price_1h` |
 | Mã nào đủ mức nền 7 ngày? | Radar so số nến giờ có dữ liệu với cửa sổ 168 giờ, kèm tỷ trọng mua. | `asset_baseline_7d` |
 
 Danh mục trong [seed](dbt/seeds/dim_asset_universe.csv) gồm Layer1, Layer2, DeFi, Infrastructure và Payments/Meme. Các chỉ tiêu TVL, phí và doanh thu được áp dụng theo đặc điểm từng tài sản. Giá trị thiếu được giữ cùng lý do và độ phủ để người xem diễn giải kết quả. Thiết kế screener và các câu hỏi nghiệp vụ chi tiết nằm trong [tài liệu yêu cầu](docs/requirements.md).
@@ -404,12 +405,15 @@ Poster 06 dùng tên thiết kế cũ 0.01 và có cả phương án mở rộng
 
 | Phiên bản | Ưu tiên |
 |---|---|
-| v0.0.2 | Theo dõi 72 giờ, thử phục hồi từ S3, kiểm tra cảnh báo và tốc độ web |
-| v0.1.0 | Phân tích nhân tố, rủi ro và backtest theo thời gian |
-| v0.2.0 | MLflow, quản lý phiên bản mô hình và theo dõi sai số |
-| v0.3.0 | AI Harness truy vấn dữ liệu theo quyền đọc, dẫn nguồn và kiểm soát chi phí |
+| v0.0.2 | Kiểm chứng AWS 72 giờ, phục hồi S3, cảnh báo, độ phủ lịch sử và thử GHCR |
+| v0.0.3 | [Quản trị dữ liệu](tasks/roadmap.md#governance) · Theo dõi từng task, replay theo mã và khoảng UTC, catalog, lineage và kiểm định |
+| v0.1.0 | [Quant Research](docs/quant_research.md) · Kiểm dữ liệu theo thời điểm, phân tích nhân tố, backtest sau phí và rủi ro |
+| v0.2.0 | [ML Platform](docs/ai_ml_harness.md#ml-track) · Dự báo lợi suất 24 giờ, MLflow và đánh giá ngoài mẫu |
+| v0.2.1 | [Vận hành mô hình](docs/ai_ml_harness.md#ml-ops) · Thử dự báo theo lô, kiểm sai số, drift và rollback nếu có ứng viên đạt |
+| v0.3.0 | [AI Harness](docs/ai_ml_harness.md#ai-track) · Copilot chỉ đọc, trả lời có nguồn và kiểm soát chi phí |
+| v0.4.0 | Đánh giá Kafka sau Serving khi nhiều ứng dụng cần xử lý và phát lại sự kiện độc lập |
 
-Xem [tiêu chí nghiệm thu mỗi phiên bản](tasks/roadmap.md#versions) và [thiết kế ML và AI](docs/ai_ml_harness.md).
+Dùng [hợp đồng dữ liệu chung](docs/ai_ml_harness.md#shared-contract) để kiểm chứng Quant và ML trước khi phát triển Copilot. Nếu chưa có mô hình đạt yêu cầu, Copilot vẫn có thể tra cứu dữ liệu đã công bố. Xem [roadmap và tiêu chí nghiệm thu](tasks/roadmap.md#versions).
 
 ## Cấu trúc và điểm bắt đầu
 

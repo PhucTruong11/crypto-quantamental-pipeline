@@ -29,6 +29,26 @@ def snapshot():
     }
 
 
+def test_hourly_prices_bound_warmup_exclude_open_and_validate_keys(snapshot):
+    with duckdb.connect() as db:
+        db.execute("create schema main_gold")
+        db.execute("""
+            create table main_gold.fact_price_1h as
+            select 'BTC' as symbol, ts as bar_ts, ts + interval '1 hour' as close_time,
+                   10 as open, 12 as high, 9 as low, 11 as close, 0 as quote_asset_volume
+            from generate_series(date_trunc('hour', now()) - interval '60 hours',
+                                 date_trunc('hour', now()), interval '1 hour') as hours(ts)
+        """)
+        rows = db.sql(quant_queries(db)["hourly_bars"]).fetchall()
+        assert len(rows) == 53
+        assert rows[-1][1] == db.execute("select max(bar_ts) - interval '1 hour' from main_gold.fact_price_1h").fetchone()[0]
+        assert rows[-1][-1] == 0
+    bar = {"symbol": "BTC", "bar_ts": rows[-1][1].isoformat()}
+    assert validate({**snapshot, "hourly_bars": [bar]})
+    with pytest.raises(ValueError, match="duplicate key"):
+        validate({**snapshot, "hourly_bars": [bar, bar]})
+
+
 def test_preview_separates_newer_defi_from_scoring(tmp_path, snapshot):
     for key in QUERIES:
         pq.write_table(pa.Table.from_pylist(snapshot[key]), tmp_path / f"{key}.parquet")

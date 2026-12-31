@@ -30,10 +30,23 @@ test('options keep the selected expiry and currency, legacy pulse opens hourly r
   await expect(page.getByRole('heading',{name:'Đường cơ sở 7 ngày · 1H'})).toBeVisible()
   const chart=page.locator('.radar-trend')
   await chart.getByLabel('Cặp giao dịch').selectOption('ETH')
+  await chart.getByRole('button',{name:'4H',exact:true}).click()
+  await expect(chart.getByRole('button',{name:'4H',exact:true})).toHaveAttribute('aria-pressed','true')
+  await chart.getByRole('button',{name:'1D',exact:true}).click()
   await chart.getByRole('button',{name:'72H'}).click()
   await chart.getByRole('button',{name:'Dòng tiền ròng'}).click()
   await expect(chart.getByRole('img',{name:'ETH · Dòng tiền ròng · 1H'})).toBeVisible()
   await expect(page.locator('.page table')).toBeVisible()
+})
+
+test('four-hour flow counts only the hours inside each UTC session',async({page})=>{
+  await page.goto('/#flow')
+  const flow=page.locator('.signals')
+  await flow.getByRole('button',{name:'4 giờ',exact:true}).click()
+  const counts=flow.locator('table').first().locator('tbody tr td:nth-child(2)')
+  await expect(counts.first()).toBeVisible()
+  const expected=(await counts.allTextContents()).map(value=>Number(value.split('/')[1]))
+  expect(expected.reduce((a,b)=>a+b,0)).toBe(4)
 })
 
 test('system shows both write paths and historical P5 costs',async({page})=>{

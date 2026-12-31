@@ -141,6 +141,10 @@ def test_reader_revalidates_all_scopes_and_unversioned_options():
     active[1]["published_seq"] += 1
     updated, rows = data.read_versioned_serving(connection, previous)
     assert updated != previous and rows and queried
+    assert "hourly_bars" not in rows
+    tables.append("fact_price_1h")
+    updated, rows = data.read_versioned_serving(connection, updated)
+    assert "hourly_bars" in rows and data.OPTIONAL["hourly_bars"] in queried
     tables.append("option_chain")
     assert data.read_versioned_serving(connection, updated)[0] is None
     assert data.OPTIONAL["options"] in queried

@@ -13,17 +13,51 @@ Các mốc P mô tả hạ tầng và các mốc S mô tả công việc nghiên
 |---|---|---|
 | **v0.0.1 · Đã phát hành** | Lightsail, Airflow/Cosmos, dbt, PostgreSQL Serving, dashboard HTTPS, giám sát và công cụ sao lưu | [Nghiệm thu P7 và kiểm tra công khai](../HISTORY.md). Tiếp tục kiểm tra độ bền ở v0.0.2 |
 | **v0.0.2 · Ổn định vận hành** | Đo 72 giờ liên tục, theo dõi chi phí, cải thiện tải trang, cảnh báo và phục hồi | Checklist bên dưới có số đo và bằng chứng khôi phục |
+| **v0.0.3 · Quản trị dữ liệu** | Theo dõi từng task, replay có giới hạn, catalog, lineage và kiểm định | [G1–G10](#governance) tái hiện lỗi, phục hồi và truy vết từ dashboard về nguồn |
 | **v0.1.0 · Quant Research** | Backtest, phân tích nhân tố, tối ưu danh mục, rủi ro và phân loại trạng thái thị trường | Đánh giá walk-forward có phí và trượt giá, so với BTC và danh mục đều trọng số. Dữ liệu đến sau không thay kết quả quá khứ |
-| **v0.2.0 · ML Platform** | Tạo đặc trưng theo thời điểm, MLflow tracking và registry, đánh giá mô hình, theo dõi drift | Tái lập từ phiên bản dữ liệu, mã và tham số. Đánh giá ngoài mẫu, chạy dự báo song song và thử rollback trước khi đưa lên web |
+| **v0.2.0 · ML Platform** | Đặc trưng theo thời điểm, dự báo 24 giờ, MLflow tracking và registry | Tái lập dự báo và so ngoài mẫu. Lưu báo cáo cả khi chưa vượt đối chứng |
+| **v0.2.1 · Vận hành mô hình** | Dự báo thử theo lô, giám sát, rollback và ML Insights | Chỉ xuất kết quả đã duyệt. Tắt model không ảnh hưởng dashboard |
 | **v0.3.0 · AI Harness** | Trợ lý nghiên cứu, chất lượng dữ liệu, phân tích Quant và mô hình. Gọi LLM qua API, công cụ chỉ đọc, bộ nhớ theo phiên | Bộ câu hỏi chuẩn kiểm nguồn, cutoff, quyền, độ đúng và chi phí. Từ chối khi thiếu dữ liệu. Tắt AI không ảnh hưởng pipeline |
+| **v0.4.0 · Sự kiện, có điều kiện** | Kafka sau Serving, Claim-Check chọn lọc, thông báo và báo cáo định kỳ | Chỉ cân nhắc khi có ít nhất ba consumer độc lập cần retry và replay, cách hiện tại gặp giới hạn và máy đích đủ tài nguyên |
 
 ### Checklist v0.0.2
 
-- [ ] Theo dõi mỗi kỳ Hourly, Daily, History, Maintenance và Watchdog trong 72 giờ. Đối chiếu watermark, độ mới và release. Điều tra các lần Daily và Platform Check thất bại trước đó.
-- [ ] Đo CPU burst, RAM toàn máy, dung lượng đĩa và chi phí. Kiểm tra hai khuyến nghị Lightsail, quyền IAM cho backup, firewall và quyền truy cập bucket.
-- [ ] Xác minh lịch sao lưu ngoài VM. Phục hồi gói tải từ S3 trên đích sạch, kiểm manifest, checksum, khóa và quyền reader. Mục tiêu RPO ≤ 24 giờ, RTO ≤ 4 giờ.
-- [ ] Sửa thang phần trăm 5xx trên Grafana. Thử cảnh báo mất nguồn, dữ liệu trễ và phục hồi qua Telegram hoặc Discord.
-- [ ] Đo p50/p95 khi cache trống và sau khi nạp, tách HTTP 200 và 304. So sánh trước/sau trên cùng cấu hình và kiểm web nhận release mới.
+- [ ] P8.1 · Theo dõi mỗi kỳ Hourly, Daily, History, Maintenance và Watchdog trong 72 giờ. So watermark, độ mới và release. Điều tra lỗi Daily và Platform Check trước đó. Ghi CPU burst, RAM toàn máy, đĩa và chi phí.
+- [ ] P8.2 · Kiểm tra hai khuyến nghị Lightsail, quyền IAM cho backup, firewall và quyền truy cập bucket.
+- [ ] P8.3 · Xác minh lịch sao lưu ngoài VM bằng thời điểm và checksum của từng gói trên S3. Kiểm khả năng phát hiện một kỳ bị thiếu.
+- [ ] P8.4 · Ba đợt phục hồi trực tiếp từ S3 trên đích cô lập, tắt lịch. Lần 1 tải gói mới nhất về máy trống. Lần 2 dựng lại trên Linux 4 GB, 2 CPU. Lần 3 làm hỏng bản sao để kiểm tra từ chối và tải gói tốt trước đó. Mỗi lần ghi RPO thực tế theo nguồn và RTO tới khi web đọc đúng bản. Mục tiêu ≤ 24 giờ và ≤ 4 giờ. Đối soát manifest, checksum, lake, watermark, con trỏ, khóa và quyền reader.
+- [ ] P8.5 · Sửa thang phần trăm 5xx trên Grafana. Thử gửi cảnh báo qua Alertmanager tới Telegram khi trễ nguồn, thiếu metric, lỗi DAG hoặc trễ backup. Gom trùng, kèm hướng dẫn xử lý và thông báo hết lỗi. Thử kiểm tra HTTPS từ ngoài VM để phát hiện cả khi máy giám sát dừng.
+- [ ] P8.6 · Đo p50/p95 khi cache trống và sau khi nạp, tách HTTP 200 và 304. So sánh trước/sau trên cùng cấu hình và kiểm web nhận release mới.
+- [ ] P8.7 · CI kiểm test, hợp đồng dữ liệu, migration và bí mật. Build image runtime, web, Airflow một lần, thử GHCR theo digest. CD thử trên môi trường riêng, kiểm tương thích ngược rồi duyệt thủ công trước AWS. Kiểm HTTPS, release và freshness sau deploy. Diễn tập quay lại digest cũ, kiểm phương án phục hồi schema trước migration.
+- [ ] P8.8 · Kiểm tra cửa sổ thực tế từng nguồn AWS theo mã. Đếm giờ thiếu, trùng khóa, ngày có snapshot thực thu và bản sửa muộn. Tách giới hạn API dashboard khỏi độ phủ có thể replay.
+
+<a id="governance"></a>
+### v0.0.3 · Theo dõi ingestion, replay và quản trị dữ liệu
+
+Bắt đầu bằng một ca BTC/USDT trên Binance 1H. Dùng fixture thiếu một giờ giữa chuỗi, bản sửa đến trễ và lỗi sau ghi Bronze. Khi đối soát được mới mở rộng sang Daily, OKX và DeFiLlama. Tận dụng metadata hiện có của Airflow, dbt và Serving trước khi cân nhắc dịch vụ mới.
+
+| Mốc | Việc cần làm | Nghiệm thu |
+|---|---|---|
+| G1 | Liên kết DAG run, task, lần thử, nguồn, tập dữ liệu, mã và khoảng UTC `[start, end)` | Tra ngược được từ release tới đúng lần nạp và manifest |
+| G2 | Ghi nối tiếp trạng thái chờ, chạy, thành công, lỗi và bỏ qua. Ghi thời gian, số dòng, mã lỗi và watermark trước/sau | Phát hiện tác vụ treo, retry giữ nguyên dấu vết lần lỗi và không đếm đôi số dòng |
+| G3 | Lập kế hoạch replay theo nguồn, mã và cửa sổ. Ưu tiên Raw, ghi rõ khi cần gọi API | Chạy thử chỉ liệt kê khóa thiếu, bản sửa, giới hạn và phạm vi bị ảnh hưởng. Chặn khoảng ngoài phạm vi đã duyệt |
+| G4 | Khóa một writer, dựng lại partition và các chỉ số phụ thuộc đến hết cửa sổ lookback liên quan | Retry sau lỗi và replay hai lần cho cùng khóa, giá và checksum. Watermark không lùi, con trỏ Serving chỉ đổi sau kiểm định |
+| G5 | Lập danh mục từ dbt artifacts và cấu hình nguồn, ghi chủ sở hữu, grain, khóa, đơn vị, SLA và phiên bản schema | Mỗi trường công bố có nguồn và định nghĩa. CI phát hiện đổi schema làm hỏng consumer |
+| G6 | Lần theo nguồn → Bronze → Silver → Gold → Serving → widget | Truy được một nến, một nhân tố và một snapshot DeFi đến đúng phiên bản. Phân biệt snapshot thực thu với lịch sử dựng lại |
+| G7 | Kiểm khóa trùng, nến chưa đóng, OHLC sai, độ phủ và độ mới theo nguồn | Lỗi nghiêm trọng chặn công bố và giữ bản tốt trước. Cảnh báo lệch sàn có mẫu, ngưỡng, người xử lý và hạn rà soát |
+| G8 | Đối soát độc lập theo khóa, thời gian sự kiện, thời điểm nạp và thời điểm khả dụng | Phân biệt thiếu, 0 và không áp dụng. Bản sửa sau T không được làm đổi dữ liệu đầu vào tại T |
+| G9 | Hiển thị trạng thái, độ phủ, lỗi và phạm vi ảnh hưởng trên trang System chỉ đọc | Từ giờ bị thiếu tìm được task lỗi và lần phục hồi. Không lộ log thô hoặc quyền ghi trên web |
+| G10 | Diễn tập xuyên suốt lỗi → cảnh báo → replay → kiểm định → công bố → xác nhận phục hồi | So bản trước và sau theo khóa, kiểm cả mã ngoài phạm vi và cache web. Lưu bằng chứng và thời gian xử lý |
+
+### Kế hoạch bàn giao sau quản trị dữ liệu
+
+| Thứ tự | Công việc | Bằng chứng để chuyển bước |
+|---|---|---|
+| 1 · S4 | [Q1–Q4 rồi Q5–Q8](../docs/quant_research.md) | Kiểm ca 4/6 nhân tố, dữ liệu sửa muộn, phí, trượt giá, so benchmark và tái lập báo cáo |
+| 2 · S5 | [M1–M7](../docs/ai_ml_harness.md#ml-track) trên CPU riêng | So Ridge với và không có dòng tiền trên cùng tập ngoài mẫu. Lưu quyết định duyệt hoặc dừng cùng số đo |
+| 3 · S6 | [M8–M10](../docs/ai_ml_harness.md#ml-ops) khi có ứng viên đạt | Chạy thử tách khỏi xếp hạng, kiểm drift, sai số, tải máy và rollback. Nếu M6 không đạt thì bỏ qua dự báo và H6 |
+| 4 · S3 | [H0–H5](../docs/ai_ml_harness.md#ai-track) sau đánh giá ML. H6 chỉ đọc dự báo đã duyệt, H7 tùy nhu cầu | Dùng [ma trận từ 5 repo](../docs/model_lessons.md) so câu trả lời theo mẫu và API. Kiểm quyền, nguồn, p95 và chi phí mỗi câu đúng. Hết ngân sách vẫn tra cứu được |
+| 5 · v0.4.0 | Thử lại [P6.3](../docs/kafka_streaming_design.md) nếu cần phân phối sự kiện | Replay không nhân đôi báo cáo hoặc dự báo. Kiểm DLQ và rollback, tắt relay khi ảnh hưởng batch |
 
 ## Thứ tự triển khai hạ tầng
 
@@ -41,7 +75,7 @@ Các mốc P mô tả hạ tầng và các mốc S mô tả công việc nghiên
 | P6.3 · Kafka sau Serving | [Event + Claim-Check chọn lọc](../docs/kafka_streaming_design.md) cho các release mới. Giữ nguyên ingestion và DuckDB | Đã đo A/B trên hai cụm cô lập (`quant-p63a` vs `quant-p63b`, `30/12/2026`): `13/13` view khớp, `186 FRESH`, `0` Parquet cho Hourly/Ops (`pg_release`), `4,39 MiB` Daily + `0,22 MiB` History (`claim_check`), DLQ `history` replay về `TOTAL-LAG = 0`, broker `+163–170 MiB` RAM (`2,4–3,7` CPU-giây cho `broker+events`). Giữ broker tắt mặc định |
 | P7 · AWS v0.0.1 | Lightsail Linux 4 GB, 2 vCPU, không Harness | **Đã triển khai & nghiệm thu thực tế trên AWS Lightsail Mumbai (`ap-south-1a`, `30/12/2026`):** `9/9` container + `systemd` collector (`~888 MiB` RAM nghỉ, giám sát `~274 MiB <= 350 MiB`, `0` OOM), `platform_check` (`63,6 s`), `daily`/`hourly` (`129,2 s`)/`history` đều PASS, đủ `4/4` scope Serving (`186 FRESH`, `14 NOT_CONFIGURED`), `/api/dashboard` `2,78 s` cold / `2,64 ms` ETag `304`, Backup DR `127 MB` (`1.889` tệp + `warehouse.dump`) verified SHA-256, cổng quản trị khóa `127.0.0.1` (SSH tunnel) và đã đặt AWS Budgets (`30 USD/tháng` + `Zero-Spend`). Lúc nghiệm thu ban đầu scheduler tắt. P8 sau đó đã mở lịch trên AWS. |
 | P8 · Vận hành | HTTPS, lịch tự động, giám sát và sao lưu ngoài VM | Đã có HTTPS và các lượt chạy theo lịch. Hoàn tất kiểm chứng 72 giờ và phục hồi S3 ở v0.0.2. |
-| P9 · AI/ML | [Hai nhánh song song](../docs/ai_ml_harness.md) sau khi có hợp đồng dữ liệu. Copilot đọc Serving, ML nghiên cứu ngoại tuyến | Phát hành độc lập. Chỉ ghép dự báo có phiên bản đã nghiệm thu. [Chưa cần CDC](../docs/kafka_streaming_design.md#quyết-định-cdc-cho-aws-001). |
+| P9 · AI/ML | [Quant → ML → AI](../docs/ai_ml_harness.md) sau khi có hợp đồng dữ liệu. Copilot đọc Serving, ML nghiên cứu ngoại tuyến | Phát hành độc lập. Chỉ ghép dự báo có phiên bản đã nghiệm thu. [Chưa cần CDC](../docs/kafka_streaming_design.md#quyết-định-cdc-cho-aws-v001). |
 | P10 · Di chuyển | Từ tháng 4 chuẩn bị OCI A1, thử image ARM64 và khôi phục trên bản sao | Ưu tiên hạn credit hơn thứ tự nghiên cứu. Chỉ một writer. Đối soát trước khi chuyển. |
 | P11 · Dài hạn | Đo lại trên Oracle, đặt hạn mức, kiểm tra phục hồi | Xem xét Iceberg, Trino khi có nhu cầu thật về lưu trữ và truy vấn. |
 
@@ -85,33 +119,35 @@ Hai cảnh báo vẫn mở theo chủ đích (`severity=warn`) để minh bạch
 
 ## 2. Thứ tự thực hiện và phụ thuộc
 
-**Quy ước.** S0–S7 dưới đây là các mốc sản phẩm riêng. P3.1–P3.3 hạ tầng ở trên đi trước staging. Các tuần/tháng là ước lượng, không phải lịch chạy.
+Các mã S giữ nguyên để tra cứu tài liệu cũ. Q/M/H là đầu việc từng nhánh. Xem thứ tự phát hành ở [bảng phiên bản](#versions).
 
 | Mốc dự kiến | Bàn giao | Điều kiện chuyển bước |
 |---|---|---|
-| S0 · Tuần 1 | Đối soát cùng cutoff UTC, đo dung lượng, thử restore, bắt đầu lưu phiên bản để [replay](plan.md) | Khôi phục riêng lake, state và Serving, so khóa, checksum, watermark và con trỏ. Ghi rõ khoảng nào thiếu bằng chứng lịch sử |
-| S1 · Tuần 2–3 | [Kafka sau Serving](../docs/kafka_streaming_design.md) | Fixture publish/rollback, replay và phục hồi khi relay gián đoạn |
-| S2 · v0.0.1–v0.0.2 | [AWS](../docs/deployment.md#aws-live) | Đã triển khai. Kiểm tra phục hồi và chi phí thực tế |
-| S3 · v0.3.0 | Copilot đọc Serving, bộ câu hỏi có đáp án chuẩn | Đạt kiểm quyền, nguồn, độ chính xác và hạn mức chi phí. Nếu chưa đạt, giữ truy vấn mẫu nội bộ |
+| S0 · Nền dữ liệu | Đối soát cùng cutoff UTC, đo dung lượng, thử restore, bắt đầu lưu phiên bản để [replay](plan.md) | Khôi phục riêng lake, state và Serving, so khóa, checksum, watermark và con trỏ. Ghi rõ khoảng nào thiếu bằng chứng lịch sử |
+| S1 · Lab P6.3 | [Kafka sau Serving](../docs/kafka_streaming_design.md) | Fixture publish/rollback, replay và phục hồi khi relay gián đoạn |
+| S2 · v0.0.1–v0.0.3 | [AWS](../docs/deployment.md#aws-live) | Đã triển khai. Kiểm tra phục hồi và chi phí thực tế và hoàn thành G1–G10 |
 | S4 · v0.1.0 | Research Lab, báo cáo độ phủ và giá trị dự báo của từng nhân tố | Thêm bản sửa tương lai không đổi kết quả quá khứ. Chốt tập mã, thời điểm khả dụng và baseline trước khi mở tập test |
 | S5 nghiên cứu · v0.2.0 | Thử dự báo 24h qua nhiều cửa sổ thời gian | Tái lập được từng lần thử và so với baseline ngoài mẫu sau phí. Kết quả yếu vẫn lưu báo cáo |
-| S6 · v0.2.0 | Chạy dự báo song song để quan sát, theo dõi dữ liệu và sai số | Chỉ đưa model đạt tiêu chí đã chốt sang chạy thử. Thử quay về bản trước và tắt dự báo độc lập với dashboard |
+| S6 · v0.2.1 | Chạy dự báo song song để quan sát, theo dõi dữ liệu và sai số | Chỉ đưa model đạt tiêu chí đã chốt sang chạy thử. Thử quay về bản trước và tắt dự báo độc lập với dashboard |
+| S3 · v0.3.0 | Copilot đọc Serving, bộ câu hỏi có đáp án chuẩn | Đạt kiểm quyền, nguồn, độ chính xác và hạn mức chi phí. Nếu chưa đạt, giữ truy vấn mẫu nội bộ |
 | S7 · Trước hạn credit | Diễn tập chuyển GCP hoặc OCI | Đối soát khóa, chỉ một writer, kiểm rollback |
 
 ```mermaid
 flowchart LR
-    A["S0 · Phục hồi và phiên bản"] --> B["S1 · Đánh giá P5 hạ tầng"]
-    A --> C["S2 · AWS batch và web"]
-    B -.->|Thử nghiệm riêng| C
-    C --> D["S3 · Copilot đọc Serving"]
-    A -->|Replay đúng thời điểm| E["S4 · Nghiên cứu nhân tố"]
-    E --> F["S5 · ML ngoại tuyến"] --> G["S6 · Chạy thử model"]
-    C --> G
-    B --> H["S7 · Diễn tập chuyển cloud"]
-    D --> H
+    A["S0 · Phục hồi và phiên bản"] --> B["P9.0 · Hợp đồng chung"]
+    C["S2 · AWS và kiểm chứng P8"] --> L["G1–G10 · Quản trị dữ liệu"] --> B
+    G --> D["S3 · H0 đến H5, Copilot"]
+    B --> E["S4 · Quant Research"]
+    E -->|Q1 đến Q8 đạt| F["S5 · ML ngoại tuyến"]
+    F -->|Đạt| G["S6 · Chạy thử và duyệt dự báo"]
+    F -->|Dừng ở báo cáo| D
+    D -->|Có dự báo đã duyệt| I["H6 · Giải thích dự báo"]
+    G -.->|Cung cấp dự báo| I
+    C --> H["S7 · Diễn tập trước hạn credit"]
+    J["S1 · Kafka lab"] -.-> K["v0.4.0 · Nếu đủ nhu cầu"]
 ```
 
-S3 có thể thử bằng fixture ngay khi hợp đồng Serving ổn định. S4–S5 cần bằng chứng dữ liệu đã có tại thời điểm ra quyết định. Cloud giúp tích lũy bằng chứng từ ngày bắt đầu chạy. Các khoảng thiếu trước đó vẫn phải được công bố.
+S3 bắt đầu sau khi có quyết định về ML. S4–S5 cần bằng chứng dữ liệu đã có tại thời điểm ra quyết định. Cloud giúp tích lũy bằng chứng từ ngày bắt đầu chạy. Các khoảng thiếu trước đó vẫn phải được công bố.
 
 ## 3. Các chặng nền tảng và việc còn mở
 
@@ -182,7 +218,7 @@ Năm DAG có lịch và một [DAG kiểm tra thủ công](../infra/dags/crypto_
 
 ## 4. Việc vận hành & mở rộng còn mở
 
-- [ ] **Chụp DefiLlama hằng ngày / lên host 24/7:** duy trì [defillama_snapshot.py](../src/ingestion/defillama_snapshot.py) qua [scripts/defillama_task.ps1](../scripts/defillama_task.ps1) khi chạy local hoặc đưa lên Phase 3 Cloud để không phát sinh thêm khoảng trống snapshot mới.
-- [ ] **Nghiệm thu chạy tự động 24–48h & đo SLA/p95:** bật lịch thật 4 DAG trên Docker để đo p95 `/api/dashboard`, thời gian từng task và mức RAM thực tế trên trần `8,192 MiB`.
+- [ ] Đối chiếu snapshot thực thu từ Daily trên AWS theo P8.8, giữ riêng dữ liệu hồi cứu.
+- [ ] Ghi kết quả 72 giờ của năm DAG theo lịch trên AWS 4 GB. Đo p95 web, đỉnh RAM, CPU và thời gian từng DAG. Platform Check vẫn là tác vụ thủ công.
 - [x] **Đồng bộ [README.md](../README.md) & Bộ sơ đồ C4:** đã hoàn tất trong PR #39 (`6dfa5c5`).
-- [ ] **Hoàn thiện mục C trong [tasks/plan.md](plan.md)** trước khi đánh giá lịch sử theo thời điểm hoặc backtest. Copilot tra cứu bản Serving hiện hành có thể thử độc lập.
+- [ ] **Hoàn thiện mục 3 trong [tasks/plan.md](plan.md)** trước khi đánh giá lịch sử theo thời điểm hoặc backtest. Dành phần Copilot cho v0.3.0.

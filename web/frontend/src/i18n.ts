@@ -217,6 +217,7 @@ const english: Record<string, string> = {
   "Giá và giá trị giao dịch": "Price and volume for",
   "ngày. Dùng phím trái và phải để xem từng nến.": "days. Use the left and right arrows to inspect candles.",
   "Chưa có nến trong kỳ đã chọn.": "No candles in this period.",
+  "Binance Spot · Nến 1 giờ": "Binance Spot · Hourly candles",
   "Binance Spot · Nến 1 ngày": "Binance Spot · Daily candles",
   "nến": "candles",
   "Ctrl + cuộn để thu phóng": "Ctrl + scroll to zoom",

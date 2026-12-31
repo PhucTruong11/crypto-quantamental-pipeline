@@ -2,7 +2,63 @@
 
 [Lộ trình S3–S7](../tasks/roadmap.md) · [Hệ thống hiện tại](architecture.md) · [Hợp đồng Serving](../src/load/tables.py) · [Replay theo thời điểm](../tasks/plan.md) · [Chọn máy chủ](deployment.md)
 
-**Chưa triển khai trên AWS v0.0.1.** [Thứ tự phát hành](../tasks/roadmap.md#versions) là v0.0.2 kiểm chứng vận hành, v0.1.0 nghiên cứu định lượng, v0.2.0 ML Platform và v0.3.0 AI Harness. Hai nhánh có thể thử riêng trên fixture. Copilot đọc được Serving ngay cả khi chưa có dự báo. ML không phụ thuộc mô hình ngôn ngữ.
+**Chưa triển khai trên AWS v0.0.1.** [Thứ tự phát hành](../tasks/roadmap.md#versions) là vận hành v0.0.2 → quản trị dữ liệu v0.0.3 → Quant Research v0.1.0 → ML Platform v0.2.0 → vận hành mô hình v0.2.1 → AI Harness v0.3.0. Giữ mã S và P9 để tra tài liệu cũ. ML có thể huấn luyện bằng CPU trên máy nghiên cứu mà không phát sinh chi phí LLM.
+
+<a id="shared-contract"></a>
+## P9.0 · Hợp đồng dùng chung cho Quant, ML và AI
+
+[Quant Research Q1–Q8](quant_research.md) · [ML Platform M1–M10](#ml-track) · [AI Harness H0–H7](#ai-track)
+
+Đầu tiên thống nhất cách chứng minh một con số đã có tại thời điểm ra quyết định. M1 dùng lịch sử đã kiểm ở Q1–Q8. Sau khi đánh giá ML, H1 có thể tra cứu Serving hiện hành kể cả khi chưa có dự báo được duyệt. Các cấu trúc dưới đây là đề xuất.
+
+| Thành phần | Trường tối thiểu | Khi thiếu hoặc sai |
+|---|---|---|
+| Phiên bản nguồn | Scope, release ID, thứ tự công bố, cutoff UTC, thời điểm công bố, checksum và vị trí bản sao bất biến | Thiếu bản sao hoặc replay chưa xác minh thì loại khỏi tập lịch sử. Khi rollback, đánh dấu các kết quả phụ thuộc cần kiểm lại |
+| Quan sát | Sàn, cặp, khung, khóa sự kiện, giờ đóng nến, giờ nhận, giờ khả dụng, danh mục có hiệu lực | Giữ bản sửa riêng. Áp dụng mốc khả dụng trước khi nối dữ liệu. Không ghép scope theo thời điểm tải trang |
+| Chỉ tiêu | Phiên bản công thức, nguồn, grain, đơn vị, độ phủ, quy tắc NULL, tuổi tối đa | Thiếu bằng chứng thì trả lý do và phần còn dùng được. Không thay giá trị thiếu bằng 0 |
+| Kết quả | Mã lần chạy, Git SHA, manifest, bộ tham số, phiên bản công cụ, model hoặc prompt, thời điểm tạo và trạng thái duyệt | Chạy lại cùng đầu vào phải tái lập được số liệu. Lưu riêng phần văn bản sinh bởi LLM |
+
+Lưu bằng chứng trước khi [WAP dọn release cũ](../src/load/wap.py). Bản sao phục hồi S3 và tập nghiên cứu có mục tiêu lưu giữ khác nhau. Hợp đồng này không cấp thêm quyền cho reader. Công cụ đọc nhiều scope phải dùng cùng ảnh chụp giao dịch như [dashboard](../dashboard/data.py), ghi rõ cutoff riêng của từng scope.
+
+**Ca đối chiếu ngày 30/12/2026 lúc 10:24 UTC.** API công khai trả 186 chuỗi FRESH, 14 NOT_CONFIGURED và 50 mã PARTIAL với 4/6 nhân tố. Ngày giá là 29/12, ngày snapshot thực thu duy nhất trên dashboard là 30/12. [Screener](../dbt/models/gold/screener_score.sql) loại snapshot đến sau ngày tính điểm. Dùng tình huống này làm mẫu kiểm thử cho H1 và Q2. Dữ liệu vận hành có thể mới trong khi điểm thiếu nhân tố. Không dùng 4.500 dòng history để lấp bằng chứng snapshot.
+
+<a id="ml-track"></a>
+## v0.2.0 · ML Platform
+
+| Mốc | Công việc và đầu ra | Cách quyết định |
+|---|---|---|
+| M1 | Đóng băng tập đặc trưng từ Q1–Q4, trước tiên BTC rồi danh mục lịch sử | Đối chiếu khóa, độ phủ, nguồn và checksum. Cách ly các mã thiếu lịch sử |
+| M2 | Tạo nhãn lợi suất 24 giờ theo [quy ước giá thực hiện](quant_research.md) | Kiểm nhãn thiếu, trễ, chồng lấn và tỷ lệ mẫu bị loại |
+| M3 | Tính lại một mẫu độc lập từ dữ liệu gốc tại từng T | Kiểm cả sửa muộn và thời điểm công bố. Một ca nhìn thấy tương lai chặn huấn luyện |
+| M4 | So dự báo 0, momentum, hồi quy tuyến tính và Ridge bằng scikit-learn. Thử thêm taker flow trên cùng tập mẫu | Chỉ thử LightGBM khi đủ mẫu. Bài toán phân loại chiều giá cần nhãn và đánh giá riêng |
+| M5 | Bật MLflow local từ lần train đầu tiên. Lưu lần chạy, phiên bản dữ liệu, dự báo và sai số từng kỳ | Tái lập từ môi trường và seed đã ghi. Tách quyền thử nghiệm khỏi quyền duyệt |
+| M6 | Đánh giá cuốn chiếu và tập test cuối giữ riêng theo S5 | Đề xuất MAE là chỉ tiêu chính cho dự báo lợi suất, Rank IC cho xếp hạng nhiều mã. Chốt ngưỡng trước khi xem test. Không đạt thì lưu báo cáo |
+| M7 | Đăng ký ứng viên trong MLflow cùng schema đầu vào, checksum, phạm vi dùng và giới hạn | So cùng kỳ với baseline và model đang dùng nếu có. Duyệt thủ công trước khi đổi phiên bản |
+
+<a id="ml-ops"></a>
+## v0.2.1 · Vận hành mô hình
+
+Chỉ chạy M8–M10 với ứng viên đạt M6 và được duyệt ở M7. Nếu chưa đạt, lưu kết quả âm và nguyên nhân, giữ dashboard hiện tại, bỏ qua M8–M10 và H6. Có thể chuyển sang H0 sau quyết định này.
+
+| Mốc | Công việc và đầu ra | Cách quyết định |
+|---|---|---|
+| M8 | Chạy dự báo thử theo lô trên máy nghiên cứu, tách khỏi Serving chính | Chạy lại không sinh khóa trùng. Chỉ tính sai số khi có giá ở cả hai đầu và nhãn đã khả dụng |
+| M9 | Theo dõi độ phủ, tuổi, thay đổi phân phối, sai số so baseline, CPU, RAM và thời gian | Drift mở điều tra. Khi sai schema, nguồn cũ hoặc chất lượng dưới ngưỡng, ẩn kết quả và thử quay về bản đã duyệt |
+| M10 | ML Insights đọc dự báo đã duyệt, kèm horizon, thời điểm, phiên bản và kết quả ngoài mẫu | Đối chiếu web với dự báo gốc. Tắt dự báo không ảnh hưởng Ranking, Radar, Hourly hoặc Daily |
+
+<a id="ai-track"></a>
+## v0.3.0 · AI Harness
+
+| Mốc | Phạm vi | Nghiệm thu |
+|---|---|---|
+| H0 | Dùng chung catalog Q1, chốt quyền, giới hạn theo người dùng và chi phí mỗi câu | Kiểm đơn vị, phạm vi mã, ngày và nguồn được phép trước khi gọi tool |
+| H1 | FastAPI và Python với năm tool đầu gồm `get_asset_profile`, `get_order_flow`, `get_defi_metrics`, `explain_screener_score`, `get_data_quality` | Mỗi tool có đầu vào và đầu ra định kiểu, truy vấn cố định, số dòng tối đa, timeout và đáp án tính độc lập |
+| H2 | Xác thực → giới hạn tần suất → chọn tool → kiểm bằng chứng → LLM API → kiểm kết quả | Pydantic kiểm cấu trúc. Kiểm riêng từng số, đơn vị và nguồn. Khi API lỗi hoặc hết hạn mức, trả bảng đã kiểm nếu có |
+| H3 | Tạo bộ câu hỏi chuẩn từ H1 rồi chạy lại khi đổi schema, tool, prompt hoặc model | Áp dụng bộ kiểm S3 bên dưới trước khi mở ra ngoài. Báo độ đúng, tỷ lệ từ chối nhầm, p95 và chi phí |
+| H4 | Tra định nghĩa từ dbt schema, manifest và tài liệu nghiệp vụ có phiên bản. Thử tìm kiếm văn bản PostgreSQL trước | So với tra cứu trực tiếp, kiểm tài liệu cũ và nội dung cố điều khiển agent. Chỉ thêm pgvector khi đo được cải thiện |
+| H5 | Copilot trên web kèm nguồn, cutoff, độ phủ, liên kết về màn hình, bộ nhớ giới hạn trong phiên | Cách ly phiên người dùng. Khi release thay đổi phải kiểm lại bằng chứng. Có nút tắt chức năng độc lập |
+| H6 | Thêm `get_backtest_result`, `get_prediction` và `get_model_performance` sau khi đầu ra tương ứng được duyệt | Phân biệt dự báo với giá thực tế. Không tự tạo dự báo, sửa điểm hay đổi model. Nếu ML chưa đạt thì ẩn công cụ phụ thuộc |
+| H7 | Xem xét MCP khi nhiều client dùng chung tool, LangGraph khi có nhiều bước cần lưu trạng thái | So với workflow Python trên cùng bộ câu hỏi. Chỉ tách nhiều agent khi có cải thiện đo được |
 
 ## Kế hoạch tích hợp theo hệ thống
 
@@ -20,10 +76,10 @@ P6.1 kiểm tuổi dữ liệu độc lập với trạng thái Ops đã lưu. P
 | Mốc | Đầu vào → đầu ra và nơi chạy dự kiến | Điều kiện chuyển bước |
 |---|---|---|
 | P9.0 · Hợp đồng chung | Từ P7 lưu manifest phiên bản theo scope, thời điểm sự kiện, thời điểm khả dụng, danh mục, định nghĩa chỉ số và checksum. Giữ cả dữ liệu bất biến tương ứng hoặc đường replay đã xác minh ngoài thời hạn dọn release | Đối chiếu [độ mới và khôi phục](../tasks/roadmap.md#phục-hồi-và-dữ-liệu-trễ-trước-p9). Thiếu bằng chứng lịch sử thì vẫn có thể trả lời hiện trạng, phải loại mẫu ML bị ảnh hưởng |
-| P9.1A · Copilot S3 | Web → FastAPI → công cụ cố định dùng reader → kiểm số liệu → LLM API → báo cáo có nguồn. Bắt đầu với truy vấn vì sao một mã PARTIAL | So với đáp án độc lập theo S3. Tắt API vẫn tra cứu được bằng bảng. Không mở cho người dùng nếu sai quyền hoặc sai phiên bản |
-| P9.1B · Research Lab S4 | Chạy song song trên máy riêng. Raw và manifest → replay BTC tại từng T → đặc trưng và nhãn riêng → báo cáo độ phủ. Mở rộng tập mã sau khi kiểm tính đúng thời điểm | Thêm bản sửa nhận sau T không làm đổi kết quả tại T. Loại quan sát không xác minh được thời điểm khả dụng. Không dùng một mã để tính tương quan hạng chéo |
+| P9.1B · Research Lab S4 | Chạy trước trên máy nghiên cứu. Raw và manifest → replay BTC tại từng T → đặc trưng và nhãn riêng → báo cáo độ phủ. Mở rộng tập mã sau khi kiểm tính đúng thời điểm | Thêm bản sửa nhận sau T không làm đổi kết quả tại T. Loại quan sát không xác minh được thời điểm khả dụng. Không dùng một mã để tính tương quan hạng chéo |
 | P9.2 · Huấn luyện S5 | CPU local, DuckDB và Python. Dự báo lợi suất 24 giờ, so giá đơn thuần với giá cộng dòng tiền. MLflow lưu lần thử và artifact khi bắt đầu huấn luyện | Chốt thước đo và ngưỡng trước khi mở tập test, đánh giá cuốn chiếu, tái tạo được dự báo. Nếu không vượt baseline thì giữ báo cáo và dừng nhánh phát hành |
 | P9.3 · Dự báo thử S6 | Chạy suy luận theo lô trên máy riêng, chỉ thử trên AWS khi đủ ngân sách RAM. Ghi đầu ra độc lập, chưa tác động bảng xếp hạng. So với nhãn sau 24 giờ và khi giá đã khả dụng | Ghi độ phủ, sai số theo kỳ, drift, độ trễ và RAM khi batch chạy. Thử model lỗi, mất dữ liệu, quay lại model trước và tắt riêng dự báo |
+| P9.1A · Copilot S3 | Web → FastAPI → công cụ cố định dùng reader → kiểm số liệu → LLM API → báo cáo có nguồn. Bắt đầu với truy vấn vì sao một mã PARTIAL | So với đáp án độc lập theo S3. Tắt API vẫn tra cứu được bằng bảng. Không mở cho người dùng nếu sai quyền hoặc sai phiên bản |
 | P9.4 · Kết nối | Sau duyệt, thêm công cụ chỉ đọc dự báo đã công bố. Web và Copilot dùng cùng phiên bản dự báo. Tùy chọn nhận sự kiện sau WAP để làm mới theo lô | Một sự kiện phát lại không tạo dự báo trùng. Rollback nguồn vô hiệu hóa dự báo liên quan. Ngắt ML hoặc LLM vẫn xem được dashboard gốc |
 
 **Hợp đồng dự báo đề xuất.** Khóa gồm mã, sàn, cặp, thời điểm quyết định UTC, horizon, phiên bản model và ID manifest đầu vào. Lưu riêng giá trị, đơn vị, thời gian tạo, thời gian công bố và trạng thái. Nếu thay model hoặc nguồn, tạo phiên bản mới. Chỉ nối dự báo với đúng manifest đã duyệt và còn hiệu lực. Không để LLM tự sinh con số khi thiếu kết quả.
@@ -31,6 +87,8 @@ P6.1 kiểm tuổi dữ liệu độc lập với trạng thái Ops đã lưu. P
 **Ví dụ nghiệm thu.** Lúc 09:44 UTC ngày 29/12/2026, Hourly local chốt lúc 04:00. Dù Ops ghi FRESH tại 04:00, công cụ phải nêu mốc cũ và từ chối khẳng định dòng tiền hiện tại. Một câu hỏi về Daily vẫn có thể trả lời riêng nếu Daily hợp lệ. Nếu bản sửa nến chỉ được công bố lúc 10:00 thì mô phỏng quyết định của người dùng web lúc 09:44 phải giữ phiên bản cũ.
 
 ### Kỹ thuật chọn từ năm dự án tham khảo
+
+[Bài học từ mã nguồn và benchmark của 5 repo](model_lessons.md) ghi rõ model theo từng vai trò và cách thử M4–M7, H1–H4. So chất lượng trả lời theo mẫu với gọi API trước khi chọn nhà cung cấp. Kiểm bằng log thực thi của ứng dụng để phát hiện model chỉ viết tên tool mà chưa gọi. Tính cả chi phí retry và kiểm p95 khi cache không trúng.
 
 | Mã nguồn tham khảo | Áp dụng có giới hạn |
 |---|---|
@@ -123,8 +181,8 @@ Chỉ dùng truy vấn tham số hóa đã duyệt qua reader PostgreSQL. Giới
 
 ## S6 · Theo dõi dự báo và mở rộng
 
-Huấn luyện ở local. Sau khi duyệt, chuyển artifact có checksum và phiên bản schema sang máy chủ để chạy thử độc lập với batch. Mỗi dự báo giữ mã, cutoff, phiên bản model, dữ liệu đầu vào và horizon. Đánh giá khi nhãn đã chín. Không đặt lệnh hay sửa điểm screener.
+Huấn luyện và chạy thử ở local. Chỉ cân nhắc chuyển artifact có checksum và phiên bản schema sang AWS khi đã duyệt và [đạt kiểm tra tài nguyên](deployment.md#research-budget). Mỗi dự báo giữ mã, cutoff, phiên bản model, dữ liệu đầu vào và horizon. Đánh giá khi nhãn đã chín. Không đặt lệnh hay sửa điểm screener.
 
 Theo dõi tuổi dữ liệu, tỷ lệ thiếu, thay đổi phân phối đầu vào, sai số so với baseline và thời gian chạy. Nếu schema lệch, dữ liệu cũ hoặc sai số vượt ngưỡng đã duyệt, ẩn dự báo, lưu bằng chứng và quay về model đã nghiệm thu hoặc tắt hẳn. Web và luồng công bố chính vẫn hoạt động.
 
-Ưu tiên Copilot và báo cáo Research Lab trước. Chỉ tách agent Market, Quant, DeFi hay Ops khi bộ kiểm chỉ ra nhóm lỗi cụ thể và phương án mới tốt hơn về độ đúng, chi phí hoặc độ trễ. Các màn hình so sánh model và giám sát dự báo phụ thuộc kết quả thử nghiệm.
+Hoàn tất Research Lab và đánh giá ML trước khi dành ngân sách cho Copilot. Chỉ tách agent Market, Quant, DeFi hay Ops khi bộ kiểm chỉ ra nhóm lỗi cụ thể và phương án mới tốt hơn về độ đúng, chi phí hoặc độ trễ. Các màn hình so sánh model và giám sát dự báo phụ thuộc kết quả thử nghiệm.
