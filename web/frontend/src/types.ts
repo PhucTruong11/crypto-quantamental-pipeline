@@ -26,7 +26,10 @@ export interface Asset {
   factors: number
   position: Metric
 }
+export type ChartPeriod = number | '4H' | '1D'
+export type Candle = Pick<Bar,'symbol'|'open'|'high'|'low'|'close'|'volume'>
 export interface Snapshot {
+  hourly_bars?: (Candle & {bar_ts:string})[]
   cutoffs?: Record<string,string>
   preview: boolean
   release: string

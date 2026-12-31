@@ -1,5 +1,33 @@
 import { expect, test } from '@playwright/test'
 
+test('4H and 1D show hourly prices and keep missing hours visible',async({page})=>{
+  await page.route('**/api/dashboard',async route=>{
+    const data=await (await route.fetch()).json()
+    data.flow=[]
+    data.hourly_bars=Array.from({length:53},(_,i)=>({
+      symbol:i===30?'ETH':'BTC',bar_ts:new Date(Date.UTC(2026,0,2,1+i-52)).toISOString(),
+      open:100+i,high:102+i,low:98+i,close:101+i,volume:10,
+    }))
+    await route.fulfill({json:data})
+  })
+  await page.goto('/')
+  const panel=page.locator('.price-panel')
+  await panel.getByRole('button',{name:'4H',exact:true}).click()
+  await expect(panel.locator('.change')).toContainText('+2.68%')
+  await expect(panel.locator('.ohlc')).toContainText('40 USDT')
+  await expect(panel.locator('.chart-meta')).toContainText('2026-01-01 22:00 – 2026-01-02 02:00 UTC')
+  await expect(panel.locator('.window-return')).toContainText('4/4')
+  await panel.getByLabel('Mở biểu đồ').click()
+  await expect(panel.getByRole('button',{name:'4H',exact:true})).toHaveAttribute('aria-pressed','true')
+  await panel.getByRole('button',{name:'1D',exact:true}).click()
+  await expect(panel.locator('.window-return')).toContainText('23/24')
+  await expect(panel.locator('.change')).toContainText('—')
+  await page.reload()
+  await expect(panel.getByRole('button',{name:'1D',exact:true})).toHaveAttribute('aria-pressed','true')
+  await panel.getByRole('button',{name:'7N',exact:true}).click()
+  await expect(panel.locator('.window-return')).toContainText('7N')
+})
+
 test('the chart remembers its window and instrument and handles missing closes',async({page})=>{
   await page.route('**/api/dashboard', async route=>{
     const data = await (await route.fetch()).json()
