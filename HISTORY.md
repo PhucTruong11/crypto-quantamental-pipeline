@@ -12,6 +12,11 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## Chưa phát hành · Deribit BTC và ETH
+
+- Thêm task sau publish Hourly, lưu bản chụp 90 ngày từ lúc bắt đầu thu thập. Mỗi giờ dựng Silver và Gold riêng rồi thay chuỗi quyền chọn cho cả hai đồng trong một giao dịch PostgreSQL. Bổ sung Max Pain, cảnh báo độ mới và nguồn trên System Map.
+- Thử API thật trong slot 03:00 UTC ngày 31/12/2026 trên Windows, dbt và PostgreSQL 16 cô lập. Đã đối chiếu 1.668 hợp đồng, chạy lại cùng giờ giữ nguyên. Lần đầu 12,55 giây, đỉnh tổng RSS tiến trình và con 336 MiB, 9,78 giây CPU. Lần chạy lại 1,94 giây, 119 MiB và 1,55 giây CPU. Gồm import và kiểm migration, không tính máy chủ PostgreSQL, Airflow và Docker. Chưa có số đo AWS hoặc 90 ngày thực thu.
+
 ## Chưa phát hành · Biểu đồ giá trong ngày
 
 - Dashboard đọc thêm tối đa 53 nến giờ đã đóng mỗi mã trong cùng bản dữ liệu. Tổng quan và Biểu đồ hiển thị 4H và 1D, có kiểm tra độ phủ trước khi tính lợi suất và giá trị giao dịch. Radar và Dòng tiền thêm mốc 4 giờ.

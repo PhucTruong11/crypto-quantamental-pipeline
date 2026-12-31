@@ -135,10 +135,11 @@ export function lineage(path:number,data:Snapshot,replay:boolean) {
     description:t('Đếm sai lệch trên toàn lịch sử giá ngày. Danh sách chi tiết giữ tối đa 100 trường hợp gần nhất.'),rule:'okx_close_diff_pct > 0.01'},['fact_price_daily'])
   add('snapshots',6,{name:t('Lịch sử DeFi'),sub:'SQL · UTC',info:'defi · snapshot_days',
     description:t('Đọc tối đa 31 ngày chụp có chỉ số và 366 mốc ngày để tìm khoảng trống.'),rule:'snapshot_dt · symbol'},['fact_protocol_fundamental'])
-  if(preview) add('deribit',0,{name:'Deribit',icon:Activity,sub:'BTC · ETH',info:'Deribit · fetch_options()',
-    description:t('Chuẩn hóa quyền chọn riêng khi xuất bản xem trước, không đi qua Bronze hay dbt.'),rule:'--options'},[])
+  if(preview || data.options) add('deribit',0,{name:'Deribit',icon:Activity,sub:'BTC · ETH',info:preview?'Deribit · fetch_options()':'deribit_options_hourly · fact_deribit_options',
+    description:t(preview?'Chuẩn hóa quyền chọn riêng khi xuất bản xem trước, không đi qua Bronze hay dbt.':
+      'Chụp BTC và ETH sau khi công bố giá giờ. Kiểm Raw và Bronze, dựng Silver và Gold riêng trước khi thay chuỗi quyền chọn.'),rule:preview?'--options':'1H · UTC · 90D'},[])
   add('options',6,{name:t('Quyền chọn'),icon:Activity,sub:'BTC · ETH',info:preview?'options.parquet':'serving.option_chain',
-    description:t('Một hợp đồng theo mã, kỳ đáo hạn, giá thực hiện và loại quyền. OI trễ 8 giờ.'),rule:'expiry · strike · side'},preview?['deribit']:[])
+    description:t('Một hợp đồng theo mã, kỳ đáo hạn, giá thực hiện và loại quyền. OI trễ 8 giờ.'),rule:'expiry · strike · side'},preview||data.options?['deribit']:[])
   add('status',6,{name:t('Hệ thống vận hành'),icon:Server,sub:'Serving · UTC',info:'serving.pipeline_health',
     description:t('Bảng tùy chọn cho biết trạng thái, watermark và thời điểm công bố theo mã và tập dữ liệu.'),rule:'run_status · watermark_utc · published_at'},[])
   add('read',6,{info:preview?'Gold preview':'PostgreSQL · serving',rule:preview?'current → read_preview()':'READ ONLY · REPEATABLE READ'},[

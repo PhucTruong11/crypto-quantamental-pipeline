@@ -358,6 +358,7 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
             ("dbt_hourly_models", "dbt_hourly_tests"),
             ("dbt_hourly_tests", "refresh_ops_hourly"),
             ("refresh_ops_hourly", "publish_hourly"),
+            ("publish_hourly", "deribit_options_hourly"),
         ],
         "crypto_quant_batch_daily": [
             ("import_pending_defi", "ingest_daily"),
@@ -529,6 +530,13 @@ def test_least_privilege_mounts_and_network_isolation(monkeypatch):
     def mount_map(task):
         return {m.target: m.read_only for m in task.kwargs["mounts"]}
 
+    options = dags["crypto_quant_batch_hourly"].tasks["deribit_options_hourly"]
+    assert mount_map(options) == {
+        "/run/crypto/settings.env": True, "/run/crypto/owner.env": True, "/data/lake": False,
+    }
+    assert options.resource_stage == "ingest"
+    assert "src.ingestion.deribit" in options.kwargs["command"]
+    assert options.kwargs["network_mode"] == "laplaptech-lab"
     hist_dag = dags["crypto_quant_defillama_history"].tasks
     history = hist_dag["ingest_defillama_history"]
     assert mount_map(history) == {"/run/crypto/settings.env": True, "/data/lake": False}

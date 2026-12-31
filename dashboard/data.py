@@ -117,10 +117,14 @@ def read_versioned_serving(db, previous=None):
                 "FROM serving.serving_releases WHERE is_current AND status='PUBLISHED' ORDER BY scope"
             ))
             cutoffs = {r["scope"]: display_value(r["as_of_utc"]) for r in releases}
-            if releases and "option_chain" not in tables:
+            if releases and ("option_chain" not in tables or "deribit_snapshot" in tables):
                 active = tuple((r["scope"], r["release_id"], r["published_seq"], r["checksum_sha256"],
                                 r["as_of_utc"]) for r in releases)
-                revision = (frozenset(tables), active)
+                # Options are immutable per UTC slot and commit independently of Binance.
+                slot = None
+                if "option_chain" in tables:
+                    slot = cur.execute("SELECT slot FROM serving.deribit_snapshot").fetchone()["slot"]
+                revision = (frozenset(tables), active, slot)
                 if previous == revision:
                     return revision, None
         queries = dict(QUERIES)

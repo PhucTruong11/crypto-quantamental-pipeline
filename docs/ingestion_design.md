@@ -6,6 +6,15 @@
 
 **Mục tiêu** — Giải thích được một dòng Bronze đến từ request nào, lý do chỉ có một dòng dù API trả nhiều lần và cách tiếp tục sau khi máy tắt. Khi đọc code, tách ba việc ra giấy. Lấy gì từ mạng? Giữ bằng chứng nào trên đĩa? Khi nào được ghi tiến độ?
 
+## Quyền chọn Deribit theo giờ
+
+Trong mã v0.0.2, task `deribit_options_hourly` chạy sau `publish_hourly`. Khi Deribit timeout hoặc thiếu một trong hai chuỗi BTC và ETH, task ghi cảnh báo và giữ nguyên bản trước. Đọc log và tuổi bản chụp để xác nhận kết quả. Lỗi hệ thống như dbt hoặc PostgreSQL có thể làm task thất bại và được retry một lần, nhưng không hoàn tác giá Binance đã công bố.
+
+- [Collector](../src/ingestion/deribit.py) gọi [API công khai Deribit](https://docs.deribit.com/api-reference/market-data/public-get_book_summary_by_currency) mỗi đồng một lần, chỉ lấy option nghịch đảo. Không cần API key. Slot là đầu giờ UTC đang chạy. `as_of` lấy từ `creation_timestamp`, `captured` là lúc nhận đủ hai phản hồi. Không gắn dữ liệu hôm nay vào giờ lịch sử. Bỏ qua cutoff khác giờ hiện tại, kể cả khi backfill Binance.
+- Mỗi slot cần cả Call và Put cho cả hai đồng, khóa duy nhất theo đồng, ngày đáo hạn, strike và phía. Hai chuỗi lệch nhau tối đa 60 giây. Từ chối dữ liệu cũ hơn 5 phút, lệch tương lai hơn 30 giây hoặc khác slot. Mỗi đồng tối đa 5.000 hợp đồng. Thiếu OI khác với OI bằng 0.
+- Trong khóa ghi lake, lưu `deribit_options/YYYYMMDDHH/` gồm kết quả JSON nén, SHA-256, Bronze và Gold Parquet. Đổi tên thư mục sau khi đối chiếu đạt. Lần chạy lại cùng giờ kiểm lại checksum và dữ liệu thay vì gọi sàn lần nữa. Mỗi lần công bố thành công dọn các slot từ 90 ngày tuổi trở lên. Khoảng thiếu vẫn để trống.
+- dbt tạo `stg_deribit_options` và `fact_deribit_options` trong DuckDB tạm khi truyền `deribit_file`. Chỉ quét một bản chụp. Đối chiếu mọi khóa và giá trị trước khi thay bản hiện hành trong một transaction. [Migration 005](../sql/serving/005_deribit.sql) chạy theo luồng migration của publisher. Reader chỉ đọc `serving.option_chain` và `serving.deribit_snapshot`. Lịch sử nằm ở lake. Không thay watermark hoặc bốn scope WAP.
+
 ## Đọc Python theo một nến BTC
 
 Ví dụ giả lập, chạy `hourly` cho BTC lúc **09:05 UTC**. Nến cần xem mở 08:00, đóng lúc 08:59:59.999 theo Binance. `bar_ts` bằng 08:00, `_ingested_at` có thể là 09:05:02. Nến 09:00 đang mở. Cutoff làm tròn xuống 09:00 loại nến đó.

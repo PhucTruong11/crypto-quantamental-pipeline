@@ -171,8 +171,17 @@ export function optionTerm(rows: Contract[]) {
   const iv = total([closest?.call?.iv, closest?.put?.iv])
   const call = total(rows.filter(r => r.side === 'C').map(r => r.oi))
   const put = total(rows.filter(r => r.side === 'P').map(r => r.oi))
+  // USD payout at the lowest strike. Crossing a strike changes its slope by both OIs.
+  let pain: number | null = null
+  if (call != null && put != null && call + put > 0 && legs.every(l => l.call && l.put)) {
+    let slope = -put
+    for (const leg of legs) {
+      slope += leg.call!.oi! + leg.put!.oi!
+      if (slope >= 0) { pain = leg.strike; break }
+    }
+  }
   return {
-    legs, call, put, ref, atm: closest?.strike, iv: iv == null ? null : iv / 2,
+    legs, call, put, pain, ref, atm: closest?.strike, iv: iv == null ? null : iv / 2,
     ratio: call && put != null ? put / call : null,
   }
 }
@@ -208,6 +217,8 @@ export function Options({ data, symbol }: PageProps) {
         <Clock3 size={16} aria-hidden /> Deribit · {stamp(captured)} UTC
         <span className="signal-warning">{t('OI trễ 8 giờ')}</span>
       </div>
+      {!data.preview && captured && Date.now() - Date.parse(captured) > 2 * HOUR &&
+        <p role="status" className="signal-warning">{t('Bản chụp Deribit đã cũ hơn 2 giờ. Kiểm tra thời điểm trước khi sử dụng.')}</p>}
       <OptionChain rows={chain.filter(row => row.expiry === selected)} currency={currency} section={section} />
     </> : <section className="panel">
       <Message title={t('Chưa có quyền chọn')+' ' + currency}>
@@ -218,7 +229,7 @@ export function Options({ data, symbol }: PageProps) {
 }
 
 function OptionChain({ rows, currency, section }: { rows: Contract[]; currency: string; section: number }) {
-  const { legs, call, put, ref, ratio, iv, atm } = optionTerm(rows)
+  const { legs, call, put, pain, ref, ratio, iv, atm } = optionTerm(rows)
   const strike = (v: number) => num(v, Number.isInteger(v) ? 0 : 2)
   const legend = { top: 2, data: ['Call', 'Put'] }
   const color = flowColors().slice(0, 2)
@@ -273,6 +284,7 @@ function OptionChain({ rows, currency, section }: { rows: Contract[]; currency: 
         <small>{t('Giá thực hiện')} {atm == null ? '—' : strike(atm)} USD</small>
       </div>
     </div>
+    <p className="signal-info">Max Pain · <strong>{pain == null ? '—' : strike(pain)+' USD'}</strong> · {t('Giá thực hiện có tổng giá trị nội tại thấp nhất theo OI của kỳ hạn này. Nếu bằng nhau, lấy giá thấp hơn.')}</p>
     {section ? panels[section - 1] : <Board id="options" className="grid-2" wideFrom={2}>{panels}</Board>}
   </>
 }

@@ -18,6 +18,7 @@ test('options keep the selected expiry and currency, legacy pulse opens hourly r
   await page.goto('/#options')
   const tabs=page.locator('.system-tabs')
   await page.locator('.signal-controls').getByText('ETH').click()
+  await expect(page.getByText(/Max Pain/)).toBeVisible()
   const expiry=page.locator('.signal-controls select')
   const [selection]=await expiry.selectOption({index:await expiry.locator('option').count()-1})
   await tabs.getByText('Chuỗi quyền chọn').click()

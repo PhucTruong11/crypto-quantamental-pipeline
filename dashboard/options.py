@@ -1,4 +1,4 @@
-"""Public Deribit inverse options. Only called by the explicit preview export."""
+"""Public Deribit inverse options. Shared by the isolated hourly job and the preview export."""
 import re
 from datetime import UTC, date, datetime
 from math import isfinite
@@ -43,11 +43,15 @@ def normalize(currency, rows):
     return chain
 
 
-def fetch_options():
-    chain = []
+def fetch_books():
+    books = {}
     with httpx.Client(timeout=12) as client:
         for currency in ("BTC", "ETH"):
             response = client.get(ENDPOINT, params={"currency": currency, "kind": "option"})
             response.raise_for_status()
-            chain.extend(normalize(currency, response.json()["result"]))
-    return chain
+            books[currency] = response.json()["result"]
+    return books
+
+
+def fetch_options():
+    return [row for currency, book in fetch_books().items() for row in normalize(currency, book)]
