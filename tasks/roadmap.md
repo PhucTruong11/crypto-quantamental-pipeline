@@ -44,6 +44,8 @@ Các mốc P mô tả hạ tầng và các mốc S mô tả công việc nghiên
 
 Bắt đầu bằng một ca BTC/USDT trên Binance 1H. Dùng fixture thiếu một giờ giữa chuỗi, bản sửa đến trễ và lỗi sau ghi Bronze. Khi đối soát được mới mở rộng sang Daily, OKX và DeFiLlama. Tận dụng metadata hiện có của Airflow, dbt và Serving trước khi cân nhắc dịch vụ mới.
 
+**Trạng thái nhánh `dev-v003-governance` (`2027-01-01`):** Đã triển khai và kiểm chứng cô lập đủ `G1–G10` (`240` Python/PostgreSQL 16/API, `43` Vitest, `110` Playwright E2E desktop + mobile, `scripts.lineage --check` PASS). Chưa merge vào `main` và chưa triển khai lên AWS; khi phát hành cần duyệt và chạy migration additive `sql/state/003_ingestion_task_tracking.sql` qua cổng `P8.11.6`.
+
 | Mốc | Việc cần làm | Nghiệm thu |
 |---|---|---|
 | G1 | Liên kết DAG run, task, lần thử, nguồn, tập dữ liệu, mã và khoảng UTC `[start, end)` | Tra ngược được từ release tới đúng lần nạp và manifest |
