@@ -1,5 +1,7 @@
 # Docker local cho Crypto & DeFi
 
+**v0.0.5.2** · [Kiểm schema state](operations.md#r36) trước lượt ingestion đầu tiên với prefix tương ứng. [Task dọn tệp cách ly](airflow_orchestration_design.md) chỉ cần mount ghi thư mục `_quarantine` sau khi xác minh backup. Không thực hiện các bước này trên platform dùng chung khi đang kiểm thử cô lập.
+
 Airflow, Cosmos và PostgreSQL 16 dùng chung với `airflow-platform`. Project sở hữu runtime Python/dbt, lake, file DuckDB, database, hai login và broker riêng. Kiến trúc triển khai và ranh giới tài nguyên được mô tả trong [sơ đồ Deployment Topology](diagrams/06-deployment-topology.svg).
 
 | Thành phần | Địa chỉ hoặc cấu hình local |
