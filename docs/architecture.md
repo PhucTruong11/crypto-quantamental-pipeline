@@ -61,10 +61,8 @@ flowchart TB
     WAP["Ghi ứng viên và đối soát"]
     PG[("PostgreSQL · view Serving")]
     WEB["FastAPI → QuantVision"]
-    UI["Streamlit"]
     WAP -->|Chuyển phiên bản| PG
     PG --> WEB
-    PG --> UI
   end
   EX --> ING
   BULK --> ING
@@ -136,7 +134,7 @@ flowchart LR
   CAT --> WD
   READ --> WD
   CAT -->|Xuất riêng| PRE
-  READ -->|Reader| APP["QuantVision hoặc Streamlit"]
+  READ -->|Reader| APP["QuantVision"]
   PRE -->|Chế độ preview| APP
 ```
 
@@ -146,7 +144,7 @@ flowchart LR
 | Dữ liệu nạp | [CLI](../src/ingestion/cli.py) và [lake](ingestion_design.md) | Chỉ tiến sau khi ghi và kiểm Bronze. Một watermark cao không chứng minh mọi kỳ trước đó đều có mặt |
 | Biến đổi | [Helper Docker và Cosmos](../infra/dags/_crypto_quant_common.py) | dbt giữ khóa ghi DuckDB theo lệnh. Hai DAG có thể xen kẽ giữa các lệnh |
 | Công bố | [Publisher](../src/load/wap.py) và [view](../sql/serving/002_serving_views_and_grants.sql) | Khóa PostgreSQL ngăn hai publisher ghi đồng thời. Các scope mới trong một lần công bố đổi cùng giao dịch |
-| Truy vấn | [Reader](../dashboard/data.py), [FastAPI](../web/backend/main.py) và [Streamlit](../infra/runtime/ui.py) | Reader đọc trong giao dịch nhất quán. FastAPI giữ kết quả tối đa 60 giây. Preview chỉ đổi khi xuất lại |
+| Truy vấn | [Reader](../dashboard/data.py) và [FastAPI](../web/backend/main.py) | Reader đọc trong giao dịch nhất quán. FastAPI giữ kết quả tối đa 60 giây. Preview chỉ đổi khi xuất lại |
 
 
 ### Ranh giới giữa các thành phần
@@ -182,7 +180,7 @@ Giả sử sàn sửa lượng mua BTC của nến 08h từ 600 lên 620 USDT tr
 | Audit và commit task thành công | Có cả hai | 620 | 60% | Watermark có thể giữ nguyên vì giờ mở nến không đổi |
 | dbt nhận receipt mới | Có cả hai | 620 | 62% | Silver đổi dù số hàng và max giờ giữ nguyên |
 
-**Khi debug**, so cả khóa, giá trị và receipt. Nếu dashboard vẫn hiện 60% sau khi Silver thành 62%, kiểm phiên bản Gold nào đã được công bố, cửa sổ tính và cache. [UI](../infra/runtime/ui.py) dùng reader của Serving theo mặc định. [Chế độ xem thử](../dashboard/README.md) đọc bản sao Parquet riêng.
+**Khi debug**, so cả khóa, giá trị và receipt. Nếu dashboard vẫn hiện 60% sau khi Silver thành 62%, kiểm phiên bản Gold nào đã được công bố, cửa sổ tính và cache. [QuantVision](../web/README.md) đọc Serving qua reader hoặc mở bản sao Parquet riêng ở chế độ xem thử.
 
 [Đọc trình tự thực thi trong Python](ingestion_design.md#trình-tự-một-lượt-ghi) · [Xem SQL cập nhật Silver](dbt/README.md#4-viết-silver-và-chạy-lần-hai) · [Ranh giới công bố Gold](dbt_medallion_design.md#thiết-kế-công-bố-một-phiên-bản)
 

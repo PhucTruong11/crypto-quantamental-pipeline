@@ -4,7 +4,7 @@
 
 ## GitHub và CI
 
-**Theo một thay đổi.** Giả sử sửa phép chia trong macro. Chạy test với mẫu số bằng 0 và NULL, kiểm SQL compile, so bản dựng đầu với incremental trong DuckDB riêng. Mở PR từ nhánh `dev-<chủ-đề>`. Đọc từng job của [workflow](../.github/workflows/), kiểm đúng những model bị thay đổi đã chạy. CI hiện kiểm fixture. Việc merge không tự bù dữ liệu, tái tạo Silver cũ hay phát hành cloud.
+**Theo một thay đổi.** Giả sử sửa phép chia trong macro. Chạy test với mẫu số bằng 0 và NULL, kiểm SQL compile, so bản dựng đầu với incremental trong DuckDB riêng. Mở PR từ nhánh `dev-<chủ-đề>`. Đọc từng job của [workflow](../.github/workflows/), kiểm đúng những model bị thay đổi đã chạy. CI hiện kiểm fixture. Sau push vào main, CI thành công có thể kích hoạt [CD lên AWS](operations.md). Không tự bù dữ liệu hay tái tạo Silver cũ.
 
 Repo của project là [PhucTruong11/crypto-quantamental-pipeline](https://github.com/PhucTruong11/crypto-quantamental-pipeline). Bộ CI dùng Python 3.13, các dependencies trong `requirements.txt` và công cụ kiểm thử trong `requirements-ci.txt`.
 
@@ -18,11 +18,12 @@ Workflow `CI` chạy khi có PR vào `main` hoặc `develop`, khi push vào hai 
 |---|---|
 | `Python & dbt` | Ruff, compile Python, identity guard, test offline probe/export API và build lại bốn view Bronze cùng `platform_probe` trên DuckDB tạm. Kiểm Decimal, nến đóng, null/partial, checksum/replay và đọc Parquet fixture. |
 | `Docker runtime` | Build image, tạo PostgreSQL 16 dùng một lần, kiểm runtime với lake tạm, migration Serving, quyền reader và [kiểm thử WAP](../tests/integration/test_serving_wap_postgres.py). |
+| `Operations contracts` | Kiểm Bash, retry deploy, Compose và Prometheus. |
 | `Secrets` | Gitleaks v8.30.1 quét toàn bộ lịch sử Git mà checkout tải về, che giá trị phát hiện trong log. |
 
 Target `smoke` kiểm `platform_probe`. [Test Bronze](../tests/integration/test_dbt_bronze.py) dùng target `dev`, lake Parquet fixture và file DuckDB riêng. [Test ingestion](../tests/integration/test_phase1a_pipeline.py) kiểm watermark, backfill, replay, fault recovery và đổi danh mục bằng nguồn offline. PostgreSQL trong job Docker kiểm runtime và quyền reader. Bằng chứng StateStore trên PostgreSQL thật thuộc [lượt nghiệm thu local](reports/phase-1a-acceptance-2026-12-05.md).
 
-[Workflow QuantVision](../.github/workflows/web.yml) chạy riêng khi thay đổi `web/**`, `dashboard/data.py`, `infra/runtime/db.py` hoặc chính workflow đó, và hỗ trợ chạy thủ công. PR chỉ thay DAG có thể chỉ hiện ba job trên. CI không kiểm trạng thái scheduler, đường dẫn lake hay dữ liệu thật trên máy vận hành.
+[Workflow QuantVision](../.github/workflows/web.yml) chạy riêng khi thay đổi `web/**`, `dashboard/data.py`, `infra/runtime/db.py` hoặc chính workflow đó, và hỗ trợ chạy thủ công. CI push gọi cả hai job web qua workflow dùng chung. PR chỉ thay DAG có thể chỉ hiện các job nền. CI không kiểm trạng thái scheduler, đường dẫn lake hay dữ liệu thật trên máy vận hành.
 
 ### Chạy lại kiểm tra trên máy
 
@@ -41,7 +42,7 @@ Phần Docker/PostgreSQL chạy trên runner CI. File `tests/ci/postgres.sql` t�
 
 [QuantVision](https://quantvision.duckdns.org/) · [Phiên bản v0.0.1](https://github.com/PhucTruong11/crypto-quantamental-pipeline/releases/tag/v0.0.1) · [Roadmap](../tasks/roadmap.md#versions). Phần About giới thiệu nền dữ liệu và dashboard trên AWS. Các topic mô tả cả thành phần thử nghiệm trong repo.
 
-Sau khi workflow chạy thành công trên GitHub, có thể tạo ruleset cho `main` và `develop` yêu cầu PR cùng ba checks ở bảng trên. Với repo một người, đặt số approval bắt buộc bằng 0 để chủ repo vẫn merge được sau khi CI đạt. Chặn force push và xóa hai nhánh dài hạn. Đây là cấu hình đề xuất để áp dụng trong Settings sau khi các check đã được GitHub ghi nhận.
+Sau khi workflow chạy thành công trên GitHub, có thể tạo ruleset cho `main` và `develop` yêu cầu PR cùng các checks ở bảng trên. Với repo một người, đặt số approval bắt buộc bằng 0 để chủ repo vẫn merge được sau khi CI đạt. Chặn force push và xóa hai nhánh dài hạn. Đây là cấu hình đề xuất để áp dụng trong Settings sau khi các check đã được GitHub ghi nhận.
 
 CI kiểm mã nguồn. Phát hành tag trên GitHub không tự triển khai image lên VM.
 
@@ -56,7 +57,7 @@ Bảng sau mô tả local. [Bản AWS](#aws-live) có Airflow, metadata và ware
 | State/Serving | Database `crypto_quant_dev`; schema `state`, `serving`; owner/reader riêng | Server `warehouse-laplaptech:5432` trên `laplaptech-lab` |
 | Airflow metadata | Không ghi dữ liệu Crypto vào đây | Instance metadata riêng, database `airflow_meta` |
 | Lake/DuckDB | [Mount theo môi trường](docker-local.md#xác-định-đúng-bộ-dữ-liệu) và file DuckDB của Crypto | Không dùng file DuckDB của project khác |
-| Service tùy chọn | Streamlit và Redpanda theo profile | Tài nguyên đăng ký trong resource registry chung |
+| Service tùy chọn | Redpanda theo profile | Tài nguyên đăng ký trong resource registry chung |
 
 Ở local, dùng [platform.ps1](../platform.ps1) để ghép [Compose](../compose.yaml) với platform dùng chung. Chỉ dùng gói [infra/aws](../infra/aws/README.md) cho môi trường độc lập.
 
@@ -68,7 +69,7 @@ Bảng sau mô tả local. [Bản AWS](#aws-live) có Airflow, metadata và ware
 | DuckDB/dbt | Profile `crypto_quant`, target `dev` hoặc `smoke`, 1 thread |
 | Warehouse | `crypto_quant_dev`; owner ghi `state`/`serving`, reader chỉ đọc Serving |
 | Lake trong runtime | `/data/lake` từ `.local/phase1a/2026-12-05/lake` với DAG mặc định hoặc `.local/lake` với Compose công cụ |
-| UI tùy chọn | [QuantVision](../web/README.md) 3001 và [Streamlit](../dashboard/README.md) 8502 dùng Serving. Preview trên 3000 và 8503 |
+| UI tùy chọn | [QuantVision](../web/README.md) 3001 dùng Serving và 3000 dùng preview |
 | Broker tùy chọn | Redpanda trên network dùng chung, volume riêng project |
 | Scheduler | Dùng chung toàn platform. Phân biệt trạng thái container, trạng thái pause từng DAG và lịch khai báo |
 
@@ -222,7 +223,7 @@ Giả sử sửa `safe_ratio` để xử lý một trường hợp mới. Một 
 
 ### Đọc đúng kết quả CI
 
-[ci.yml](../.github/workflows/ci.yml) tách ba nhóm kiểm tra. Nếu push riêng lên `dev-silver` mà chưa có PR, tên nhánh đó không nằm trong bộ lọc push hiện tại. Khi mở PR vào `develop` hoặc `main`, kiểm trạng thái của đúng commit mới nhất. Job Docker dùng PostgreSQL tạm, không xác nhận tài khoản hay dữ liệu warehouse ở máy phát triển.
+[ci.yml](../.github/workflows/ci.yml) tách các nhóm kiểm tra. Nếu push riêng lên `dev-silver` mà chưa có PR, tên nhánh đó không nằm trong bộ lọc push hiện tại. Khi mở PR vào `develop` hoặc `main`, kiểm trạng thái của đúng commit mới nhất. Job Docker dùng PostgreSQL tạm, không xác nhận tài khoản hay dữ liệu warehouse ở máy phát triển.
 
 Khi test thất bại, giữ nguyên commit đầu vào và xác định lớp sai trước khi chạy lại. Fixture HTTP lỗi thường cần xem payload đã giả lập và validator. Test dbt lỗi cần xem node, SQL biên dịch và dòng vi phạm. Runtime lỗi cần tách lỗi build image khỏi lỗi khởi tạo DB, phân quyền và round trip Parquet.
 

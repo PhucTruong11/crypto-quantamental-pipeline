@@ -395,11 +395,9 @@ sequenceDiagram
 |---|---:|---|
 | QuantVision Serving | 3001 | Trình duyệt → FastAPI → reader → PostgreSQL, sau công bố và làm mới |
 | QuantVision Preview | 3000 | Tệp xem thử đã xuất, đổi khi xuất lại |
-| Streamlit Serving | 8502 | Đọc Serving qua reader |
-| Streamlit Preview | 8503 | Bản xem thử Gold local |
 | Airflow | 8080 | Thông tin điều phối, task và lượt chạy |
 
-Các cổng trên là cấu hình tham khảo khi dịch vụ tương ứng được bật. Xem [web](../web/README.md) và [Streamlit](../dashboard/README.md). Khi đọc QuantVision, dùng phần Thị trường để kiểm giá, Phân tích và Quant để kiểm phép tính, DeFi để phân biệt lịch sử với bản chụp, Hệ thống để xem độ mới và phụ thuộc. Radar hiển thị mức nền 7 ngày của batch 1H.
+Các cổng trên là cấu hình tham khảo khi dịch vụ tương ứng được bật. Xem [QuantVision](../web/README.md). Khi đọc QuantVision, dùng phần Thị trường để kiểm giá, Phân tích và Quant để kiểm phép tính, DeFi để phân biệt lịch sử với bản chụp, Hệ thống để xem độ mới và phụ thuộc. Radar hiển thị mức nền 7 ngày của batch 1H.
 
 ## Truy vết từ màn hình
 

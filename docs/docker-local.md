@@ -9,7 +9,6 @@ Airflow, Cosmos và PostgreSQL 16 dùng chung với `airflow-platform`. Project 
 | DuckDB + dbt | Một thread. DAG đặt `DUCKDB_PATH=/data/duckdb/crypto_quant_gold.duckdb` cho model. [Profile](../dbt/profiles.yml) không có biến này dùng `crypto_quant.duckdb` |
 | Lake | `file:///data/lake` trong container. Đường dẫn host tùy theo cách chạy, xem bảng dưới |
 | QuantVision | [Serving 3001](http://127.0.0.1:3001) · [Preview 3000](http://127.0.0.1:3000) · [Hướng dẫn](../web/README.md) |
-| Streamlit | [Dashboard Serving](http://127.0.0.1:8502) qua reader. Có thể [xem thử Gold local](../dashboard/README.md) trên cổng 8503. |
 | Redpanda | `crypto-quant-redpanda:9092` trên Docker network, profile `kafka` |
 
 ## Cấu hình thử nghiệm riêng
@@ -23,7 +22,7 @@ Airflow, Cosmos và PostgreSQL 16 dùng chung với `airflow-platform`. Project 
 | [Task Airflow](../infra/dags/_crypto_quant_common.py) | `.local/phase1a/2026-12-05/lake`, prefix state `p1a50_`, catalog `.local/duckdb/crypto_quant_gold.duckdb` | Đối chiếu `CRYPTO_QUANT_LAKE_SUBPATH`, `CRYPTO_QUANT_STATE_PREFIX`, `CRYPTO_QUANT_DUCKDB_SUBPATH` và `CRYPTO_QUANT_DUCKDB_FILE` nếu ghi đè |
 | [Compose công cụ](../compose.yaml) | `.local/lake` và `.local/duckdb` | Kiểm nguồn mount thực tế và file catalog trước khi đối chiếu với DAG |
 | [Preview](../dashboard/preview.py) | Xuất từ catalog Gold sang `.local/dashboard-preview/` | `current` trỏ tới thư mục Parquet đã xuất |
-| Web và Streamlit dùng Serving | PostgreSQL trên mạng `laplaptech-lab` | Reader chỉ cần view trong `serving`. Không phụ thuộc vào con trỏ preview |
+| QuantVision dùng Serving | PostgreSQL trên mạng `laplaptech-lab` | Reader chỉ cần view trong `serving`. Không phụ thuộc vào con trỏ preview |
 
 Tên thư mục `2026-12-05` nhận diện bộ lake ban đầu. Muốn biết dữ liệu mới đến đâu, đọc mốc sự kiện trong bảng. Hai container cùng thấy `/data/lake` có thể đang đọc hai thư mục host khác nhau.
 
@@ -67,18 +66,18 @@ limit 1;
 |---|---|---|
 | Image | Dockerfile cài dependency rồi copy `src`, `config`, SQL, dbt và runtime vào `/app`. Tiến trình chạy bằng user `quant`. | Sửa SQL hoặc Python trên host cần build lại image nếu chạy bản copy bên trong container. dbt chạy trực tiếp bằng venv thì đọc file host. |
 | Container | Một lần chạy image. Entrypoint đọc settings rồi chuyển cho lệnh được truyền. Mặc định chạy `check.py`. | Xóa container làm mất file chỉ nằm ở lớp ghi tạm. Dữ liệu cần giữ phải ở mount. |
-| Service và profile | `runtime` thuộc `tools`, `ui` thuộc `ui`, Redpanda thuộc `kafka`. Runtime và UI dùng chung image, khác lệnh và quyền. | Chọn dịch vụ theo nhu cầu. Xem `mem_limit`, `memswap_limit`, `cpus`, `pids_limit` trước khi chạy đồng thời. |
+| Service và profile | `runtime` thuộc `tools`, Redpanda thuộc `kafka`. Giao diện web dùng [web/compose.yaml](../web/compose.yaml). | Chọn dịch vụ theo nhu cầu. Xem `mem_limit`, `memswap_limit`, `cpus`, `pids_limit` trước khi chạy đồng thời. |
 | Bind mount | `./.local/lake:/data/lake` và `./.local/duckdb:/data/duckdb` nối thư mục host với container. `:ro` giới hạn ghi từ container. | Kiểm đường dẫn bên trái khi lake trống. Thay đường dẫn host có thể làm cùng đường dẫn trong container trỏ sang bộ khác. |
 | Named volume | `broker-data` lưu dữ liệu Redpanda, Docker quản lý vị trí. | Khi dừng broker phải giữ volume. Tránh lệnh dọn volume để xử lý lỗi kết nối. |
-| Network và port | UI lắng nghe 8501 trong container, host mặc định dùng 8502. Runtime gọi warehouse qua DNS nội bộ. | `localhost` trong runtime trỏ về runtime. Kiểm network trước khi đổi mật khẩu hay vai trò. |
+| Network và port | QuantVision lắng nghe 8000 trong container, host mặc định dùng 3001 (Serving) hoặc 3000 (preview). Runtime gọi warehouse qua DNS nội bộ. | `localhost` trong runtime trỏ về runtime. Kiểm network trước khi đổi mật khẩu hay vai trò. |
 
 ### Đọc YAML Compose và phân biệt với YAML dbt
 
-Trong `x-limits: &limits`, anchor giữ khối cấu hình chung. `<<: *limits` ghép nó vào runtime. `<<: *runtime` giúp UI kế thừa image và mạng rồi đặt lệnh khác. Đây là cách dùng lại cấu trúc YAML. Compose diễn giải các khóa như `services`, `volumes`, `env_file`. dbt lại đọc `models`, `columns` và `data_tests`. Cùng định dạng, hai chương trình xử lý khác nhau.
+Trong `x-limits: &limits`, anchor giữ khối cấu hình chung. `<<: *limits` ghép nó vào runtime. Đây là cách dùng lại cấu trúc YAML. Compose diễn giải các khóa như `services`, `volumes`, `env_file`. dbt lại đọc `models`, `columns` và `data_tests`. Cùng định dạng, hai chương trình xử lý khác nhau.
 
-- [Mẫu môi trường](../.env.example) cho biết tên biến. `.env` có thể cung cấp giá trị để Compose thay biểu thức như `CRYPTO_UI_PORT`. `env_file` trên service xác định biến được truyền vào tiến trình.
+- [Mẫu môi trường](../.env.example) cho biết tên biến. `.env` có thể cung cấp giá trị để Compose thay các biểu thức biến môi trường. `env_file` trên service xác định biến được truyền vào tiến trình.
 - Với DAG kiểm tra, Docker gắn tệp settings và owner chỉ đọc. Entrypoint dùng `override=False` cho settings. Xem [check.py](../infra/runtime/check.py) khi điều tra cách kiểm kết nối.
-- **Owner** cho workload ghi đúng database. **Reader** cho [UI](../infra/runtime/ui.py) xem Serving. **Airflow metadata** lưu DAG run và task. Khi reader bị từ chối đọc state, kiểm phạm vi yêu cầu và giữ nguyên role.
+- **Owner** cho workload ghi đúng database. **Reader** cho [QuantVision](../web/README.md) xem Serving. **Airflow metadata** lưu DAG run và task. Khi reader bị từ chối đọc state, kiểm phạm vi yêu cầu và giữ nguyên role.
 
 ### Ba đường dẫn cho cùng một nến
 
@@ -113,7 +112,7 @@ flowchart LR
 | DAG có nhưng task không tạo container | Operator → Engine | Xem image tag, source mount, network và ngân sách task. Đến đây chưa có truy vấn nghiệp vụ. |
 | Task chạy code trước lần sửa | Image → `/app` | So nơi file được copy trong Dockerfile với đường dẫn mount. Source ở host và source đóng gói có thể khác. |
 | Runtime không kết nối được warehouse | DNS → port → login → quyền schema | Tách lỗi phân giải host, từ chối kết nối, identity guard và thiếu quyền. Giữ nguyên role trong lúc chẩn đoán. |
-| UI mở được nhưng không có số liệu | [ui.py](../infra/runtime/ui.py) → [hợp đồng đọc](../dashboard/data.py) | Kiểm reader nhìn thấy các bảng Gold trong `serving` và chúng có cùng ngày chốt. Mặc định không chuyển sang dữ liệu xem thử khi lỗi. |
+| UI mở được nhưng không có số liệu | [FastAPI](../web/backend/main.py) → [hợp đồng đọc](../dashboard/data.py) | Kiểm reader nhìn thấy các bảng Gold trong `serving` và chúng có cùng ngày chốt. Mặc định không chuyển sang dữ liệu xem thử khi lỗi. |
 
 ### Checksum seed khi Cosmos nạp DAG
 
@@ -157,9 +156,9 @@ Kiểm tra trực tiếp trong container ghi nhận Python 3.13.17, DuckDB 2.0.0
 Chạy các lệnh từ root `Stock_Prediction` bằng PowerShell. Wrapper ghép Compose gốc, overlay LapLapTech và overlay Crypto. Nếu platform ở vị trí khác, đặt `AIRFLOW_PLATFORM_DIR` trước. Giữ đủ ba file khi recreate control plane để DAG của project vẫn xuất hiện.
 
 ```powershell
-# Warehouse cho runtime / Streamlit
+# Warehouse cho runtime / QuantVision Serving
 ./platform.ps1 up -d --no-deps --no-build --wait warehouse-laplaptech
-docker compose --profile ui up -d --no-build --wait ui
+docker compose -f web/compose.yaml --profile serving up -d --no-build --wait web-serving
 
 # Mở Airflow UI và cho phép parse DAG, giữ scheduler tắt nếu hiện đang tắt
 ./platform.ps1 up -d --no-deps --no-build --wait metadata
@@ -170,7 +169,7 @@ Lệnh bật scheduler chung là `./platform.ps1 up -d --no-deps --no-build --wa
 
 ### Biến môi trường và dựng lại trên máy đã có platform
 
-`python infra/init_env.py` tạo các file thiếu và giữ giá trị đã tồn tại. `.env` chứa URL nguồn, `LAKE_URI`, `DUCKDB_PATH`, `KAFKA_BOOTSTRAP`, timezone và cổng UI. Hai file trong `.local` chứa `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` theo role. Runtime dùng owner; Streamlit chỉ nhận reader. Khi khôi phục warehouse cũ, khôi phục cả credential tương ứng từ bản lưu riêng.
+`python infra/init_env.py` tạo các file thiếu và giữ giá trị đã tồn tại. `.env` chứa URL nguồn, `LAKE_URI`, `DUCKDB_PATH`, `KAFKA_BOOTSTRAP` và timezone. Hai file trong `.local` chứa `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` theo role. Runtime dùng owner; QuantVision Serving chỉ nhận reader. Khi khôi phục warehouse cũ, khôi phục cả credential tương ứng từ bản lưu riêng.
 
 ```powershell
 python infra/init_env.py
@@ -179,7 +178,7 @@ python infra/init_env.py
 python -B infra/register.py
 python infra/provision.py
 docker compose --profile tools build runtime
-docker compose --profile tools --profile ui --profile kafka config --quiet
+docker compose --profile tools --profile kafka config --quiet
 ./platform.ps1 config --quiet
 ```
 

@@ -145,7 +145,7 @@ docker compose -p quant-monitor -f infra/compact/monitor.yaml stop -t 30
 
 - Prometheus lấy mẫu 30 giây, lưu tối đa theo cấu hình 3 ngày hoặc 256 MB. Giữ cổng quản trị và `/metrics` trong mạng riêng. Grafana cho phép xem nội bộ. Chưa gửi thông báo ra ngoài.
 - Web ghi số yêu cầu theo mã HTTP và histogram thời gian xử lý dashboard trong một worker. Thời gian này chưa tính mạng và trình duyệt. Web và exporter là hai nguồn độc lập. Exporter chỉ đọc Serving.
-- [Sáu cảnh báo](../infra/compact/alerts.yml) kiểm nguồn mất kết nối, thiếu release bắt buộc, mốc cũ hoặc tương lai (thêm Ops 3 giờ), release FAILED tạo sau lần publish gần nhất, HTTP 5xx trong 5 phút và ổ chứa workspace dưới 5 GiB trong 5 phút. Lỗi trước khi tạo release cần xem log DAG. Nếu Ops trống khiến exporter lỗi, kiểm cảnh báo mất nguồn trước.
+- [Sáu cảnh báo nền trong bộ 10 rule](../infra/compact/alerts.yml) kiểm nguồn mất kết nối, thiếu release bắt buộc, mốc cũ hoặc tương lai (thêm Ops 3 giờ), release FAILED tạo sau lần publish gần nhất, HTTP 5xx trong 5 phút và ổ chứa workspace dưới 5 GiB trong 5 phút. Lỗi trước khi tạo release cần xem log DAG. Nếu Ops trống khiến exporter lỗi, kiểm cảnh báo mất nguồn trước.
 - Mẫu host tổng hợp web, monitoring và task Quant có nhãn, loại dịch vụ chung. Đĩa đo trên ổ workspace, không đại diện ổ đĩa ảo WSL. Khi dừng lấy mẫu, số đo host hết hạn sau 30 giây và cảnh báo đĩa không còn dữ liệu.
 
 **Đo tại local ngày 29/12/2026.** Hai nguồn hoạt động. 10 truy vấn của 8 panel có dữ liệu. Sau khi đặt GOMEMLIMIT 135 MiB cho Grafana và 90 MiB cho Prometheus, ba container giám sát từ khoảng 399 MiB xuống 271 rồi 265,4 MiB (201,8 + 38,54 + 25,06). Đây là mẫu khi chạy ổn định, chưa đo đỉnh dài hạn hay RAM tiến trình PowerShell. Web riêng 70,16 MiB. Hourly và Ops báo trễ với lịch tắt. Bốn scope không có cờ publish lỗi. Web chính giữ nguyên hash nội dung sau khi tách trường cutoffs, gồm 19.450 nến. Đã kiểm lần đọc 304 và cảnh báo trên trình duyệt rộng 390 và 1.366 px.
@@ -154,7 +154,7 @@ docker compose -p quant-monitor -f infra/compact/monitor.yaml stop -t 30
 
 Grafana local nạp dashboard từ `/etc/monitor` theo [cấu hình riêng](../infra/compact/monitor-dashboards.yml). Compact dùng `/etc/quant`. Giữ đường dẫn ổn định vì Grafana có thể giữ ID theo file trên volume cũ. Khi cập nhật, dùng Compose `up -d` như trên để nhận mount mới. Chỉ restart sẽ giữ mount cũ.
 
-Kiểm tra `/api/search` chỉ có `quant-monitor`, trang chủ mở **Web & Freshness** và cả 8 panel có dữ liệu sau khi lấy mẫu. Nếu báo trùng ID, kiểm đường dẫn provider và log provisioning trước khi thay đổi bất kỳ volume nào.
+Kiểm tra `/api/search` chỉ có `quant-monitor`, trang chủ mở **Web & Freshness** và các panel có dữ liệu sau khi lấy mẫu. Trong 10 panel, RAM máy chủ cần collector Linux và số hợp đồng cần Deribit. Hai panel này có thể trống ở local. Nếu báo trùng ID, kiểm đường dẫn provider và log provisioning trước khi thay đổi bất kỳ volume nào.
 
 ## P6.2 · Đo từng task và thử phục hồi
 

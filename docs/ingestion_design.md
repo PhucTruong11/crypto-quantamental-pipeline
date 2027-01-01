@@ -8,7 +8,7 @@
 
 ## Quyền chọn Deribit theo giờ
 
-Trong mã v0.0.2, task `deribit_options_hourly` chạy sau `publish_hourly`. Khi Deribit timeout hoặc thiếu một trong hai chuỗi BTC và ETH, task ghi cảnh báo và giữ nguyên bản trước. Đọc log và tuổi bản chụp để xác nhận kết quả. Lỗi hệ thống như dbt hoặc PostgreSQL có thể làm task thất bại và được retry một lần, nhưng không hoàn tác giá Binance đã công bố.
+Trong mã v0.0.2, task `deribit_options_hourly` chạy sau `publish_hourly`. Khi Deribit timeout hoặc thiếu một trong hai chuỗi BTC và ETH, task giữ nguyên bản trước và trả mã lỗi để Airflow retry. Slot không thuộc giờ hiện tại được bỏ qua, kiểm thêm tuổi slot bằng [cảnh báo AWS](operations.md). Đọc log và tuổi bản chụp để xác nhận kết quả. Lỗi hệ thống như dbt hoặc PostgreSQL có thể làm task thất bại và được retry một lần, nhưng không hoàn tác giá Binance đã công bố.
 
 - [Collector](../src/ingestion/deribit.py) gọi [API công khai Deribit](https://docs.deribit.com/api-reference/market-data/public-get_book_summary_by_currency) mỗi đồng một lần, chỉ lấy option nghịch đảo. Không cần API key. Slot là đầu giờ UTC đang chạy. `as_of` lấy từ `creation_timestamp`, `captured` là lúc nhận đủ hai phản hồi. Không gắn dữ liệu hôm nay vào giờ lịch sử. Bỏ qua cutoff khác giờ hiện tại, kể cả khi backfill Binance.
 - Mỗi slot cần cả Call và Put cho cả hai đồng, khóa duy nhất theo đồng, ngày đáo hạn, strike và phía. Hai chuỗi lệch nhau tối đa 60 giây. Từ chối dữ liệu cũ hơn 5 phút, lệch tương lai hơn 30 giây hoặc khác slot. Mỗi đồng tối đa 5.000 hợp đồng. Thiếu OI khác với OI bằng 0.

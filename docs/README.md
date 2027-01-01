@@ -7,7 +7,7 @@
 | Bạn muốn biết | Đọc theo thứ tự |
 |---|---|
 | Hệ thống hoạt động thế nào? | [Nguồn và dịch vụ](architecture.md) → [DAG và mốc UTC](airflow_orchestration_design.md#cách-đọc-lịch-và-mốc-dữ-liệu) → [14 view nghiệp vụ](dbt_medallion_design.md#từ-gold-đến-14-view-nghiệp-vụ) |
-| Số trên web lấy từ đâu? | [QuantVision](../web/README.md#đọc-bản-đã-công-bố) hoặc [Streamlit](../dashboard/README.md) → [truy vấn](../dashboard/data.py) → [bản công bố](docker-local.md#kiểm-tra-bản-đã-công-bố) |
+| Số trên web lấy từ đâu? | [QuantVision](../web/README.md#đọc-bản-đã-công-bố) → [truy vấn](../dashboard/data.py) → [bản công bố](docker-local.md#kiểm-tra-bản-đã-công-bố) |
 | Dữ liệu đủ ngày nhưng có dùng được không? | [Độ mới từng mã](dbt_medallion_design.md#hai-lớp-kiểm-tra-độ-mới) → [snapshot và lịch sử DeFi](ingestion_design.md#lịch-sử-defillama-theo-ngày-utc) → [điều kiện tính điểm](dbt_medallion_design.md#độ-mới-của-screener-và-cảnh-báo) |
 
 ## Hai cách đọc cùng một hệ thống
@@ -35,7 +35,7 @@
 | Python, HTTP, Raw, Parquet, state | [Ingestion từ CLI đến watermark](ingestion_design.md) | Vì sao chạy hai lần có thể thêm file Raw nhưng không thêm nến? |
 | dbt Core, DuckDB, SQL, Jinja, YAML | [Thực hành từ Bronze đến Silver](dbt/README.md) | Khi nào Jinja chạy, khi nào SQL chạy? Vì sao sửa macro chưa chắc cập nhật hàng cũ? |
 | Mô hình dữ liệu, dim, fact, SCD2 | [Thiết kế Medallion và kiểm chất lượng](dbt_medallion_design.md) | Join ngành theo thời gian thế nào để một nến không bị đếm hai lần? |
-| Docker, Compose, Postgres, Streamlit | [Môi trường và runbook](docker-local.md) | Mount nào chứa dữ liệu thật? Reader được đọc gì? |
+| Docker, Compose, Postgres, QuantVision | [Môi trường và runbook](docker-local.md) | Mount nào chứa dữ liệu thật? Reader được đọc gì? |
 | Airflow và Cosmos | [Task, DAG, retry và lịch bù](airflow_orchestration_design.md) | Vì sao chạy lại DAG ngày cũ chưa chắc lấy lại được snapshot? |
 | Kafka cho batch | [Thiết kế và nghiệm thu](../tasks/batch-kafka-plan.md) | [D sau Serving](kafka_streaming_design.md) khác lab Raw thế nào? [Đo P2](batch-runtime-p2-20261229.md). |
 | Vận hành 24/7 | [AWS và phương án chuyển cloud](deployment.md#aws-live) · [CI](deployment.md#github-và-ci) | Khi nào chuyển máy chủ và khi nào phải quay lại? |

@@ -12,6 +12,17 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## Chưa phát hành · CI/CD, chất lượng, lineage và gỡ bỏ Streamlit
+
+- Web thay Amethyst và Jade bằng Eclipse và Seafoam. Mở tab mới hoặc đặt lại dùng Noir, Mesh Drift và Kính. Kiểm chuyển động và giảm chuyển động trên Chrome desktop và mobile.
+- AWS dùng khóa chung cho task, backup và deploy. Đã kiểm trong Linux cô lập với operator và PostgreSQL 16. Kiểm lỗi build, warmup và thiếu mẫu collector bằng mô phỏng. Chưa xác minh unit hay quyền restart trên VM.
+- Đối soát đúng nội dung nến và TVL từ Raw theo mapping tại lúc thu thập. Kiểm riêng trường hợp chênh 1 đơn vị ở chữ số thập phân thứ 18.
+- CI kiểm catalog dbt, rule nền Prometheus, web và mô phỏng lỗi deploy. CD kiểm SHA, giữ trạng thái lần thành công, thử lại sau lỗi và kiểm dữ liệu thực trước khi xác nhận.
+- Kiểm OHLC, volume và Order Flow trước staging. Deribit báo lỗi cho Airflow khi không lấy được chain hợp lệ, đồng thời giữ bản đang phục vụ và bảo vệ tham chiếu Hourly của Daily.
+- System bổ sung catalog dbt và bằng chứng phát hành (`ReleaseLineage`), thêm đối soát offline tới Raw (`scripts/trace_source.py`) và metric tài nguyên/quyền chọn cho Grafana (không cài Alertmanager).
+- Gỡ bỏ giao diện Streamlit cũ (`infra/runtime/ui.py`, `dashboard/market.css`, `dashboard/market.js`, `dashboard/README.md`, `streamlit` trong `requirements.txt` và service `ui` trong `compose.yaml`), giữ lại [QuantVision](web/README.md) cùng hợp đồng đọc dùng chung [dashboard/data.py](dashboard/data.py).
+- [Runbook và giới hạn](docs/operations.md). Đã kiểm cô lập trên máy local. Chưa triển khai lên AWS.
+
 ## Chưa phát hành · Deribit BTC và ETH
 
 - Thêm task sau publish Hourly, lưu bản chụp 90 ngày từ lúc bắt đầu thu thập. Mỗi giờ dựng Silver và Gold riêng rồi thay chuỗi quyền chọn cho cả hai đồng trong một giao dịch PostgreSQL. Bổ sung Max Pain, cảnh báo độ mới và nguồn trên System Map.

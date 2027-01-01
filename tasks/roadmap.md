@@ -22,13 +22,15 @@ Các mốc P mô tả hạ tầng và các mốc S mô tả công việc nghiên
 
 ### Checklist v0.0.2
 
+**Tiến độ trong repo** · [Runbook](../docs/operations.md) bao quát phần P8.5 không dùng Alertmanager, P8.7 và một phần G5–G8. Đã kiểm cô lập khóa deploy, retry và các tag khôi phục, 12 ca E2E CI, 10 rule Prometheus và đối soát trực tiếp nội dung Raw. Còn phải xác nhận unit collector, quyền restart và tác động lên lịch đang chạy trên VM. Trước khi đóng các mục này cần xác nhận trên AWS, đo RAM, kiểm phục hồi, schema cùng image và đối soát lineage thực tế. G1–G4, G9–G10 và lưu bằng chứng point-in-time dài hạn vẫn cần nghiệm thu riêng.
+
 - [ ] [Deribit BTC và ETH](../docs/ingestion_design.md#quyền-chọn-deribit-theo-giờ) · Đã thử cô lập. Trước nghiệm thu AWS, kiểm hai kỳ Hourly liên tiếp, xác nhận slot đổi và dashboard cập nhật cả hai mã. So CPU, RAM và thời gian toàn DAG với mốc trước. Theo dõi giờ thiếu và độ phủ tích lũy tới 90 ngày.
 
 - [ ] P8.1 · Theo dõi mỗi kỳ Hourly, Daily, History, Maintenance và Watchdog trong 72 giờ. So watermark, độ mới và release. Điều tra lỗi Daily và Platform Check trước đó. Ghi CPU burst, RAM toàn máy, đĩa và chi phí.
 - [ ] P8.2 · Kiểm tra hai khuyến nghị Lightsail, quyền IAM cho backup, firewall và quyền truy cập bucket.
 - [ ] P8.3 · Xác minh lịch sao lưu ngoài VM bằng thời điểm và checksum của từng gói trên S3. Kiểm khả năng phát hiện một kỳ bị thiếu.
 - [ ] P8.4 · Ba đợt phục hồi trực tiếp từ S3 trên đích cô lập, tắt lịch. Lần 1 tải gói mới nhất về máy trống. Lần 2 dựng lại trên Linux 4 GB, 2 CPU. Lần 3 làm hỏng bản sao để kiểm tra từ chối và tải gói tốt trước đó. Mỗi lần ghi RPO thực tế theo nguồn và RTO tới khi web đọc đúng bản. Mục tiêu ≤ 24 giờ và ≤ 4 giờ. Đối soát manifest, checksum, lake, watermark, con trỏ, khóa và quyền reader.
-- [ ] P8.5 · Sửa thang phần trăm 5xx trên Grafana. Thử gửi cảnh báo qua Alertmanager tới Telegram khi trễ nguồn, thiếu metric, lỗi DAG hoặc trễ backup. Gom trùng, kèm hướng dẫn xử lý và thông báo hết lỗi. Thử kiểm tra HTTPS từ ngoài VM để phát hiện cả khi máy giám sát dừng.
+- [ ] P8.5 · Xác nhận thang 5xx, RAM/đĩa/Deribit, đủ 10 panel sau triển khai và kiểm HTTPS từ ngoài VM. (Đã lược bỏ Alertmanager/Telegram để giữ cụm 4 GB gọn nhẹ.)
 - [ ] P8.6 · Đo p50/p95 khi cache trống và sau khi nạp, tách HTTP 200 và 304. So sánh trước/sau trên cùng cấu hình và kiểm web nhận release mới.
 - [ ] P8.7 · CI kiểm test, hợp đồng dữ liệu, migration và bí mật. Build image runtime, web, Airflow một lần, thử GHCR theo digest. CD thử trên môi trường riêng, kiểm tương thích ngược rồi duyệt thủ công trước AWS. Kiểm HTTPS, release và freshness sau deploy. Diễn tập quay lại digest cũ, kiểm phương án phục hồi schema trước migration.
 - [ ] P8.8 · Kiểm tra cửa sổ thực tế từng nguồn AWS theo mã. Đếm giờ thiếu, trùng khóa, ngày có snapshot thực thu và bản sửa muộn. Tách giới hạn API dashboard khỏi độ phủ có thể replay.
@@ -181,7 +183,7 @@ Các chặng 1–3 ghi lại kế hoạch và bằng chứng local. Đối chi�
 - **Phạm vi file:**
   - `sql/serving/`: migration DDL cho bảng dữ liệu theo `release_id`, bảng con trỏ `serving_releases`, các view phiên bản hiện hành (`serving.v_*` / `serving.pipeline_health`) và `ALTER DEFAULT PRIVILEGES` cấp `SELECT` cho `crypto_quant_reader`.
   - `src/load/`: CLI xuất Gold + Ops từ DuckDB → bảng staging PostgreSQL → kiểm đếm dòng/khóa/checksum → cập nhật `release_id` hiện hành trong **1 transaction**, chặn lượt cũ ghi đè lượt mới, hỗ trợ rollback về `release_id` trước đó.
-  - Nối lớp đọc của [infra/runtime/ui.py](../infra/runtime/ui.py) / [web/](../web/) sang `serving` bằng đúng credential `crypto_quant_reader` (không chạm `owner.env`, `state` hay `airflow_meta`).
+  - Nối lớp đọc của `infra/runtime/ui.py` (đã gỡ sau v0.0.1) / [web/](../web/) sang `serving` bằng đúng credential `crypto_quant_reader` (không chạm `owner.env`, `state` hay `airflow_meta`).
 - **Tiêu chí nghiệm thu (DoD — đã kiểm chứng trên PostgreSQL 16 cô lập & container E2E):**
   - [x] Giả lập lỗi giữa bảng giá và bảng `screener_score`: reader vẫn thấy trọn vẹn cả hai bảng của `release_id` cũ (`test_serving_wap_postgres.py`).
   - [x] Retry cùng `release_id` không nhân đôi khóa; gửi `release_id` cũ hơn bị từ chối (`StaleReleaseError`), đổi payload cùng `release_id` đã công bố bị chặn (`ReleaseCollisionError`).

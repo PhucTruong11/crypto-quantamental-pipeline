@@ -18,7 +18,7 @@ Một máy **Lightsail tại Mumbai** chạy Ubuntu 24.04, 2 vCPU, 4 GB RAM và 
 
 ## Tiến độ
 
-**Đã triển khai local** · Airflow điều phối Hourly, Daily và lịch sử DefiLlama qua Docker. Python lưu phản hồi nguồn và ghi Parquet. Cosmos điều phối dbt trên DuckDB. Sau khi kiểm tra, bộ công bố chuyển các view PostgreSQL sang phiên bản mới. [QuantVision](web/README.md) và [Streamlit](dashboard/README.md) dùng chung [hợp đồng đọc](dashboard/data.py). Cả hai cũng có thể mở bản sao Parquet riêng.
+**Đã triển khai local** · Airflow điều phối Hourly, Daily và lịch sử DefiLlama qua Docker. Python lưu phản hồi nguồn và ghi Parquet. Cosmos điều phối dbt trên DuckDB. Sau khi kiểm tra, bộ công bố chuyển các view PostgreSQL sang phiên bản mới. [QuantVision](web/README.md) đọc dữ liệu qua [hợp đồng đọc](dashboard/data.py), hỗ trợ cả PostgreSQL Serving và bản sao Parquet riêng.
 
 **Kiểm chứng local ngày 28/12/2026** · [Lượt 12:00 UTC](docs/batch-runtime-20261228.md#chạy-thật-sau-tối-ưu--1200-utc-ngày-28122026) chạy Hourly và Daily nối tiếp, scheduler tắt. Sau publish, 186 chuỗi đạt độ mới và 14 chuỗi ngoài cấu hình. Hai cảnh báo dữ liệu còn mở liên quan đến 15 cặp giá và 18 ngày thiếu snapshot. Lịch sử DefiLlama riêng có 4.500 khóa từ 29/09 đến 27/12 UTC, gồm 3.510 khóa có dữ liệu và 3.317 khóa đủ ba chỉ số. Xem [nhật ký](HISTORY.md) và [hướng dẫn toàn hệ thống](docs/full-system-walkthrough.md).
 
@@ -82,7 +82,7 @@ sequenceDiagram
     participant WAP as WAP Publisher CLI<br/>(src/load/wap.py · owner.env)
     participant PG_ST as PostgreSQL · state.*<br/>(private, owner RW)
     participant PG_SV as PostgreSQL · serving.*<br/>(15 RO views)
-    participant WEB as QuantVision / Streamlit<br/>(reader.env · REPEATABLE READ)
+    participant WEB as QuantVision<br/>(reader.env · REPEATABLE READ)
 
     AF->>WAP: Run container (mode=publish, no /data/lake)
     WAP->>DUCK: Acquire kernel flock --shared
@@ -139,7 +139,7 @@ sequenceDiagram
     participant OP as Operator CLI<br/>(src.load.cli rollback)
     participant PG_ST as PostgreSQL · state.*<br/>(owner.env)
     participant PG_SV as PostgreSQL · serving.*<br/>(15 RO views)
-    participant WEB as QuantVision / Streamlit<br/>(reader.env)
+    participant WEB as QuantVision<br/>(reader.env)
 
     OP->>PG_ST: pg_try_advisory_lock("crypto_quant:serving_publish")
     OP->>PG_ST: Tìm bản PUBLISHED gần nhất trước v2 (vd: v1 trong keep-5)
@@ -395,7 +395,7 @@ Poster 06 dùng tên thiết kế cũ 0.01 và có cả phương án mở rộng
 | Kiểm tra và lưu trữ | Validator kiểm nến đóng, UTC, Decimal và OHLC. Dòng hợp lệ được hợp nhất theo khóa trong Bronze Parquet. Dòng lỗi đi vào quarantine. |
 | Biến đổi dữ liệu | dbt đọc Bronze qua bốn view. Silver chuẩn hóa và giữ lịch sử mã rời danh mục. Gold tạo chỉ tiêu orderflow, tương quan với BTC, screener và baseline 7 ngày. |
 | Kiểm định và công bố | Cổng Write–Audit–Publish kiểm khóa, độ mới và đối soát giữa nguồn. Khi test mức lỗi thất bại, người dùng tiếp tục đọc bản đã công bố gần nhất. |
-| Serving và phân tích | FastAPI phục vụ QuantVision. Streamlit đọc riêng. Hai giao diện chỉ đọc Serving hoặc bản preview được chọn trước. |
+| Serving và phân tích | FastAPI phục vụ QuantVision. Giao diện chỉ đọc Serving hoặc bản preview được chọn trước. |
 | [Batch + Kafka](tasks/batch-kafka-plan.md) | AWS chạy batch. [Lab P6.3](docs/kafka_streaming_design.md) phát sự kiện sau khi công bố Serving. [Radar](https://quantvision.duckdns.org/#radar) dùng mức nền theo giờ. |
 | Điều phối, state và vận hành | Airflow/Cosmos điều phối batch. PostgreSQL lưu version danh mục, run log và watermark sau khi Bronze đã ghi bền vững. Docker, CI, watchdog và backup hỗ trợ các lớp trên. |
 
@@ -432,7 +432,7 @@ Bộ test offline tự tạo dữ liệu và DuckDB trong thư mục tạm. Từ
 .local/ci-venv/Scripts/python.exe -m pytest -q
 ```
 
-Để kiểm tra dữ liệu đã công bố, xem [QuantVision Serving](web/README.md#đọc-bản-đã-công-bố) hoặc [Streamlit](dashboard/README.md). Bản preview phải được xuất riêng. [Mục lục tài liệu](docs/README.md) · [Lịch sử triển khai](HISTORY.md) · [MIT License](LICENSE)
+Để kiểm tra dữ liệu đã công bố, xem [QuantVision Serving](web/README.md#đọc-bản-đã-công-bố). Bản preview phải được xuất riêng. [Mục lục tài liệu](docs/README.md) · [Lịch sử triển khai](HISTORY.md) · [MIT License](LICENSE)
 
 ### Hướng dẫn cho agent
 
