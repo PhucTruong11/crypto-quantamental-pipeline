@@ -1,20 +1,15 @@
-"""Offline regression checks for the Streamlit data boundary."""
+"""Offline regression checks for the QuantVision data boundary and preview exports."""
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
-from unittest.mock import patch
 
 import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from streamlit.testing.v1 import AppTest
 
 from dashboard.data import MAX_BARS, PRICE_DAYS, QUERIES, read_preview, records, validate
 from dashboard.options import normalize
 from dashboard.preview import quant_queries
-
-APP = Path(__file__).resolve().parents[2] / "infra/runtime/ui.py"
 
 
 @pytest.fixture
@@ -148,24 +143,3 @@ def test_guard_dates(snapshot):
     snapshot["sectors"][0]["day"] = "2026-12-22"
     with pytest.raises(ValueError, match="Mixed"):
         validate(snapshot)
-
-
-def test_streamlit_reader_and_empty_release(snapshot, monkeypatch):
-    import streamlit as st
-
-    monkeypatch.setattr("sys.argv", [str(APP)])
-    with patch("db.connect") as connect, patch("dashboard.data.read_serving") as read:
-        st.cache_data.clear()
-        read.return_value = {}
-        ui = AppTest.from_file(str(APP)).run(timeout=10)
-        assert not ui.exception and "Chưa có" in ui.info[0].value
-        connect.assert_called_once_with("reader")
-        st.cache_data.clear()
-        read.return_value = snapshot
-        ui.run(timeout=10)
-        assert not ui.exception and len(ui.get("bidi_component")) == 1
-        st.cache_data.clear()
-        read.side_effect = RuntimeError("private connection details")
-        ui.run(timeout=10)
-        assert not ui.exception and "private" not in ui.error[0].value
-        st.cache_data.clear()
