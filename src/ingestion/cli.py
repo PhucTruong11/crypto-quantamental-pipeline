@@ -62,12 +62,13 @@ def main(argv=None):
     if args.report:
         atomic_write(args.report, json_bytes(report))
     print(json.dumps(report if args.job == "audit" else {k: report[k] for k in
-        ["run_id", "status", "assessment", "universe_version", "universe_selection",
+        ["run_id", "status", "health_state", "assessment", "universe_version", "universe_selection",
          "fundamentals_skipped_same_utc_day", "source_quality", "task_status_counts",
-         "configured_success_pct", "source_api_requests", "archive", "audit"]}, default=str, indent=2))
+         "configured_success_pct", "coverage", "source_api_requests", "archive", "audit"]
+        if k in report}, default=str, indent=2))
     if args.job == "audit":
         return 0 if report and not any(invalid(summary) for summary in report.values()) else 2
-    return 0 if report["status"] == "completed" else 2
+    return 0 if report["status"] in {"completed", "degraded"} else 2
 
 
 if __name__ == "__main__":
