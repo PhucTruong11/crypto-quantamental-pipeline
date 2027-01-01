@@ -37,7 +37,7 @@ Các mốc P mô tả hạ tầng và các mốc S mô tả công việc nghiên
 - [ ] P8.7 · Đã có chặn DDL, kiểm tra heartbeat, import, Grafana và Prometheus. Đã thử phục hồi tag Docker và khôi phục dump PostgreSQL 16 với dữ liệu mẫu. Khi kiểm import trên AWS, processor gặp 2 sự kiện OOM và khởi động lại một lần, sau đó healthy. Đã kiểm lại bằng CLI riêng 512 MiB. Còn diễn tập cả Compose, PR revert và khôi phục trên bản sao production.
 - [ ] P8.8 · Đã kiểm toàn bộ cửa sổ hiện có của Serving bằng reader. Xác minh 182 ngày đầu TAO/OKX, so dấu kiểm sau lần publish khác và đối chiếu Raw khi có sửa muộn.
 - [x] P8.9 · Đã chia payload theo trang, giữ API đầy đủ và CSV. Đã benchmark đối chứng local. Khi phát hành, đo lại HTTPS và tải trùng giờ DAG.
-- [ ] P8.10 / P8.11 · Đã viết đầy đủ CI/CD: full **110/110** Playwright E2E trên fixture cô lập (`P8.11.1`), build once + push GHCR + pull theo digest (`P8.11.2–P8.11.4`), hậu kiểm stack (`P8.11.5`), chặn DDL/deploy trùng/sai SHA (`P8.11.6`), và retention image trên VM + GHCR (`P8.11.7`). Còn push lên GitHub để xác nhận lượt CI/GHCR/CD thật trên AWS và đo lại HTTPS `P8.13` sau deploy.
+- [x] P8.10 / P8.11 · Đã nghiệm thu thực tế trên GitHub Actions & AWS (`2090d1e`, CI `#53081433347` 6/6 job gồm **110/110** Playwright E2E + GHCR build/push/retention 5 bản; CD `#53081833721` kéo thẳng digest xuống Lightsail trong `2m34s`, `verify_stack.py` xanh, `0` alert) và đo lại HTTPS `P8.13` (`overview` gzip `-74,96%`, warm `p95 306,5 ms`, 304 `p95 156,3–165,7 ms`, `0` 5xx, `quant-aws-web-1` `78,8 / 224 MiB`). Chỉ còn chờ đủ mốc 72h (`P8.1`) để gắn tag `v0.0.2`.
 
 <a id="governance"></a>
 ### v0.0.3 · Theo dõi ingestion, replay và quản trị dữ liệu
