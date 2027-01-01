@@ -138,3 +138,82 @@ tests:
       - eval_time: 184m
         alertname: QuantOptionsStale
         exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'quant_release_degraded{scope="hourly"}'
+        values: '1+0x15 0'
+      - series: 'quant_release_coverage_ratio{scope="hourly"}'
+        values: '0.88+0x5 0.98'
+      - series: 'quant_stale'
+        values: '1+0x180 0'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: QuantReleaseDegraded
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: QuantReleaseDegraded
+        exp_alerts:
+          - exp_labels: {scope: hourly, severity: warning}
+            exp_annotations: {summary: 'Release hourly dang o trang thai DEGRADED (co ma thieu nen)'}
+      - eval_time: 16m
+        alertname: QuantReleaseDegraded
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: QuantCoverageLow
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: QuantCoverageLow
+        exp_alerts:
+          - exp_labels: {scope: hourly, severity: critical}
+            exp_annotations: {summary: 'Do phu hourly xuong duoi nguong 90%'}
+      - eval_time: 6m
+        alertname: QuantCoverageLow
+        exp_alerts: []
+      - eval_time: 179m
+        alertname: QuantSymbolStale
+        exp_alerts: []
+      - eval_time: 180m
+        alertname: QuantSymbolStale
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: 'Co ma tai san bi stale qua 3 gio lien tiep'}
+      - eval_time: 181m
+        alertname: QuantSymbolStale
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'quant_ingestion_coverage_ratio'
+        values: '0.88+0x5 0.98'
+      - series: 'quant_open_gaps_over_3h'
+        values: '1+0x5 0'
+      - series: 'quant_open_gaps_over_6h'
+        values: '1+0x5 0'
+      - series: 'quant_open_gaps_over_24h'
+        values: '1+0x5 0'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: QuantIngestionCoverageLow
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: 'Do phu ingestion gan nhat xuong duoi 90% (WAP da chan publish)'}
+      - eval_time: 6m
+        alertname: QuantIngestionCoverageLow
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: QuantGapOver3h
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: 'Co gap thieu nen chua phuc hoi qua 3 gio'}
+      - eval_time: 6m
+        alertname: QuantGapOver3h
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: QuantGapOver6h
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: 'Co gap thieu nen chua phuc hoi qua 6 gio'}
+      - eval_time: 5m
+        alertname: QuantGapOver24h
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: 'Co gap thieu nen qua 24 gio can kiem tra listing/delisting'}

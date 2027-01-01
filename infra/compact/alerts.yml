@@ -47,3 +47,52 @@ groups:
       - alert: QuantHostRamHigh
         expr: quant_host_ram_used_ratio > 0.85
         for: 10m
+      - alert: QuantReleaseDegraded
+        expr: quant_release_degraded == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Release {{ $labels.scope }} dang o trang thai DEGRADED (co ma thieu nen)'
+      - alert: QuantCoverageLow
+        expr: quant_release_coverage_ratio < 0.90
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Do phu {{ $labels.scope }} xuong duoi nguong 90%'
+      - alert: QuantSymbolStale
+        expr: quant_stale > 0
+        for: 3h
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Co ma tai san bi stale qua 3 gio lien tiep'
+      - alert: QuantIngestionCoverageLow
+        expr: quant_ingestion_coverage_ratio < 0.90
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Do phu ingestion gan nhat xuong duoi 90% (WAP da chan publish)'
+      - alert: QuantGapOver3h
+        expr: quant_open_gaps_over_3h > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Co gap thieu nen chua phuc hoi qua 3 gio'
+      - alert: QuantGapOver6h
+        expr: quant_open_gaps_over_6h > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Co gap thieu nen chua phuc hoi qua 6 gio'
+      - alert: QuantGapOver24h
+        expr: quant_open_gaps_over_24h > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Co gap thieu nen qua 24 gio can kiem tra listing/delisting'
