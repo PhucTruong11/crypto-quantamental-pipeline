@@ -160,6 +160,8 @@ Giả sử giá đóng ba giờ liên tiếp là 100, 110 và 121. Lợi suất 
 
 ## Thiết kế công bố một phiên bản
 
+Từ v0.0.5.2 local, nến được phục hồi đi qua chuỗi dbt và WAP hiện có theo đúng kỳ. [Bằng chứng phục hồi](ingestion_design.md#gap-repair) gắn với release chứa khóa trên Serving. Lượt xuất lại cùng release cũng kiểm các gap đã bù đang đợi xác nhận.
+
 [Write–Audit–Publish](../src/load/wap.py) tách việc ghi dữ liệu khỏi thời điểm người đọc thấy dữ liệu mới. Ví dụ, nếu ghi được bảng giá nhưng chưa ghi xong screener, các view Daily vẫn cùng trỏ vào bản trước.
 
 ```mermaid
