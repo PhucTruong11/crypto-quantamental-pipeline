@@ -105,7 +105,7 @@ Một máy Ubuntu 24.04 tại Mumbai (2 vCPU, 4 GB RAM, 80 GB SSD) chạy Docker
 | Vận hành | Collector ghi số đo host. Exporter đọc file và Serving. Prometheus thu metrics từ exporter và web, Grafana hiển thị. Các dịch vụ nền có chính sách `unless-stopped`. |
 | Phục hồi | [backup_s3.sh](../infra/aws/backup_s3.sh) kiểm gói DR, nén và tải lên S3 với SSE-S3. Đây là kho sao lưu ngoài VM. Không suy ra lịch chạy hay khả năng phục hồi từ sự tồn tại của thư mục S3. |
 
-**Bằng chứng ngày 30/12/2026.** Biên bản P7 lúc 06:00 UTC ghi 186 FRESH, 14 NOT_CONFIGURED, không WARN/STALE. Sau khi mở lịch, ảnh Airflow cho thấy 5 DAG bật và Platform Check tạm dừng. Lúc 09:39 UTC, API HTTPS trả dữ liệu Serving với Hourly/Ops 09:00, Daily 06:00 và History 00:00. Mốc này chưa chứng minh SLA dài hạn. Xem [tiêu chí v0.0.2](../tasks/roadmap.md#versions).
+**Bằng chứng vận hành AWS.** Mốc P7 ngày 30/12/2026 lúc 06:00 UTC ghi 186 FRESH, 14 NOT_CONFIGURED, không WARN/STALE và mở lịch 5 DAG (Platform Check tạm dừng). Ngày 01/01/2027 sau khi deploy PR #57 (`main @ 4652156`), kiểm tra thực tế ghi nhận `10/10` container không OOM/restart, `10/10` rule Prometheus `inactive`, Grafana đủ 10 panel, Deribit chạy ổn định 5 kỳ Hourly liên tiếp (`1.722` hợp đồng BTC/ETH, RAM host đỉnh `58,4%`), và benchmark HTTPS đạt `p50 487,8 ms` / `p95 946,4 ms` (HTTP 200 warm) cùng `p50 151,5 ms` / `p95 153,1 ms` (HTTP 304 ETag). Vẫn cần đủ 72 giờ và diễn tập khôi phục trực tiếp từ S3 để chốt [tiêu chí v0.0.2](../tasks/roadmap.md#versions).
 
 ### Giám sát theo môi trường
 

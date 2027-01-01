@@ -12,26 +12,30 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
-## Chưa phát hành · CI/CD, chất lượng, lineage và gỡ bỏ Streamlit
+## 2027-01-01 — Triển khai PR #57 & nghiệm thu vận hành AWS (tiến độ v0.0.2)
 
-- Web thay Amethyst và Jade bằng Eclipse và Seafoam. Mở tab mới hoặc đặt lại dùng Noir, Mesh Drift và Kính. Kiểm chuyển động và giảm chuyển động trên Chrome desktop và mobile.
-- AWS dùng khóa chung cho task, backup và deploy. Đã kiểm trong Linux cô lập với operator và PostgreSQL 16. Kiểm lỗi build, warmup và thiếu mẫu collector bằng mô phỏng. Chưa xác minh unit hay quyền restart trên VM.
-- Đối soát đúng nội dung nến và TVL từ Raw theo mapping tại lúc thu thập. Kiểm riêng trường hợp chênh 1 đơn vị ở chữ số thập phân thứ 18.
-- CI kiểm catalog dbt, rule nền Prometheus, web và mô phỏng lỗi deploy. CD kiểm SHA, giữ trạng thái lần thành công, thử lại sau lỗi và kiểm dữ liệu thực trước khi xác nhận.
+- **Phát hành lên AWS Lightsail (`main @ 4652156`, PR #57 · 6 commit):** Đã chạy trọn bộ CI (Python/dbt, PostgreSQL 16 WAP, Web/Playwright E2E, Prometheus rules, `deploy_retry.sh`, Gitleaks) và CD tự động lên `crypto-quant-aws-001` (`13.232.40.43`, `https://quantvision.duckdns.org/`). Cả 3 image (`runtime`, `web`, `airflow`) lên đúng SHA (`last-successful-deploy = 4652156ccd9b3a0b484fb59ef5feb3479fc18144`), `10/10` container `Up`, `0` OOM, `0` restart.
+- **Collector, Prometheus & Grafana (`P8.5` đạt):** Xác nhận `crypto-quant-collector.service` chạy đúng 1 tiến trình duy nhất (`15s/lần`, đã dừng tiến trình cũ trùng lặp ngoài systemd). Cảnh báo `QuantTargetDown` xuất hiện ngắn lúc recreate (do chuỗi `up` cũ trước khi gắn `environment=aws` nằm trong cửa sổ staleness 5 phút) đã tự hết hạn: **`ACTIVE_ALERTS = 0`**, `10/10` rule Prometheus `inactive / health=ok`, `2/2` target `up = 1`. Grafana `v13.4.1` (`database: ok`) có đủ `10/10` panel (gồm thang 5xx `0..1`, RAM máy chủ `~49,5%` nghỉ / `58,4%` đỉnh khi chạy Hourly, đĩa trống `63,2 / 82,1 GB`, và hợp đồng Deribit).
+- **Deribit BTC/ETH qua nhiều kỳ Hourly liên tiếp:** 5 kỳ `crypto_quant_batch_hourly` liên tiếp (`21:05Z`–`01:05Z`) đều `success`; riêng `deribit_options_hourly` chạy ổn định `23,4–25,0 s` (toàn DAG `194–200 s` ở kỳ thường; `381,1 s` ở kỳ `01:05Z` ngay sau build mới). Xác nhận slot tiến `2027-01-01T00:00:00Z → 01:00:00Z` trên cả `serving.option_chain` và web công khai (`1.722` hợp đồng: `978 BTC`, `744 ETH`).
+- **Benchmark Web HTTPS (`P8.6` đạt, client VN → Mumbai):** `infra.aws.ops warmup --require-fresh` đạt (`cold 1.922 ms`, `304 453 ms`). Đo trực tiếp `GET /api/dashboard` (`gzip`, JSON `6,73 MB`): lượt refresh cache sau publish `1.744,0 ms`; **HTTP 200 warm** (`n = 15`) đạt `p50 = 487,8 ms`, `p95 = 946,4 ms` (`357,5–1.229,4 ms`); **HTTP 304 ETag** (`n = 20`) đạt `p50 = 151,5 ms`, `p95 = 153,1 ms` (`149,0–153,2 ms`). Xác nhận web tự đổi ETag và hiển thị bản mới `01:00Z` sau chu kỳ cache 60 giây.
+- **Đối soát độ phủ & bảo mật (`P8.2` cơ bản, `P8.8` kiểm nhanh):** `186/186` chuỗi cấu hình `FRESH`, `14` `NOT_CONFIGURED`, `0` `WARN`/`STALE`, `0` trùng khóa trên `fact_price_1h` (`10.550`), `fact_price_daily` (`18.350`), `fact_defillama_history` (`4.500`), `fact_protocol_fundamental` (`150`). Host chỉ mở công khai cổng `22`/`80`/`443`; `8080`/`3012`/`9090` khóa `127.0.0.1`; S3 bucket `crypto-quant-dr-phuc-truong` chặn ẩn danh (`HTTP 403`); IAM user `crypto-quant-s3-backup` bị chặn `s3:ListAllMyBuckets` (`AccessDenied`); lịch cron S3 tại `/etc/cron.d/crypto-quant-dr-s3` (`02:30 UTC` / `09:30 VN`). Lưu ý `ufw` host hiện `inactive` (đang dựa vào Lightsail Firewall và loopback bind).
+- **Còn lại trước khi gắn tag `v0.0.2`:** Hoàn tất theo dõi đủ 72 giờ (`P8.1`), rà 2 khuyến nghị Lightsail Console (`P8.2`), xác minh gói S3 hằng ngày (`P8.3`), diễn tập khôi phục 3 lượt trực tiếp từ S3 trên đích cô lập (`P8.4`) và kiểm đầy đủ độ phủ/lỗ hổng lịch sử (`P8.8`).
+
+## 2026-12-31 → 2027-01-01 — PR #55 & PR #57 · Deribit, CI/CD, chất lượng, lineage, giao diện và gỡ bỏ Streamlit
+
+- Web thay Amethyst và Jade bằng Eclipse và Seafoam, bổ sung biểu đồ giá 4H/1D (tối đa 53 nến giờ). Mở tab mới hoặc đặt lại dùng Noir, Mesh Drift và Kính. Kiểm chuyển động và giảm chuyển động trên Chrome desktop và mobile (`110/110` Playwright + `12/12` E2E fixture CI).
+- AWS dùng khóa chung cho task, backup và deploy. Đã kiểm trong Linux cô lập với operator và PostgreSQL 16 (`250/250` Python/dbt/PG16/API), sau đó triển khai và xác minh trực tiếp trên AWS Lightsail ở mục `2027-01-01` phía trên.
+- Đối soát đúng nội dung nến và TVL từ Raw theo mapping tại lúc thu thập (`scripts/trace_source.py`). Kiểm riêng trường hợp chênh 1 đơn vị ở chữ số thập phân thứ 18.
+- CI kiểm catalog dbt (`scripts/lineage.py --check`), 10 rule Prometheus, web và mô phỏng lỗi deploy (`tests/ci/deploy_retry.sh`). CD kiểm SHA, giữ trạng thái lần thành công, thử lại sau lỗi và kiểm dữ liệu thực trước khi xác nhận.
 - Kiểm OHLC, volume và Order Flow trước staging. Deribit báo lỗi cho Airflow khi không lấy được chain hợp lệ, đồng thời giữ bản đang phục vụ và bảo vệ tham chiếu Hourly của Daily.
-- System bổ sung catalog dbt và bằng chứng phát hành (`ReleaseLineage`), thêm đối soát offline tới Raw (`scripts/trace_source.py`) và metric tài nguyên/quyền chọn cho Grafana (không cài Alertmanager).
+- System bổ sung catalog dbt và bằng chứng phát hành (`ReleaseLineage`), thêm metric tài nguyên/quyền chọn cho Grafana (không cài Alertmanager).
 - Gỡ bỏ giao diện Streamlit cũ (`infra/runtime/ui.py`, `dashboard/market.css`, `dashboard/market.js`, `dashboard/README.md`, `streamlit` trong `requirements.txt` và service `ui` trong `compose.yaml`), giữ lại [QuantVision](web/README.md) cùng hợp đồng đọc dùng chung [dashboard/data.py](dashboard/data.py).
-- [Runbook và giới hạn](docs/operations.md). Đã kiểm cô lập trên máy local. Chưa triển khai lên AWS.
+- [Runbook và giới hạn](docs/operations.md).
 
-## Chưa phát hành · Deribit BTC và ETH
+### Chi tiết kiểm thử cô lập trước khi merge PR #55 (Deribit BTC và ETH)
 
 - Thêm task sau publish Hourly, lưu bản chụp 90 ngày từ lúc bắt đầu thu thập. Mỗi giờ dựng Silver và Gold riêng rồi thay chuỗi quyền chọn cho cả hai đồng trong một giao dịch PostgreSQL. Bổ sung Max Pain, cảnh báo độ mới và nguồn trên System Map.
-- Thử API thật trong slot 03:00 UTC ngày 31/12/2026 trên Windows, dbt và PostgreSQL 16 cô lập. Đã đối chiếu 1.668 hợp đồng, chạy lại cùng giờ giữ nguyên. Lần đầu 12,55 giây, đỉnh tổng RSS tiến trình và con 336 MiB, 9,78 giây CPU. Lần chạy lại 1,94 giây, 119 MiB và 1,55 giây CPU. Gồm import và kiểm migration, không tính máy chủ PostgreSQL, Airflow và Docker. Chưa có số đo AWS hoặc 90 ngày thực thu.
-
-## Chưa phát hành · Biểu đồ giá trong ngày
-
-- Dashboard đọc thêm tối đa 53 nến giờ đã đóng mỗi mã trong cùng bản dữ liệu. Tổng quan và Biểu đồ hiển thị 4H và 1D, có kiểm tra độ phủ trước khi tính lợi suất và giá trị giao dịch. Radar và Dòng tiền thêm mốc 4 giờ.
-- Kiểm thử bằng fixture API và preview local trên desktop và mobile. Chưa triển khai lên AWS. Không đổi DAG, lịch chạy hoặc dữ liệu đã công bố.
+- Thử API thật trong slot 03:00 UTC ngày 31/12/2026 trên Windows, dbt và PostgreSQL 16 cô lập. Đã đối chiếu 1.668 hợp đồng, chạy lại cùng giờ giữ nguyên. Lần đầu 12,55 giây, đỉnh tổng RSS tiến trình và con 336 MiB, 9,78 giây CPU. Lần chạy lại 1,94 giây, 119 MiB và 1,55 giây CPU. Gồm import và kiểm migration, không tính máy chủ PostgreSQL, Airflow và Docker. (Số đo thực tế trên AWS ghi tại mục `2027-01-01` phía trên; độ phủ tích lũy 90 ngày tiếp tục theo dõi.)
 
 ## 2026-12-30 — QuantVision v0.0.1 · AWS Lightsail
 

@@ -8,13 +8,13 @@ Dự án phân tích **50 tài sản crypto thuộc 5 nhóm ngành**. Binance cu
 
 **Đọc theo nhu cầu** · [Toàn hệ thống và luồng dữ liệu](docs/architecture.md) · [Lịch chạy và xử lý lỗi](docs/airflow_orchestration_design.md) · [Cách tính và công bố](docs/dbt_medallion_design.md) · [Xem dữ liệu trên web](web/README.md)
 
-## QuantVision trên AWS · v0.0.1
+## QuantVision trên AWS · v0.0.1 → đang nghiệm thu v0.0.2
 
-Một máy **Lightsail tại Mumbai** chạy Ubuntu 24.04, 2 vCPU, 4 GB RAM và SSD 80 GB. Airflow điều phối các lượt nạp theo giờ và ngày. Sau khi dbt kiểm tra dữ liệu, bước công bố chuyển các view PostgreSQL sang phiên bản đã kiểm toán. Dashboard đọc qua FastAPI và Caddy.
+Một máy **Lightsail tại Mumbai** chạy Ubuntu 24.04, 2 vCPU, 4 GB RAM và SSD 80 GB. Airflow điều phối các lượt nạp theo giờ (kèm quyền chọn Deribit BTC/ETH), theo ngày và lịch sử DeFi. Sau khi dbt kiểm tra dữ liệu, bước công bố chuyển các view PostgreSQL sang phiên bản đã kiểm toán. Dashboard React/FastAPI (hỗ trợ 4H/1D, Max Pain, truy vết phát hành `ReleaseLineage` và bộ theme Noir/Glass/Eclipse/Seafoam) đọc qua Caddy HTTPS.
 
-**Kiểm tra công khai ngày 30/12/2026 lúc 09:39 UTC.** API trả 50 mã, 18.250 dòng giá ngày và 4.500 dòng lịch sử DeFi. Hourly và Ops chốt lúc 09:00, Daily lúc 06:00 và History lúc 00:00 UTC. Các mốc này thay đổi độc lập. Radar dùng nến giờ đã đóng.
+**Kiểm tra công khai ngày 01/01/2027 lúc 01:12 UTC (`main @ 4652156`).** API trả 50 mã, 18.350 dòng giá ngày, 10.550 dòng giá giờ, 4.500 dòng lịch sử DeFi và 1.722 hợp đồng quyền chọn Deribit (`978 BTC`, `744 ETH`). Hourly, Ops và Deribit chốt lúc 01:00 UTC, Daily lúc 00:00 UTC và History ngày 31/12/2026 (`186/186` chuỗi cấu hình `FRESH`, `0` cảnh báo Prometheus). Các mốc này thay đổi độc lập. GitHub Release chính thức hiện tại là `v0.0.1`; nhánh `main` đang hoàn tất theo dõi 72 giờ và diễn tập khôi phục S3 để phát hành `v0.0.2`.
 
-[Sơ đồ C4](#c4) · [Runbook AWS](infra/aws/README.md) · [Lịch 6 DAG](docs/airflow_orchestration_design.md) · [Kết quả nghiệm thu](HISTORY.md)
+[Sơ đồ C4](#c4) · [Runbook AWS](infra/aws/README.md) · [Kiểm chứng vận hành v0.0.2](docs/operations.md) · [Lịch 6 DAG](docs/airflow_orchestration_design.md) · [Kết quả nghiệm thu](HISTORY.md)
 
 ## Tiến độ
 

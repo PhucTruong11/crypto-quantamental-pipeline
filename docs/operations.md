@@ -1,6 +1,6 @@
 # QuantVision v0.0.2 · Kiểm chứng vận hành
 
-**Trạng thái** · Thay đổi trong repo, cần nghiệm thu trên máy cô lập trước AWS. Lịch, snapshot và thông báo thật là các bước vận hành riêng. [Roadmap](../tasks/roadmap.md) ghi điều kiện ký nhận.
+**Trạng thái (`2027-01-01`)** · Đã triển khai và xác minh trên AWS Lightsail (`main @ 4652156`, PR #57: `10/10` container, `crypto-quant-collector.service`, `10/10` rule Prometheus `inactive`, Grafana `10/10` panel, HTTPS `warmup --require-fresh`). Theo dõi 72 giờ (`P8.1`) và diễn tập khôi phục từ S3 (`P8.4`) tiếp tục cập nhật trong [Roadmap](../tasks/roadmap.md) trước khi gắn tag `v0.0.2`.
 
 ## 1. Phát hành và khôi phục
 
