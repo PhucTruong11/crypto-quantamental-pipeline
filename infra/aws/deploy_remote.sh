@@ -114,7 +114,7 @@ if grep -q '^sql/state/' <<< "$CHANGED"; then
   # Validate the actual prefix with the pinned candidate before touching the checkout.
   AWS_RUNTIME_IMAGE=crypto-quant-runtime:candidate $COMPOSE run --rm -T --no-deps \
     -e PGOPTIONS="-c default_transaction_read_only=on" bootstrap \
-    python -m src.ingestion.state_store check --state-table-prefix p1a50_
+    python -m src.ingestion.state_store check --state-table-prefix p1a50_ </dev/null
 fi
 
 git checkout main --quiet
