@@ -6,12 +6,15 @@ from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 import hashlib
 import json
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 import uuid
 
 import pyarrow.parquet as pq
 
-from src.common.config import PipelineConfig
+from src.common.config import ROOT, PipelineConfig
 from src.common.lake_writer import LocalLakeWriter, atomic_write, business_values, json_bytes
 from src.common.lock import project_write_lock
 from src.ingestion.audit import audit_lake, invalid
@@ -365,6 +368,49 @@ def plan_replay(
     }
 
 
+def _rebuild(cfg, state, plan):
+    """Recompute dependent lookbacks in an isolated catalog, never the scheduled writer's DB."""
+    from src.load.wap import publish_scope
+
+    scope = plan["affected_serving_scopes"][0]
+    selectors = (["+asset_baseline_7d"] if scope == "hourly" else
+                 ["+screener_score", "+insight_sector", "+fact_sector_corr_matrix", "+asset_baseline_7d"])
+    complete = all((cfg.lake_root / "bronze" / name).is_dir() for name in DATASET_META)
+    if complete:
+        selectors.append("+ops_quality_summary")
+    folder = cfg.lake_root / "reports"
+    folder.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        db = Path(tmp) / "gold.duckdb"
+        env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
+        env.update(DUCKDB_PATH=str(db), DBT_SEND_ANONYMOUS_USAGE_STATS="false")
+        subprocess.run([
+            "dbt", "build", "--project-dir", str(ROOT / "dbt"), "--profiles-dir", str(ROOT / "dbt"),
+            "--target-path", str(Path(tmp) / "target"), "--log-path", str(Path(tmp) / "logs"),
+            "--vars", json.dumps({"lake_root": cfg.lake_root.as_posix(),
+                                  "as_of_utc": datetime.now(UTC).isoformat()}),
+            "--select", *selectors,
+        ], check=True, timeout=1800, env=env)
+        if plan["layer"] == "bronze-to-gold":
+            db.replace(folder / "replay-gold.duckdb")
+            return None
+        # Use the closed edge of the rebuilt data, never stamp old data with wall-clock time.
+        import duckdb
+        fact = "fact_price_1h" if scope == "hourly" else "fact_price_daily"
+        with duckdb.connect(str(db), read_only=True, config={"threads": 1}) as con:
+            con.execute("SET TimeZone='UTC'")
+            edge = con.execute(f"SELECT max(close_time) FROM main_gold.{fact}").fetchone()[0]
+        if edge is None:
+            raise ValueError(f"Empty {fact} after replay")
+        if edge.microsecond:
+            edge = edge.replace(microsecond=0) + timedelta(seconds=1)
+        result = publish_scope(state.connection, db, scope, as_of_utc=edge, state_prefix=cfg.state_prefix,
+                               include_ops=complete, replay_symbols=plan["symbols"])
+        return (result.get("published", {}).get(scope, {}).get("release_id")
+                or result.get("already_published", {}).get(scope)
+                or result.get("releases", {}).get(scope))
+
+
 def execute_replay(
     cfg: PipelineConfig,
     state: StateStore | None,
@@ -397,6 +443,10 @@ def execute_replay(
     schema = DEFILLAMA_ARROW_SCHEMA if dataset == "defillama_daily" else CANDLE_ARROW_SCHEMA
     keys = ("symbol", "snapshot_dt") if dataset == "defillama_daily" else ("symbol", "venue", "interval", "bar_ts")
 
+    if plan["requires_api"] or (layer == "bronze-to-gold" and plan["missing_slots_total"]):
+        raise ValueError("Requested slots missing from Bronze and Raw")
+    if layer == "all" and transform_fn is not None and publish_fn is None:
+        raise ValueError("Full replay requires a publisher")
     started_at = datetime.now(UTC)
     append_event = getattr(state, "append_task_event", None)
     record_replay = getattr(state, "record_replay_run", None)
@@ -464,6 +514,23 @@ def execute_replay(
                 if dataset in audit and invalid(audit[dataset]):
                     raise RuntimeError(f"Bronze audit failed after selective replay of {dataset}")
 
+            if layer in {"all", "bronze-to-gold"}:
+                actual = _read_bronze_window(cfg.lake_root, dataset, set(symbols), slots)
+                if len(actual) != len(set(symbols)) * len(slots) or sum(rows_rejected_by_sym.values()):
+                    raise ValueError("Incomplete or rejected replay window")
+
+            checksum = window_checksum(cfg.lake_root, dataset, sorted(symbols), slots)
+            release_id = None
+            if layer in {"bronze-to-gold", "all"}:
+                if transform_fn is not None:
+                    transform_fn(plan)
+                if transform_fn is None and (layer == "bronze-to-gold" or publish_fn is None):
+                    release_id = _rebuild(cfg, state, plan)
+                elif layer == "all":
+                    release_id = publish_fn(plan)
+                if layer == "all" and not release_id:
+                    raise RuntimeError("Missing confirmed Serving release")
+
             # Update watermarks monotonically (GREATEST prevents watermark regression!) and emit terminal events.
             wm_after = {}
             finished_at = datetime.now(UTC)
@@ -471,11 +538,15 @@ def execute_replay(
             for sym in sorted(symbols):
                 counts = merge_summary[sym]
                 written = int(counts["inserted"] + counts["changed"] + counts["metadata_refreshed"])
+                # A replayed slot is not evidence of continuity across other open gaps.
+                latest = latest_by_sym.get(sym)
+                if latest is not None and hasattr(state, "earliest_open_gap") and state.earliest_open_gap(sym, dataset):
+                    latest = None
                 state.record(
                     replay_id, sym, dataset, "ok", written,
                     {"replay": True, "layer": layer, "merge_counts": dict(counts),
                      "window": [plan["window_start_utc"], plan["window_end_utc"]]},
-                    latest_by_sym.get(sym),
+                    latest,
                 )
                 wm_after[sym] = state.get_watermark(sym, dataset)
                 if append_event is not None:
@@ -490,15 +561,8 @@ def execute_replay(
                         manifest_ref=",".join(f".runs/{r}/manifest.jsonl" for r in plan["raw_archives"]) or None,
                     )
 
-            checksum = window_checksum(cfg.lake_root, dataset, sorted(symbols), slots)
-            release_id = None
-            if layer in {"bronze-to-gold", "all"}:
-                if transform_fn is not None:
-                    transform_fn(plan)
-                if publish_fn is not None:
-                    release_id = publish_fn(plan)
-                    if release_id and hasattr(state, "link_release"):
-                        state.link_release(replay_id, str(release_id))
+            if release_id and hasattr(state, "link_release"):
+                state.link_release(replay_id, str(release_id))
 
             result = {
                 "replay_id": replay_id,
