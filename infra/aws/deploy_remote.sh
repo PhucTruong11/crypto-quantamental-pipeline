@@ -230,6 +230,10 @@ DOMAIN="$(sed -n 's/^AWS_TLS_DOMAIN=//p' "$STATE_ROOT/compose.env")"
 [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]] || exit 1
 curl --retry 6 --retry-all-errors --max-time 10 -fsS "https://$DOMAIN/api/health" >/dev/null
 curl --retry 6 --retry-all-errors --max-time 10 -fsS "https://$DOMAIN/api/ready" >/dev/null
+if [[ "$(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' "https://$DOMAIN/metrics")" != 403 ]]; then
+  echo "Expected HTTP 403 for public /metrics" >&2
+  exit 1
+fi
 $COMPOSE run --rm --no-deps -v "${REPO_DIR}/infra/aws:/app/infra/aws:ro" \
   bootstrap python -m infra.aws.ops warmup --url http://web:8000 --require-fresh </dev/null
 health_flags=()

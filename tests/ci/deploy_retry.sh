@@ -33,7 +33,9 @@ docker() {
   if [[ $1 == pull && -f "$AWS_STATE_ROOT/fail" ]]; then return 42; fi
   if [[ "$*" == *"warmup"* && -f "$AWS_STATE_ROOT/cold" ]]; then return 43; fi
 }
-curl() { :; }
+curl() {
+  if [[ "${!#}" == https://example.invalid/metrics ]]; then echo 403; fi
+}
 flock() { :; }
 sleep() { :; }
 python3() { [[ ! -f "$AWS_STATE_ROOT/no-sample" ]]; }
