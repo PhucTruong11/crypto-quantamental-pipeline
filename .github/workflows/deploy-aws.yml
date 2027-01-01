@@ -22,6 +22,7 @@ on:
 permissions:
   contents: read
   actions: read
+  packages: read
 
 concurrency:
   group: deploy-aws-lightsail
@@ -69,6 +70,8 @@ jobs:
           AWS_USER: ${{ secrets.AWS_LIGHTSAIL_USER }}
           AWS_SSH_KEY: ${{ secrets.AWS_LIGHTSAIL_SSH_KEY }}
           AWS_KNOWN_HOSTS: ${{ secrets.AWS_LIGHTSAIL_KNOWN_HOSTS }}
+          CI_RUN: ${{ github.event.workflow_run.id }}
+          GH_TOKEN: ${{ github.token }}
           FORCE_REBUILD: ${{ github.event.inputs.force_rebuild || 'none' }}
           TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
         run: |
@@ -82,10 +85,17 @@ jobs:
           chmod 644 ~/.ssh/known_hosts
           trap 'rm -f ~/.ssh/id_deploy' EXIT
 
-          ssh -i ~/.ssh/id_deploy \
+          if [[ -z "$CI_RUN" ]]; then
+            CI_RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$TARGET_SHA&per_page=1" --jq '.workflow_runs[0].id')
+          fi
+          gh run download "$CI_RUN" -R "$GITHUB_REPOSITORY" -n "release-$TARGET_SHA" -D "$RUNNER_TEMP/release"
+          digests=$(paste -sd, "$RUNNER_TEMP/release/digests")
+          [[ "$digests" =~ ^[0-9a-f]{64}(,[0-9a-f]{64}){2}$ ]]
+          [[ "$GITHUB_ACTOR" =~ ^[a-zA-Z0-9_-]+$ ]]
+          printf '%s\n' "$GH_TOKEN" | ssh -i ~/.ssh/id_deploy \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile=~/.ssh/known_hosts \
             -o ConnectTimeout=15 \
             "${AWS_USER}@${AWS_HOST}" \
-            "set -eo pipefail; cd /home/ubuntu/crypto-quant; git fetch origin main --quiet; test \"\$(git rev-parse origin/main)\" = '${TARGET_SHA}'; git show '${TARGET_SHA}:infra/aws/deploy_remote.sh' | FORCE_REBUILD='${FORCE_REBUILD}' TARGET_SHA='${TARGET_SHA}' bash -s"
+            "set -eo pipefail; cd /home/ubuntu/crypto-quant; git fetch origin main --quiet; test \"\$(git rev-parse origin/main)\" = '${TARGET_SHA}'; DOCKER_CONFIG=\$(mktemp -d); export DOCKER_CONFIG; trap 'rm -f \"\$DOCKER_CONFIG/config.json\"; rmdir \"\$DOCKER_CONFIG\"' EXIT; docker login ghcr.io -u '${GITHUB_ACTOR}' --password-stdin; git show '${TARGET_SHA}:infra/aws/deploy_remote.sh' | IMAGE_DIGESTS='${digests}' FORCE_REBUILD='${FORCE_REBUILD}' TARGET_SHA='${TARGET_SHA}' bash -s"
