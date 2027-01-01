@@ -720,7 +720,16 @@ const english: Record<string, string> = {
   "mã đã ánh xạ": "mapped assets",
   "mã chưa ánh xạ": "unmapped assets",
   "Lịch sử DeFi hồi cứu được tính riêng với các bản chụp thực tế.": "Retrospective DeFi history is counted separately from captured snapshots.",
-  "Xem phân tích Quant": "View Quant analysis"
+  "Xem phân tích Quant": "View Quant analysis",
+  "Chủ sở hữu · SLA": "Owner · SLA",
+  "Hạt dữ liệu · Schema": "Grain · Schema",
+  "Phân tích tác động": "Impact analysis",
+  "Danh mục cột & Glossary": "Column catalog & Glossary",
+  "Quản trị dữ liệu & Catalog": "Data Governance & Catalog",
+  "Bảng Serving quản trị": "Governed Serving views",
+  "Cột có định nghĩa": "Documented columns",
+  "Ngoại lệ giá > 1%": "Price exceptions > 1%",
+  "Chỉ đọc Serving và catalog từ dbt manifest. Không mở quyền ghi hoặc log thô trên web.": "Read-only view over Serving and the generated dbt catalog. No write controls or raw logs are exposed."
 }
 
 export function t(label:string) {

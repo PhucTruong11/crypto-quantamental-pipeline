@@ -61,6 +61,8 @@ test('system shows both write paths and historical P5 costs',async({page})=>{
   await trace.getByLabel('Bảng Serving').selectOption('option_chain')
   await expect(trace).toContainText('fact_deribit_options')
   await expect(trace).toContainText('currency · expiry · strike · side')
+  await trace.getByRole('button',{name:/Danh mục cột & Glossary/}).click()
+  await expect(trace).toContainText('fact_deribit_options.strike')
   await expect(release).toContainText('to_release_id')
   await release.getByRole('button',{name:'Daily + History'}).click()
   await expect(release).toContainText('Claim-Check')

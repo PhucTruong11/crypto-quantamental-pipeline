@@ -4,10 +4,24 @@ import { t } from './i18n'
 import type { Snapshot } from './types'
 import './release-lineage.css'
 
+interface ColumnMeta {
+  name:string
+  unit:string
+  glossary:string
+  source:string
+}
 interface View {
   scope:string
+  owner:string
+  grain:string
+  timezone:string
+  sla_hours:number
+  schema_version:string
+  schema_hash:string
   keys:string[]
   model:string
+  columns:ColumnMeta[]
+  downstream_impact:string[]
   inputs?:string[]
   outputs:string[]
 }
@@ -29,6 +43,7 @@ export function dependencies(name:string) {
 
 export function ReleaseLineage({data}:{data:Pick<Snapshot,'preview'|'lineage'|'options'|'cutoffs'>}) {
   const [table,select]=useState('screener_score')
+  const [showColumns,setShowColumns]=useState(false)
   const view=views[table]
   const evidence=data.preview?undefined:data.lineage?.[view.scope]
   const slot=evidence?.slot
@@ -50,6 +65,8 @@ export function ReleaseLineage({data}:{data:Pick<Snapshot,'preview'|'lineage'|'o
         <div><dt>{t('Số dòng công bố')}</dt><dd>{count??'—'}</dd></div>
         {slot?<div><dt>Deribit</dt><dd>{t('Bản chụp độc lập')}</dd></div>:
           <div><dt>{t('Xuất bản lúc')}</dt><dd>{evidence?.published_at??'—'}</dd></div>}
+        <div><dt>{t('Chủ sở hữu · SLA')}</dt><dd>{view.owner} · ≤ {view.sla_hours}h · {view.timezone}</dd></div>
+        <div><dt>{t('Hạt dữ liệu · Schema')}</dt><dd>{view.grain} · {view.schema_version} (<code>{view.schema_hash}</code>)</dd></div>
       </dl>
       {!slot && !evidence?.release_id && <p>{t(data.preview?'Chỉ có sơ đồ thiết kế':'Chưa có bằng chứng')}</p>}
     </div>
@@ -58,8 +75,18 @@ export function ReleaseLineage({data}:{data:Pick<Snapshot,'preview'|'lineage'|'o
       {evidence?.source_hourly_release_id && <p>{t('Bản Hourly khi xuất bản Daily')} · <code>{evidence.source_hourly_release_id}</code></p>}
       {evidence?.checksum_sha256 && <p>SHA-256 · <code>{evidence.checksum_sha256}</code></p>}
       <p>{t('Đầu vào trực tiếp')} → serving.{table} · {[view.model,...(view.inputs??[])].join(' + ')}</p>
+      {view.downstream_impact.length>0 && <p>{t('Phân tích tác động')} → {view.downstream_impact.join(' · ')}</p>}
       {[...graph].map(([node,inputs])=>inputs.length>0 &&
         <div className="trace-edge" key={node}><code>{inputs.join(' + ')}</code><code>→ {node}</code></div>)}
     </details>
+    <div className="trace-columns">
+      <button type="button" className="btn" aria-expanded={showColumns} onClick={()=>setShowColumns(v=>!v)}>
+        {t('Danh mục cột & Glossary')} · {view.columns.length}
+      </button>
+      {showColumns && view.columns.map(col=><div className="trace-edge" key={col.name}>
+        <code>{col.name} ({col.unit})</code>
+        <code>{col.source} — {col.glossary}</code>
+      </div>)}
+    </div>
   </section>
 }

@@ -8,3 +8,4 @@
 .release-trace summary{cursor:pointer}
 .release-trace .trace-edge{padding:10px 0;border-top:1px solid #8884}
 .release-trace .trace-edge code{flex:1 1 200px}
+.release-trace .trace-columns{margin-top:12px}

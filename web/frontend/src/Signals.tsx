@@ -1,10 +1,11 @@
 import { Board } from './Board'
 import { SectionTabs, SlidingTabs, usePriceWindow } from './SectionTabs'
 import { sourceStats } from './Pipeline'
+import catalog from './catalog'
 import { useQuery } from '@tanstack/react-query'
 import { t } from './i18n'
 import { useState, type ReactNode } from 'react'
-import { Activity, ChartBar, Clock3, Grid2X2, List, Radio, RadioTower, Unplug, Server, Database, RefreshCw, ArrowUpRight } from 'lucide-react'
+import { Activity, ChartBar, Clock3, Grid2X2, List, Radio, RadioTower, Unplug, Server, Database, RefreshCw, ArrowUpRight, ShieldAlert } from 'lucide-react'
 import { Chart, noirPalette } from './Chart'
 import { Coin } from './Coin'
 import { compact, num, price, tone } from './format'
@@ -733,6 +734,29 @@ export function Operations({data,readAt}:{data:Snapshot; readAt:number}) {
         {t('Chưa có dữ liệu vận hành. Mốc nến cuối không thay thế watermark.')}
       </Message>}
       <p className="signal-info">serving.pipeline_health · {t('Tối đa 500 dòng theo tập dữ liệu và mã.')}</p>
+    </section>
+    <section className="panel gov-panel">
+      <div className="panel-head">
+        <h2><ShieldAlert size={19}/>{t('Quản trị dữ liệu & Catalog')}</h2>
+        <a className="text-link" href="#pipeline">{t('Truy vết dữ liệu')}<ArrowUpRight size={14}/></a>
+      </div>
+      <div className="history-coverage">
+        <div><span>{t('Bảng Serving quản trị')}</span><strong>{Object.keys(catalog.views).length}</strong><small>dbt manifest</small></div>
+        <div><span>{t('Cột có định nghĩa')}</span><strong>{Object.values(catalog.views).reduce((n,v)=>n+v.columns.length,0)}</strong><small>Glossary · Unit</small></div>
+        <div><span>{t('Ngoại lệ giá > 1%')}</span><strong>{data.exceptions.length}</strong><small>fact_price_daily</small></div>
+        <div><span>FRESH</span><strong>{ops?`${ops.filter(r=>r.run_status==='FRESH').length} / ${ops.filter(r=>r.run_status!=='NOT_CONFIGURED').length}`:'—'}</strong><small>pipeline_health</small></div>
+      </div>
+      <div className="ops-checks">
+        {(['hourly','daily','history','ops','deribit'] as const).map(scope=>{
+          const ev=data.preview?undefined:data.lineage?.[scope]
+          const cutoff=ev?.slot??data.cutoffs?.[scope]
+          const sla=scope==='daily'?'≤ 30h':scope==='history'?'≤ 54h':'≤ 3h'
+          return <small key={scope}>
+            <b>{scope.toUpperCase()}</b> · SLA {sla} · {t('Mốc dữ liệu')}: {cutoff?stamp(cutoff):'—'} · {t('Mã bản phát hành')}: <code>{ev?.release_id??(ev?.slot?'slot':'—')}</code>
+          </small>
+        })}
+      </div>
+      <p className="signal-info">{t('Chỉ đọc Serving và catalog từ dbt manifest. Không mở quyền ghi hoặc log thô trên web.')}</p>
     </section>
     </Board>
   </div>
