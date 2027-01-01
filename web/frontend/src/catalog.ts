@@ -123,10 +123,10 @@ export default {
           "unit": "UTC timestamptz"
         },
         {
-          "glossary": "Published field bars_available_7d",
+          "glossary": "Available hourly candles in the trailing seven days",
           "name": "bars_available_7d",
           "source": "asset_baseline_7d.bars_available_7d",
-          "unit": "value"
+          "unit": "count"
         },
         {
           "glossary": "Quality/availability classification baseline_status",
@@ -135,40 +135,40 @@ export default {
           "unit": "enum"
         },
         {
-          "glossary": "USD metric avg_vol_5m_usd",
+          "glossary": "Display-only linear 1H/12 volume estimate; excluded from ML features",
           "name": "avg_vol_5m_usd",
           "source": "asset_baseline_7d.avg_vol_5m_usd",
           "unit": "USD"
         },
         {
-          "glossary": "USD metric std_vol_5m_usd",
+          "glossary": "Display-only linear 1H/12 dispersion estimate; not true 5m variance, excluded from ML",
           "name": "std_vol_5m_usd",
           "source": "asset_baseline_7d.std_vol_5m_usd",
           "unit": "USD"
         },
         {
-          "glossary": "Published field avg_taker_buy_7d",
+          "glossary": "Mean share bought by takers over seven days",
           "name": "avg_taker_buy_7d",
           "source": "asset_baseline_7d.avg_taker_buy_7d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field std_taker_buy_7d",
+          "glossary": "Dispersion of hourly taker buy shares over seven days",
           "name": "std_taker_buy_7d",
           "source": "asset_baseline_7d.std_taker_buy_7d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field hourly_ret_std_7d",
+          "glossary": "Dispersion of hourly returns over seven days",
           "name": "hourly_ret_std_7d",
           "source": "asset_baseline_7d.hourly_ret_std_7d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field avg_trade_size_7d",
+          "glossary": "Mean trade size over seven days",
           "name": "avg_trade_size_7d",
           "source": "asset_baseline_7d.avg_trade_size_7d",
-          "unit": "value"
+          "unit": "USDT/trade"
         }
       ],
       "downstream_impact": [],
@@ -181,7 +181,7 @@ export default {
         "baseline"
       ],
       "owner": "crypto-quant-data",
-      "schema_hash": "e4f30286b23e",
+      "schema_hash": "74e82881534a",
       "schema_version": "v1",
       "scope": "hourly",
       "sla_hours": 3,
@@ -202,22 +202,22 @@ export default {
           "unit": "UTC date"
         },
         {
-          "glossary": "Published field chain_name",
+          "glossary": "Chain identifier used by DefiLlama",
           "name": "chain_name",
           "source": "fact_defillama_history.chain_name",
-          "unit": "value"
+          "unit": "text"
         },
         {
-          "glossary": "Published field tvl_slug",
+          "glossary": "DefiLlama protocol identifier for locked value",
           "name": "tvl_slug",
           "source": "fact_defillama_history.tvl_slug",
-          "unit": "value"
+          "unit": "identifier"
         },
         {
-          "glossary": "Published field fees_slug",
+          "glossary": "DefiLlama fees adapter identifier",
           "name": "fees_slug",
           "source": "fact_defillama_history.fees_slug",
-          "unit": "value"
+          "unit": "identifier"
         },
         {
           "glossary": "Ingestion receipt timestamp for point-in-time auditing",
@@ -297,7 +297,7 @@ export default {
         "defi_history"
       ],
       "owner": "crypto-quant-data",
-      "schema_hash": "c8afc8437216",
+      "schema_hash": "41e3637c71cd",
       "schema_version": "v1",
       "scope": "history",
       "sla_hours": 54,
@@ -378,10 +378,10 @@ export default {
           "unit": "count"
         },
         {
-          "glossary": "Published field prev_close_1h",
+          "glossary": "Close of the immediately preceding hourly candle",
           "name": "prev_close_1h",
           "source": "fact_price_1h.prev_close_1h",
-          "unit": "value"
+          "unit": "USDT"
         },
         {
           "glossary": "Return/volatility metric pct_return_1h",
@@ -414,7 +414,7 @@ export default {
         "hourly_bars"
       ],
       "owner": "crypto-quant-data",
-      "schema_hash": "006ac28f8cde",
+      "schema_hash": "e80fa85d7559",
       "schema_version": "v1",
       "scope": "hourly",
       "sla_hours": 3,
@@ -671,34 +671,34 @@ export default {
           "unit": "ratio"
         },
         {
-          "glossary": "Published field rev_tvl_ann",
+          "glossary": "Annualized protocol revenue divided by locked value",
           "name": "rev_tvl_ann",
           "source": "fact_protocol_fundamental.rev_tvl_ann",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field rev_to_fee_ratio",
+          "glossary": "Protocol revenue divided by fees",
           "name": "rev_to_fee_ratio",
           "source": "fact_protocol_fundamental.rev_to_fee_ratio",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field ps_fees_ann",
+          "glossary": "Valuation over annualized fees, reserved until valuation is available",
           "name": "ps_fees_ann",
           "source": "fact_protocol_fundamental.ps_fees_ann",
-          "unit": "value"
+          "unit": "multiple"
         },
         {
-          "glossary": "Published field ps_rev_ann",
+          "glossary": "Valuation over annualized revenue, reserved until valuation is available",
           "name": "ps_rev_ann",
           "source": "fact_protocol_fundamental.ps_rev_ann",
-          "unit": "value"
+          "unit": "multiple"
         },
         {
-          "glossary": "Published field fundamental_coverage_ratio",
+          "glossary": "Fraction of applicable fundamental metrics available",
           "name": "fundamental_coverage_ratio",
           "source": "fact_protocol_fundamental.fundamental_coverage_ratio",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
           "glossary": "Quality/availability classification fundamental_tier",
@@ -729,7 +729,7 @@ export default {
         "snapshot_days"
       ],
       "owner": "crypto-quant-data",
-      "schema_hash": "b00cf9c20515",
+      "schema_hash": "a1c7d4463a89",
       "schema_version": "v1",
       "scope": "daily",
       "sla_hours": 30,
@@ -738,16 +738,16 @@ export default {
     "fact_sector_corr_matrix": {
       "columns": [
         {
-          "glossary": "Published field sector_a",
+          "glossary": "Row sector of the return correlation matrix",
           "name": "sector_a",
           "source": "fact_sector_corr_matrix.sector_a",
-          "unit": "value"
+          "unit": "text"
         },
         {
-          "glossary": "Published field sector_b",
+          "glossary": "Column sector of the return correlation matrix",
           "name": "sector_b",
           "source": "fact_sector_corr_matrix.sector_b",
-          "unit": "value"
+          "unit": "text"
         },
         {
           "glossary": "Evaluation cutoff date in UTC",
@@ -756,16 +756,16 @@ export default {
           "unit": "UTC date"
         },
         {
-          "glossary": "Published field pair_days_30d",
+          "glossary": "Shared return observations within the 30-day window",
           "name": "pair_days_30d",
           "source": "fact_sector_corr_matrix.pair_days_30d",
-          "unit": "value"
+          "unit": "days"
         },
         {
-          "glossary": "Published field sector_corr_30d",
+          "glossary": "Correlation of paired sector returns over 30 days",
           "name": "sector_corr_30d",
           "source": "fact_sector_corr_matrix.sector_corr_30d",
-          "unit": "value"
+          "unit": "correlation"
         }
       ],
       "downstream_impact": [],
@@ -780,7 +780,7 @@ export default {
         "matrix"
       ],
       "owner": "crypto-quant-data",
-      "schema_hash": "f0caef78d374",
+      "schema_hash": "1d08e358b610",
       "schema_version": "v1",
       "scope": "daily",
       "sla_hours": 30,
@@ -807,22 +807,22 @@ export default {
           "unit": "UTC date"
         },
         {
-          "glossary": "Published field pair_days_30d",
+          "glossary": "Shared return observations within the 30-day window",
           "name": "pair_days_30d",
           "source": "fact_sector_correlation.pair_days_30d",
-          "unit": "value"
+          "unit": "days"
         },
         {
-          "glossary": "Published field corr_vs_btc_30d",
+          "glossary": "Correlation of paired daily returns with BTC over 30 days",
           "name": "corr_vs_btc_30d",
           "source": "fact_sector_correlation.corr_vs_btc_30d",
-          "unit": "value"
+          "unit": "correlation"
         },
         {
-          "glossary": "Published field beta_vs_btc_30d",
+          "glossary": "Sensitivity of daily returns to BTC over 30 days",
           "name": "beta_vs_btc_30d",
           "source": "fact_sector_correlation.beta_vs_btc_30d",
-          "unit": "value"
+          "unit": "coefficient"
         },
         {
           "glossary": "Return/volatility metric ret_30d",
@@ -831,16 +831,16 @@ export default {
           "unit": "ratio"
         },
         {
-          "glossary": "Published field btc_ret_30d",
+          "glossary": "BTC return over 30 days",
           "name": "btc_ret_30d",
           "source": "fact_sector_correlation.btc_ret_30d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field residual_return_30d",
+          "glossary": "Return after removing the BTC beta component over 30 days",
           "name": "residual_return_30d",
           "source": "fact_sector_correlation.residual_return_30d",
-          "unit": "value"
+          "unit": "ratio"
         }
       ],
       "downstream_impact": [
@@ -856,7 +856,7 @@ export default {
       "model": "fact_sector_correlation",
       "outputs": [],
       "owner": "crypto-quant-data",
-      "schema_hash": "186bdcbad0b2",
+      "schema_hash": "9646c48c82df",
       "schema_version": "v1",
       "scope": "daily",
       "sla_hours": 30,
@@ -889,10 +889,10 @@ export default {
           "unit": "UTC date"
         },
         {
-          "glossary": "Published field session_bucket",
+          "glossary": "UTC trading session for the hourly candle",
           "name": "session_bucket",
           "source": "feature_orderflow_1h.session_bucket",
-          "unit": "value"
+          "unit": "enum"
         },
         {
           "glossary": "True when hourly slot is a gap on the time spine",
@@ -972,7 +972,7 @@ export default {
         "flow"
       ],
       "owner": "crypto-quant-data",
-      "schema_hash": "f289994a8b07",
+      "schema_hash": "2090220f6e12",
       "schema_version": "v1",
       "scope": "hourly",
       "sla_hours": 3,
@@ -993,22 +993,22 @@ export default {
           "unit": "UTC date"
         },
         {
-          "glossary": "Published field hours",
+          "glossary": "Covered hourly slots on this UTC date",
           "name": "hours",
           "source": "feature_orderflow_1h.hours",
-          "unit": "value"
+          "unit": "count"
         },
         {
-          "glossary": "Published field net_by_hour",
+          "glossary": "Signed taker flow by UTC hour, missing hours are null",
           "name": "net_by_hour",
           "source": "feature_orderflow_1h.net_by_hour",
-          "unit": "value"
+          "unit": "USDT[24]"
         },
         {
-          "glossary": "Published field net",
+          "glossary": "Sum of signed taker flow for a complete UTC day",
           "name": "net",
           "source": "feature_orderflow_1h.net",
-          "unit": "value"
+          "unit": "USDT"
         },
         {
           "glossary": "Base asset traded volume",
@@ -1017,10 +1017,10 @@ export default {
           "unit": "base asset"
         },
         {
-          "glossary": "Published field trades",
+          "glossary": "Executed trades across the UTC day",
           "name": "trades",
           "source": "feature_orderflow_1h.trades",
-          "unit": "value"
+          "unit": "count"
         }
       ],
       "downstream_impact": [
@@ -1043,7 +1043,7 @@ export default {
         "hourly_days"
       ],
       "owner": "crypto-quant-data",
-      "schema_hash": "1073cc8a769f",
+      "schema_hash": "35914bc69ae4",
       "schema_version": "v1",
       "scope": "daily",
       "sla_hours": 30,
@@ -1094,16 +1094,16 @@ export default {
           "unit": "ratio"
         },
         {
-          "glossary": "Published field ma_7",
+          "glossary": "Mean closing price over seven daily observations",
           "name": "ma_7",
           "source": "feature_technical_daily.ma_7",
-          "unit": "value"
+          "unit": "USDT"
         },
         {
-          "glossary": "Published field ma_30",
+          "glossary": "Mean closing price over 30 daily observations",
           "name": "ma_30",
           "source": "feature_technical_daily.ma_30",
-          "unit": "value"
+          "unit": "USDT"
         },
         {
           "glossary": "Return/volatility metric dist_from_ma30_pct",
@@ -1118,10 +1118,10 @@ export default {
           "unit": "ratio"
         },
         {
-          "glossary": "Published field quote_vol_30d_avg",
+          "glossary": "Mean daily traded quote value in the 30-day window",
           "name": "quote_vol_30d_avg",
           "source": "feature_technical_daily.quote_vol_30d_avg",
-          "unit": "value"
+          "unit": "USDT/day"
         },
         {
           "glossary": "Return/volatility metric drawdown_90d",
@@ -1150,7 +1150,7 @@ export default {
       "model": "feature_technical_daily",
       "outputs": [],
       "owner": "crypto-quant-data",
-      "schema_hash": "6267da00d3e1",
+      "schema_hash": "a445548d9678",
       "schema_version": "v1",
       "scope": "daily",
       "sla_hours": 30,
@@ -1195,16 +1195,16 @@ export default {
           "unit": "count"
         },
         {
-          "glossary": "Published field tvl_reporting_assets",
+          "glossary": "Assets reporting locked value within the sector",
           "name": "tvl_reporting_assets",
           "source": "insight_sector.tvl_reporting_assets",
-          "unit": "value"
+          "unit": "count"
         },
         {
-          "glossary": "Published field fees_reporting_assets",
+          "glossary": "Assets reporting fees within the sector",
           "name": "fees_reporting_assets",
           "source": "insight_sector.fees_reporting_assets",
-          "unit": "value"
+          "unit": "count"
         },
         {
           "glossary": "USD metric total_tvl_usd",
@@ -1225,10 +1225,10 @@ export default {
           "unit": "USD"
         },
         {
-          "glossary": "Published field sector_fee_tvl_ann",
+          "glossary": "Annualized sector fees relative to locked value",
           "name": "sector_fee_tvl_ann",
           "source": "insight_sector.sector_fee_tvl_ann",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
           "glossary": "Return/volatility metric avg_ret_7d",
@@ -1243,58 +1243,58 @@ export default {
           "unit": "ratio"
         },
         {
-          "glossary": "Published field avg_residual_return_30d",
+          "glossary": "Sector mean of BTC-adjusted returns over 30 days",
           "name": "avg_residual_return_30d",
           "source": "insight_sector.avg_residual_return_30d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field avg_beta_vs_btc_30d",
+          "glossary": "Sector mean of asset betas against BTC over 30 days",
           "name": "avg_beta_vs_btc_30d",
           "source": "insight_sector.avg_beta_vs_btc_30d",
-          "unit": "value"
+          "unit": "coefficient"
         },
         {
-          "glossary": "Published field avg_taker_buy_7d",
+          "glossary": "Mean share bought by takers over seven days",
           "name": "avg_taker_buy_7d",
           "source": "insight_sector.avg_taker_buy_7d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field asia_avg_taker_buy_7d",
+          "glossary": "Seven-day mean taker buy share in the ASIA session",
           "name": "asia_avg_taker_buy_7d",
           "source": "insight_sector.asia_avg_taker_buy_7d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field europe_avg_taker_buy_7d",
+          "glossary": "Seven-day mean taker buy share in the EUROPE session",
           "name": "europe_avg_taker_buy_7d",
           "source": "insight_sector.europe_avg_taker_buy_7d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field us_avg_taker_buy_7d",
+          "glossary": "Seven-day mean taker buy share in the US session",
           "name": "us_avg_taker_buy_7d",
           "source": "insight_sector.us_avg_taker_buy_7d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field asia_quote_vol_share_7d",
+          "glossary": "Seven-day share of quote volume in the ASIA session",
           "name": "asia_quote_vol_share_7d",
           "source": "insight_sector.asia_quote_vol_share_7d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field europe_quote_vol_share_7d",
+          "glossary": "Seven-day share of quote volume in the EUROPE session",
           "name": "europe_quote_vol_share_7d",
           "source": "insight_sector.europe_quote_vol_share_7d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field us_quote_vol_share_7d",
+          "glossary": "Seven-day share of quote volume in the US session",
           "name": "us_quote_vol_share_7d",
           "source": "insight_sector.us_quote_vol_share_7d",
-          "unit": "value"
+          "unit": "ratio"
         }
       ],
       "downstream_impact": [],
@@ -1308,7 +1308,7 @@ export default {
         "sectors"
       ],
       "owner": "crypto-quant-data",
-      "schema_hash": "b92b4a1600f8",
+      "schema_hash": "caf1643b3ca2",
       "schema_version": "v1",
       "scope": "daily",
       "sla_hours": 30,
@@ -1329,58 +1329,58 @@ export default {
           "unit": "UTC timestamptz"
         },
         {
-          "glossary": "Published field total_assets",
+          "glossary": "Assets included in the quality summary",
           "name": "total_assets",
           "source": "ops_quality_summary.total_assets",
-          "unit": "value"
+          "unit": "count"
         },
         {
-          "glossary": "Published field ranked_assets",
+          "glossary": "Assets with a screener rank",
           "name": "ranked_assets",
           "source": "ops_quality_summary.ranked_assets",
-          "unit": "value"
+          "unit": "count"
         },
         {
-          "glossary": "Published field partial_assets",
+          "glossary": "Assets with partial factor coverage",
           "name": "partial_assets",
           "source": "ops_quality_summary.partial_assets",
-          "unit": "value"
+          "unit": "count"
         },
         {
-          "glossary": "Published field stale_fundamental_assets",
+          "glossary": "Assets with stale fundamental snapshots",
           "name": "stale_fundamental_assets",
           "source": "ops_quality_summary.stale_fundamental_assets",
-          "unit": "value"
+          "unit": "count"
         },
         {
-          "glossary": "Published field fresh_series",
+          "glossary": "Source and asset combinations within freshness limits",
           "name": "fresh_series",
           "source": "ops_quality_summary.fresh_series",
-          "unit": "value"
+          "unit": "count"
         },
         {
-          "glossary": "Published field warn_series",
+          "glossary": "Source and asset combinations in warning state",
           "name": "warn_series",
           "source": "ops_quality_summary.warn_series",
-          "unit": "value"
+          "unit": "count"
         },
         {
-          "glossary": "Published field stale_series",
+          "glossary": "Source and asset combinations past the stale limit",
           "name": "stale_series",
           "source": "ops_quality_summary.stale_series",
-          "unit": "value"
+          "unit": "count"
         },
         {
-          "glossary": "Published field not_configured_series",
+          "glossary": "Asset and dataset combinations without a mapping",
           "name": "not_configured_series",
           "source": "ops_quality_summary.not_configured_series",
-          "unit": "value"
+          "unit": "count"
         },
         {
-          "glossary": "Published field okx_outliers_total",
+          "glossary": "Close price divergences above the OKX reconciliation threshold",
           "name": "okx_outliers_total",
           "source": "ops_quality_summary.okx_outliers_total",
-          "unit": "value"
+          "unit": "count"
         },
         {
           "glossary": "Quality/availability classification pipeline_status",
@@ -1395,7 +1395,7 @@ export default {
       "model": "ops_quality_summary",
       "outputs": [],
       "owner": "crypto-quant-data",
-      "schema_hash": "3617f4c29e7e",
+      "schema_hash": "2b9c5a42e6a7",
       "schema_version": "v1",
       "scope": "ops",
       "sla_hours": 3,
@@ -1428,10 +1428,10 @@ export default {
           "unit": "enum"
         },
         {
-          "glossary": "Published field as_of",
+          "glossary": "Time of the options quote",
           "name": "as_of",
           "source": "fact_deribit_options.as_of",
-          "unit": "value"
+          "unit": "UTC timestamptz"
         },
         {
           "glossary": "Open interest reported by Deribit",
@@ -1471,7 +1471,7 @@ export default {
         "options"
       ],
       "owner": "crypto-quant-data",
-      "schema_hash": "ee78eb2672c7",
+      "schema_hash": "0550c192ded2",
       "schema_version": "v1",
       "scope": "deribit",
       "sla_hours": 3,
@@ -1480,10 +1480,10 @@ export default {
     "pipeline_health": {
       "columns": [
         {
-          "glossary": "Published field dataset",
+          "glossary": "Source dataset monitored for freshness",
           "name": "dataset",
           "source": "ops_symbol_freshness.dataset",
-          "unit": "value"
+          "unit": "identifier"
         },
         {
           "glossary": "Canonical ticker from dim_asset_universe",
@@ -1562,7 +1562,7 @@ export default {
         "ops"
       ],
       "owner": "crypto-quant-data",
-      "schema_hash": "3ca87af9134c",
+      "schema_hash": "9d86ce808d5a",
       "schema_version": "v1",
       "scope": "ops",
       "sla_hours": 3,
@@ -1619,28 +1619,28 @@ export default {
           "unit": "ratio"
         },
         {
-          "glossary": "Published field quote_vol_30d_avg",
+          "glossary": "Mean daily traded quote value in the 30-day window",
           "name": "quote_vol_30d_avg",
           "source": "screener_score.quote_vol_30d_avg",
-          "unit": "value"
+          "unit": "USDT/day"
         },
         {
-          "glossary": "Published field avg_taker_buy_7d",
+          "glossary": "Mean share bought by takers over seven days",
           "name": "avg_taker_buy_7d",
           "source": "screener_score.avg_taker_buy_7d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
-          "glossary": "Published field beta_vs_btc_30d",
+          "glossary": "Sensitivity of daily returns to BTC over 30 days",
           "name": "beta_vs_btc_30d",
           "source": "screener_score.beta_vs_btc_30d",
-          "unit": "value"
+          "unit": "coefficient"
         },
         {
-          "glossary": "Published field residual_return_30d",
+          "glossary": "Return after removing the BTC beta component over 30 days",
           "name": "residual_return_30d",
           "source": "screener_score.residual_return_30d",
-          "unit": "value"
+          "unit": "ratio"
         },
         {
           "glossary": "UTC calendar date fundamental_snapshot_dt",
@@ -1691,46 +1691,46 @@ export default {
           "unit": "enum"
         },
         {
-          "glossary": "Published field rank_momentum",
+          "glossary": "Within-sector percentile for momentum",
           "name": "rank_momentum",
           "source": "screener_score.rank_momentum",
-          "unit": "value"
+          "unit": "percentile [0,1]"
         },
         {
-          "glossary": "Published field rank_taker_flow",
+          "glossary": "Within-sector percentile for taker flow",
           "name": "rank_taker_flow",
           "source": "screener_score.rank_taker_flow",
-          "unit": "value"
+          "unit": "percentile [0,1]"
         },
         {
-          "glossary": "Published field rank_liquidity",
+          "glossary": "Within-sector percentile for liquidity",
           "name": "rank_liquidity",
           "source": "screener_score.rank_liquidity",
-          "unit": "value"
+          "unit": "percentile [0,1]"
         },
         {
-          "glossary": "Published field rank_low_vol",
+          "glossary": "Within-sector percentile for low vol",
           "name": "rank_low_vol",
           "source": "screener_score.rank_low_vol",
-          "unit": "value"
+          "unit": "percentile [0,1]"
         },
         {
-          "glossary": "Published field rank_fees",
+          "glossary": "Within-sector percentile for fees",
           "name": "rank_fees",
           "source": "screener_score.rank_fees",
-          "unit": "value"
+          "unit": "percentile [0,1]"
         },
         {
-          "glossary": "Published field rank_fee_tvl",
+          "glossary": "Within-sector percentile for fee tvl",
           "name": "rank_fee_tvl",
           "source": "screener_score.rank_fee_tvl",
-          "unit": "value"
+          "unit": "percentile [0,1]"
         },
         {
-          "glossary": "Published field factors_available",
+          "glossary": "Available factors among the six screener inputs",
           "name": "factors_available",
           "source": "screener_score.factors_available",
-          "unit": "value"
+          "unit": "count"
         },
         {
           "glossary": "Share of required factors available at cutoff",
@@ -1745,19 +1745,19 @@ export default {
           "unit": "score [0,1]"
         },
         {
-          "glossary": "Published field strict_fundamental_score",
+          "glossary": "Weighted screener score requiring all six factors",
           "name": "strict_fundamental_score",
           "source": "screener_score.strict_fundamental_score",
-          "unit": "value"
+          "unit": "score [0,1]"
         },
         {
-          "glossary": "RANKED, PARTIAL or NOT_RANKABLE by factor coverage",
+          "glossary": "RANKED (6/6), PARTIAL (3-5/6) or NOT_RANKABLE; ranked separately per status",
           "name": "ranking_status",
           "source": "screener_score.ranking_status",
           "unit": "enum"
         },
         {
-          "glossary": "Integer count/rank sector_rank",
+          "glossary": "Within-sector dense rank partitioned separately for RANKED vs PARTIAL",
           "name": "sector_rank",
           "source": "screener_score.sector_rank",
           "unit": "count"
@@ -1777,7 +1777,7 @@ export default {
         "assets"
       ],
       "owner": "crypto-quant-data",
-      "schema_hash": "4d571f84188d",
+      "schema_hash": "96cbe06ea173",
       "schema_version": "v1",
       "scope": "daily",
       "sla_hours": 30,
