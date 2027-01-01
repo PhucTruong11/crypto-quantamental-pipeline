@@ -1,0 +1,215 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: QuantVision Operations
+    folder: QuantVision
+    interval: 1m
+    rules:
+      - uid: quant_coverage_low
+        title: QuantVision Coverage Below 90%
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: quant-prom
+            model:
+              expr: min(quant_release_coverage_ratio)
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [0.90] }
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: Serving coverage dropped below 90%
+        labels:
+          severity: critical
+      - uid: quant_release_degraded
+        title: QuantVision Release Degraded
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: quant-prom
+            model:
+              expr: max(quant_release_degraded)
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 15m
+        annotations:
+          summary: One or more Serving scopes published in DEGRADED mode
+        labels:
+          severity: warning
+      - uid: quant_publish_failed
+        title: QuantVision WAP Publish Failed
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: quant-prom
+            model:
+              expr: max(quant_publish_failed)
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 1m
+        annotations:
+          summary: WAP Serving publish failed; previous release remains active
+        labels:
+          severity: critical
+      - uid: quant_host_ram_high
+        title: QuantVision Host RAM Above 85%
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: quant-prom
+            model:
+              expr: quant_host_ram_used_ratio
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.85] }
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 10m
+        annotations:
+          summary: AWS Lightsail host RAM usage exceeded 85%
+        labels:
+          severity: warning
+      - uid: quant_ingestion_coverage_low
+        title: QuantVision Ingestion Coverage Below 90%
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: quant-prom
+            model:
+              expr: quant_ingestion_coverage_ratio
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [0.90] }
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: Latest ingestion run coverage dropped below 90% (WAP publish blocked)
+        labels:
+          severity: critical
+      - uid: quant_gap_over_3h
+        title: QuantVision Open Gap Over 3 Hours
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: quant-prom
+            model:
+              expr: quant_open_gaps_over_3h
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: Unresolved candle gap open for more than 3 hours
+        labels:
+          severity: warning
+      - uid: quant_gap_over_6h
+        title: QuantVision Open Gap Over 6 Hours
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: quant-prom
+            model:
+              expr: quant_open_gaps_over_6h
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: Unresolved candle gap open for more than 6 hours (escalate)
+        labels:
+          severity: critical
+      - uid: quant_gap_over_24h
+        title: QuantVision Open Gap Over 24 Hours
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: quant-prom
+            model:
+              expr: quant_open_gaps_over_24h
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+              refId: B
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: Unresolved candle gap open over 24 hours; check listing/delisting
+        labels:
+          severity: critical

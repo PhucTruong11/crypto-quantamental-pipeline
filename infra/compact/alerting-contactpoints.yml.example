@@ -1,0 +1,26 @@
+# Copy to /srv/crypto-quant/grafana-contactpoints.yml (outside Git) and mount read-only
+# at /etc/grafana/provisioning/alerting/contactpoints.yml when enabling Telegram/Webhook push.
+# Keeps disableResolveMessage: false so Grafana automatically notifies on gap/alert recovery.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: quant-telegram
+    receivers:
+      - uid: quant_telegram_receiver
+        type: telegram
+        disableResolveMessage: false
+        settings:
+          bottoken: "${AWS_TELEGRAM_BOT_TOKEN}"
+          chatid: "${AWS_TELEGRAM_CHAT_ID}"
+          parse_mode: HTML
+
+policies:
+  - orgId: 1
+    receiver: quant-telegram
+    group_by:
+      - alertname
+      - scope
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
