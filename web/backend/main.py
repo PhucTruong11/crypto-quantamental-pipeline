@@ -123,7 +123,63 @@ def _project(snapshot: Snapshot, view: str) -> Representation:
 
 @app.get("/api/health")
 def health():
+    """Fast liveness probe: stays lightweight for Caddy/Docker checks."""
     return {"status": "ok"}
+
+
+@app.get("/api/ready")
+def ready():
+    """Readiness probe requiring DB connectivity, migrated schema, and active required releases (R25)."""
+    source = os.getenv("DASHBOARD_SOURCE", "serving")
+    if source == "preview":
+        try:
+            folder = _preview_folder()
+            if not folder.is_dir() or not (folder / "screener.parquet").is_file():
+                raise ValueError("Preview fixture incomplete")
+            return {"status": "ready", "source": "preview"}
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Readiness preview check failed (%s)", type(exc).__name__)
+            return JSONResponse({"status": "not_ready", "source": "preview"}, status_code=503)
+    if source != "serving":
+        return JSONResponse({"status": "not_ready", "source": source}, status_code=503)
+    try:
+        from infra.runtime.db import connect
+
+        required_scopes = {"hourly", "daily"}
+        with connect("reader") as db:
+            db.execute("SET statement_timeout = '2s'")
+            ping = db.execute("SELECT 1").fetchone()
+            if not ping or ping[0] != 1:
+                raise RuntimeError("DB ping failed")
+            has_releases = bool(
+                db.execute("SELECT to_regclass('serving.serving_releases') IS NOT NULL").fetchone()[0]
+            )
+            if not has_releases:
+                return JSONResponse(
+                    {"status": "not_ready", "source": "serving", "reason": "serving_schema_missing"},
+                    status_code=503,
+                )
+            active_scopes = sorted(
+                row[0]
+                for row in db.execute(
+                    "SELECT scope FROM serving.serving_releases "
+                    "WHERE is_current AND status = 'PUBLISHED' ORDER BY scope"
+                ).fetchall()
+            )
+        if not required_scopes.issubset(active_scopes):
+            return JSONResponse(
+                {
+                    "status": "not_ready",
+                    "source": "serving",
+                    "reason": "missing_required_releases",
+                    "active_scopes": active_scopes,
+                },
+                status_code=503,
+            )
+        return {"status": "ready", "source": "serving", "active_scopes": active_scopes}
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Readiness DB check failed (%s)", type(exc).__name__)
+        return JSONResponse({"status": "not_ready", "source": "serving"}, status_code=503)
 
 
 @app.get("/metrics", include_in_schema=False)

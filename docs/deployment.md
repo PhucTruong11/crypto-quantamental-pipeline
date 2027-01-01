@@ -1,5 +1,7 @@
 # GitHub CI, triển khai local và AWS Lightsail
 
+**v0.0.5.2 local** · Nếu thay SQL state, cần [xác nhận migration và kiểm tra chỉ đọc](operations.md#r36) trước checkout. Giữ xác nhận Serving riêng theo cùng SHA.
+
 [Mục lục](README.md) · [Docker](docker-local.md) · [Airflow](airflow_orchestration_design.md) · [Sơ đồ CI và phục hồi](diagrams/07-ci-cd-recovery.svg)
 
 ## GitHub và CI

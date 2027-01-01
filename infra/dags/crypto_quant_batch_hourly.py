@@ -25,6 +25,19 @@ with DAG(
     },
     tags=["crypto_quant", "hourly", "cosmos"],
 ) as dag:
+    # Reuse this run's audit/dbt/WAP chain. Repair failures cannot block healthy symbols.
+    repair = docker_task(
+        "repair_known_gaps",
+        "ingest",
+        [
+            "python", "-m", "src.ingestion.gap_repair",
+            "--lake-uri", LAKE_URI,
+            "--state-table-prefix", STATE_PREFIX,
+        ],
+        mode="options",
+        timeout_minutes=4,
+        retries=0,
+    )
     ingest = docker_task(
         "ingest_hourly",
         "ingest",
@@ -36,6 +49,7 @@ with DAG(
         ],
         mode="rw",
         network="laplaptech-lab",
+        trigger_rule="all_done",
         retries=2,
     )
     audit = docker_task(
@@ -101,4 +115,4 @@ with DAG(
         timeout_minutes=4,
         retries=1,
     )
-    ingest >> audit >> freshness >> dbt_hourly >> models >> dbt_tests >> refresh_ops >> publish >> options
+    repair >> ingest >> audit >> freshness >> dbt_hourly >> models >> dbt_tests >> refresh_ops >> publish >> options

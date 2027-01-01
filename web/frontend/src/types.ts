@@ -36,6 +36,8 @@ export interface Snapshot {
   lineage?: Record<string, {
     release_id?: string; published_seq?: number; published_at?: string; slot?: string
     source_hourly_release_id?: string | null; checksum_sha256?: string; row_counts?: Record<string,number>
+    publish_health?: 'HEALTHY' | 'DEGRADED' | 'FAILED'
+    coverage?: {healthy_symbols?: number; total_symbols?: number; coverage_pct?: number; degraded_symbols?: string[]}
   }>
   preview: boolean
   release: string

@@ -6,10 +6,37 @@ import os
 import shutil
 import tempfile
 from contextlib import ExitStack
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import duckdb
+import yaml
+
+from src.common.config import ROOT
+
+
+def prune_quarantine(lake_root, *, retention_days=None, now_utc=None):
+    """Remove expired quarantine files older than `retention_days` (R19)."""
+    if retention_days is None:
+        config = yaml.safe_load((ROOT / "config/pipeline.yaml").read_text(encoding="utf8"))
+        retention_days = config["thresholds"]["quarantine_retention_days"]
+    if type(retention_days) is not int or retention_days < 1:
+        raise ValueError("retention_days must be >= 1")
+    lake = Path(lake_root)
+    qroot = lake / "_quarantine"
+    if qroot.is_symlink() or not qroot.is_dir():
+        return []
+    ref = (now_utc or datetime.now(UTC)).astimezone(UTC)
+    cutoff_ts = (ref - timedelta(days=int(retention_days))).timestamp()
+    pruned = []
+    for path in sorted(qroot.glob("*/*.jsonl.gz")):
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+            continue
+        if path.stat().st_mtime < cutoff_ts:
+            rel = path.relative_to(lake).as_posix()
+            path.unlink()
+            pruned.append(rel)
+    return pruned
 
 
 def _sha256(path):
@@ -99,7 +126,14 @@ def verify_backup_dir(backup_path):
     return {"verified_files": verified_files, "restored_duckdb_schemas": restored_schemas, "full_lake": full}
 
 
-def run_maintenance(lake_root, duckdb_path, backup_dir, *, verify_restore=False, keep_last=7):
+def run_maintenance(
+    lake_root,
+    duckdb_path,
+    backup_dir,
+    *,
+    verify_restore=False,
+    keep_last=7,
+):
     lake = Path(lake_root)
     db_file = Path(duckdb_path)
     backups_root = Path(backup_dir)
@@ -214,10 +248,27 @@ def main(argv=None):
     parser.add_argument("--backup-dir", default="/data/backups")
     parser.add_argument("--verify-restore", action="store_true")
     parser.add_argument("--keep-last", type=int, default=7)
+    parser.add_argument("--quarantine-retention-days", type=int)
+    parser.add_argument("--prune-quarantine-only", action="store_true")
     args = parser.parse_args(argv)
     if args.keep_last < 1:
         parser.error("--keep-last must be >= 1")
     try:
+        if args.prune_quarantine_only:
+            lake = Path(args.lake_root)
+            if not (lake / ".lake-id").is_file():
+                raise ValueError("Need a lake identity")
+            with ExitStack() as stack:
+                if os.name == "nt":
+                    from src.common.lock import project_write_lock
+                    stack.enter_context(project_write_lock(lake))
+                else:
+                    import fcntl
+                    handle = stack.enter_context((lake / ".writer.lock").open("rb"))
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                removed = prune_quarantine(lake, retention_days=args.quarantine_retention_days)
+            print(json.dumps({"pruned_quarantine": removed}))
+            return 0
         report = run_maintenance(
             args.lake_root,
             args.duckdb_path,

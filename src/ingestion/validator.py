@@ -65,15 +65,23 @@ def validate_candles(asset, venue, interval, records, start, end, listed_at=None
                          "raw_file": path} for raw, path in versions[ts])
     profile, _ = candle_profile([raw for raw, _ in records], venue, interval, start, end)
     # Profile counts cover source shape; publication coverage covers the stricter Bronze contract.
-    expected_start = max(start, int(listed_at) // DAY * DAY) if venue == "okx" and listed_at else start
+    expected_start = max(start, int(listed_at) // step * step) if listed_at else start
     expected = set(range(min(end, expected_start), end, step))
-    if venue == "okx":
-        profile = listing_coverage(profile, {t: {} for t in valid}, start, end, listed_at)
+    if venue == "okx" or listed_at:
+        profile = listing_coverage(profile, {t: {} for t in valid}, start, end, listed_at, step=step)
     gap = sorted(expected - valid.keys())
     stale = bool(source_times) and (end - step - max(source_times)) > stale_hours * HOUR
-    profile |= {"bronze_rows": len(valid), "quarantined_rows": len(rejected), "dropped_unclosed": dropped,
-                "unexpected_gap_count": len(gap), "is_stale": stale,
-                "publication_status": "stale" if stale else ("error" if rejected or gap else ("ok" if valid else "empty"))}
+    is_gap_only = bool(gap) and not rejected and not stale
+    profile |= {
+        "bronze_rows": len(valid),
+        "quarantined_rows": len(rejected),
+        "dropped_unclosed": dropped,
+        "unexpected_gap_count": len(gap),
+        "missing_bar_ts": [stamp(t).isoformat() for t in gap],
+        "is_gap_only": is_gap_only,
+        "is_stale": stale,
+        "publication_status": "stale" if stale else ("error" if rejected or gap else ("ok" if valid else "empty")),
+    }
     if stale:
         profile["bronze_rows"] = 0
     return [] if stale else list(valid.values()), rejected, profile

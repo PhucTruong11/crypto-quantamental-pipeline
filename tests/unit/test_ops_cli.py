@@ -1,5 +1,6 @@
 """Unit tests for read-only watchdog and SHA-256 backup maintenance CLIs."""
 import json
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -171,6 +172,12 @@ def test_maintenance_backup_verify_restore_and_tamper_detection(tmp_path, capsys
     _seed_ops_db(db_path)
     backup_root = tmp_path / "backups"
 
+    rejected = lake / "_quarantine" / "binance_ohlcv_1h" / "expired.jsonl.gz"
+    rejected.parent.mkdir(parents=True)
+    rejected.write_bytes(b"quarantined")
+    os.utime(rejected, (100, 100))
+    (lake / ".writer.lock").touch()
+
     code = maintenance.main(
         [
             "--lake-root",
@@ -188,9 +195,13 @@ def test_maintenance_backup_verify_restore_and_tamper_detection(tmp_path, capsys
     assert code == 0
     assert report["status"] == "ok"
     assert report["bronze_parquet_files"] == 1
-    assert report["verification"]["verified_files"] == 6
+    assert report["verification"]["verified_files"] == 7
     assert report["verification"]["full_lake"]
     restored = Path(report["backup_dir"]) / "lake"
+    assert rejected.exists()
+    assert (restored / rejected.relative_to(lake)).read_bytes() == b"quarantined"
+    assert maintenance.main(["--lake-root", str(lake), "--prune-quarantine-only"]) == 0
+    assert not rejected.exists()
     assert (restored / "raw/bars.gz").read_bytes() == b"raw-fixture"
     assert (restored / parquet_stub.relative_to(lake)).read_bytes() == b"PAR1stub"
     assert report["verification"]["restored_duckdb_schemas"]["main_ops"] == 2

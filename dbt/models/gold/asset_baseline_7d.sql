@@ -23,7 +23,7 @@ window_7d as (
       and f.bar_ts <= a.as_of_bar_ts
 )
 
--- [Block 3] Tổng hợp ngưỡng nền 5 phút tương đương (/12) có ORDER BY trong aggregate chống trôi 1e-16
+-- [Block 3] Tổng hợp ngưỡng nền 1H chính xác và ước tính 5M hiển thị (/12, không dùng làm feature ML) có ORDER BY chống trôi 1e-16
 select
     cast(symbol as varchar) as symbol,
     cast(max(sector) as varchar) as sector,

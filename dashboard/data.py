@@ -120,14 +120,28 @@ def read_versioned_serving(db, previous=None):
                 "FROM serving.serving_releases WHERE is_current AND status='PUBLISHED' ORDER BY scope"
             ))
             cutoffs = {r["scope"]: display_value(r["as_of_utc"]) for r in releases}
+            health_by_scope = {}
+            if "release_health" in tables:
+                for hr in cur.execute(
+                    "SELECT scope, publish_health, coverage_summary "
+                    "FROM serving.release_health WHERE is_current AND status='PUBLISHED'"
+                ):
+                    health_by_scope[hr["scope"]] = hr
             # Allowlist public audit fields. Never expose paths, run logs or DB error text.
             for r in releases:
-                lineage[r["scope"]] = {
+                entry = {
                     key: display_value(r.get(key)) for key in (
                         "release_id", "published_seq", "published_at", "source_hourly_release_id",
                         "checksum_sha256", "row_counts",
                     )
                 }
+                hr = health_by_scope.get(r["scope"])
+                if hr:
+                    if hr.get("publish_health"):
+                        entry["publish_health"] = hr["publish_health"]
+                    if isinstance(hr.get("coverage_summary"), dict) and hr["coverage_summary"]:
+                        entry["coverage"] = hr["coverage_summary"]
+                lineage[r["scope"]] = entry
             if releases and ("option_chain" not in tables or "deribit_snapshot" in tables):
                 active = tuple((r["scope"], r["release_id"], r["published_seq"], r["checksum_sha256"],
                                 r["as_of_utc"]) for r in releases)

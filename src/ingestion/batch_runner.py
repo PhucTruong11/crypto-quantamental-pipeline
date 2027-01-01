@@ -161,7 +161,8 @@ def make_context(cfg, state, job, end, start=None, dataset=None, *, force_fundam
             interval = "1h" if key.endswith("1h") else "1d"
             own[key] = windows[interval].copy()
             step = HOUR if interval == "1h" else DAY
-            watermark = state.get_watermark(asset["symbol"], DATASETS[key])
+            get_obs = getattr(state, "get_observed_watermark", None)
+            watermark = get_obs(asset["symbol"], DATASETS[key]) if get_obs is not None else state.get_watermark(asset["symbol"], DATASETS[key])
             if start is not None:
                 if start.utcoffset() is None or start.utcoffset().total_seconds():
                     raise ValueError("Start must be UTC")
@@ -191,8 +192,10 @@ def make_context(cfg, state, job, end, start=None, dataset=None, *, force_fundam
             "decimal_precision": 76, "created_at": now_utc.isoformat(), "job": job}
 
 
-def publish(cfg, state, archive, context, source_report, run_id, fault=None):
+def publish(cfg, state, archive, context, source_report, run_id, fault=None, *, track_coverage=False):
     writer = LocalLakeWriter(cfg.lake_root)
+    # Ensure the dedicated cleanup bind exists even if this run rejects no rows.
+    (cfg.lake_root / "_quarantine").mkdir(exist_ok=True)
     report = {"run_id": run_id, "status": "running", "source_quality": source_report["summary"],
               "assessment": source_report["assessment"], "tasks": [], "errors": [], "windows": context["windows"],
               "asset_windows": context["asset_windows"], "raw_checksums_verified": 0}
@@ -222,7 +225,7 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
             )
         return None, None
 
-    def stage_rows(asset, dataset, rows, schema, keys, profile, status, rejected_count=0):
+    def stage_rows(asset, dataset, rows, schema, keys, profile, status, rejected_count=0, *, venue=None, interval=None):
         symbol = asset["symbol"]
         before = state.get_watermark(symbol, dataset)
         w_start, w_end = _window_bounds(symbol, dataset)
@@ -234,10 +237,13 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
             group["rows"].append(row)
         latest = max((r["bar_ts"] if "bar_ts" in r else datetime.combine(r["snapshot_dt"], datetime.min.time(), tzinfo=UTC)
                       for r in rows), default=None)
-        task = {"symbol": symbol, "dataset": dataset, "source": _source_of(dataset), "status": status,
-                "rows": len(rows), "rows_rejected": int(rejected_count), "watermark_before": before,
-                "window_start_utc": w_start, "window_end_utc": w_end, "started_at": stage_started,
-                "partitions": len(days), "profile": profile}
+        observed_ts = sorted(r["bar_ts"] for r in rows if "bar_ts" in r)
+        task = {"symbol": symbol, "dataset": dataset, "source": _source_of(dataset),
+                "venue": venue or _source_of(dataset), "interval": interval,
+                "status": status, "rows": len(rows), "rows_rejected": int(rejected_count),
+                "watermark_before": before, "window_start_utc": w_start, "window_end_utc": w_end,
+                "started_at": stage_started, "partitions": len(days), "profile": profile,
+                "observed_ts": observed_ts}
         if append_event is not None:
             append_event(
                 run_id=run_id, source=task["source"], dataset=dataset, symbol=symbol,
@@ -267,9 +273,14 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
                 if source_profile["status"] in {"not_configured", "instrument_unavailable", "error"}:
                     status = "not_configured" if source_profile["status"] == "not_configured" else "error"
                     info = source_asset["instruments"][venue]
-                    if source_profile["status"] == "instrument_unavailable" and info["status"] not in {"TRADING", "live", None}:
-                        status = "stale"
-                    stage_rows(asset, dataset, [], CANDLE_ARROW_SCHEMA, (), source_profile, status)
+                    if source_profile["status"] == "instrument_unavailable":
+                        raw_state = str(info.get("status") or "").upper()
+                        if raw_state in {"BREAK", "DELISTED", "HALT", "SUSPEND", "PRE_DELISTING"}:
+                            status = "delisted"
+                        elif info["status"] not in {"TRADING", "live", None}:
+                            status = "stale"
+                    stage_rows(asset, dataset, [], CANDLE_ARROW_SCHEMA, (), source_profile, status,
+                               venue=venue, interval=interval)
                     continue
                 instrument = asset["binance_symbol" if venue == "binance" else "okx_inst_id"]
                 records = []
@@ -282,7 +293,9 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
                 rows, rejected, profile = validate_candles(asset, venue, interval, records, start, end,
                     source_asset["instruments"][venue].get("listed_at_ms"), context.get("stale_hours", 3))
                 writer.quarantine(dataset, f"{run_id}-{symbol}", rejected)
-                stage_rows(asset, dataset, rows, CANDLE_ARROW_SCHEMA, ("symbol", "venue", "interval", "bar_ts"), profile, profile["publication_status"], rejected_count=len(rejected))
+                task_status = "degraded" if (profile.get("is_gap_only") and rows) else profile["publication_status"]
+                stage_rows(asset, dataset, rows, CANDLE_ARROW_SCHEMA, ("symbol", "venue", "interval", "bar_ts"),
+                           profile, task_status, rejected_count=len(rejected), venue=venue, interval=interval)
             except InjectedFault:
                 raise
             except Exception as exc:
@@ -351,6 +364,11 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
     invalid_datasets.update(dataset for dataset, _ in groups if dataset not in report["audit"])
     for dataset in sorted(invalid_datasets):
         report["errors"].append({"dataset": dataset, "reason": "Bronze audit failed"})
+    record_gap = getattr(state, "record_gap", None)
+    resolve_gap = getattr(state, "resolve_gap", None)
+    earliest_open_gap = getattr(state, "earliest_open_gap", None)
+    supports_dual_wm = hasattr(state, "get_observed_watermark")
+
     for task, latest in pending:
         symbol, dataset = task["symbol"], task["dataset"]
         if dataset in failed_datasets or dataset in invalid_datasets:
@@ -359,22 +377,64 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
         task["merge_counts"] = {k: counts[k] for k in ("inserted", "changed", "metadata_refreshed", "skipped")}
         task["rows_written"] = counts["inserted"] + counts["changed"] + counts["metadata_refreshed"]
         task["unmerged"] = task["rows"] - task["rows_written"] - counts["skipped"]
+        observed_ts = task.pop("observed_ts", [])
         try:
             detail = task["profile"] | {"rows_accepted": task["rows"], "merge_counts": task["merge_counts"],
                                         "unmerged": task["unmerged"]}
-            state.record(run_id, symbol, dataset, task["status"], task["rows_written"], detail,
-                         latest if task["status"] == "ok" else None)
+            # Gap Registry sync (R12): record missing bars and resolve recovered ones.
+            if task["interval"] and task["status"] in {"ok", "degraded"}:
+                if resolve_gap is not None and observed_ts:
+                    for bar_dt in observed_ts:
+                        resolve_gap(
+                            symbol=symbol, venue=task["venue"], interval=task["interval"],
+                            bar_ts=bar_dt, reason="recovered_in_batch",
+                        )
+                if record_gap is not None and task["status"] == "degraded":
+                    for iso_ts in task["profile"].get("missing_bar_ts", []):
+                        record_gap(
+                            symbol=symbol, venue=task["venue"], interval=task["interval"],
+                            dataset=dataset, bar_ts=datetime.fromisoformat(iso_ts),
+                            reason="missing_candle",
+                            detail={"run_id": run_id, "manifest_ref": manifest_ref},
+                        )
+
+            if supports_dual_wm and task["status"] in {"ok", "degraded"} and latest is not None:
+                open_gap = earliest_open_gap(symbol, dataset) if earliest_open_gap is not None else None
+                if open_gap is not None:
+                    # R21: While ANY open gap remains, symbol stays DEGRADED and complete_watermark
+                    # must NEVER advance past the gap (preserve prior complete_watermark if no bar < open_gap).
+                    task["status"] = "degraded"
+                    before_gap = [ts for ts in observed_ts if ts < open_gap]
+                    complete_wm = max(before_gap) if before_gap else None
+                    state.record(
+                        run_id, symbol, dataset, "degraded", task["rows_written"], detail,
+                        observed_watermark=latest, complete_watermark=complete_wm,
+                    )
+                else:
+                    state.record(
+                        run_id, symbol, dataset, task["status"], task["rows_written"], detail,
+                        latest, observed_watermark=latest, complete_watermark=latest,
+                    )
+            else:
+                state.record(run_id, symbol, dataset, task["status"], task["rows_written"], detail,
+                             latest if task["status"] == "ok" else None)
+
             task["watermark_after"] = state.get_watermark(symbol, dataset)
+            if supports_dual_wm:
+                task["observed_watermark_after"] = state.get_observed_watermark(symbol, dataset)
+                task["complete_watermark_after"] = state.get_complete_watermark(symbol, dataset)
             if append_event is not None:
                 now_done = datetime.now(UTC)
                 dur = int((now_done - task["started_at"]).total_seconds() * 1000)
                 ev_status = (
-                    "skipped" if task["status"] in {"not_configured", "empty"}
+                    "skipped" if task["status"] in {"not_configured", "empty", "delisted"}
                     else "failed" if task["status"] in {"error", "stale"}
-                    else "partial" if task["rows_rejected"] > 0
+                    else "partial" if (task["status"] == "degraded" or task["rows_rejected"] > 0)
                     else "success"
                 )
                 err_reason = task["profile"].get("reason") if isinstance(task["profile"], dict) else None
+                if task["status"] == "degraded" and not err_reason:
+                    err_reason = f"{task['profile'].get('unexpected_gap_count', 0)} isolated missing bar(s)"
                 append_event(
                     run_id=run_id, source=task["source"], dataset=dataset, symbol=symbol,
                     status=ev_status, window_start_utc=task["window_start_utc"],
@@ -383,8 +443,9 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
                     rows_received=task["rows"] + task["rows_rejected"],
                     rows_written=task["rows_written"], rows_rejected=task["rows_rejected"],
                     watermark_before=task["watermark_before"], watermark_after=task["watermark_after"],
-                    error_code=task["status"].upper() if ev_status == "failed" else None,
-                    error_reason=str(err_reason) if (ev_status == "failed" and err_reason) else None,
+                    error_code=("GAP_DEGRADED" if task["status"] == "degraded"
+                                else task["status"].upper() if ev_status == "failed" else None),
+                    error_reason=str(err_reason) if (ev_status in {"failed", "partial"} and err_reason) else None,
                     manifest_ref=manifest_ref,
                 )
         except Exception as exc:
@@ -409,10 +470,56 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
     report["task_status_counts"] = dict(Counter(t["status"] for t in report["tasks"]))
     expected = len(context["universe"]) * (len(context["datasets"]) + int(context["include_fundamentals"]))
     configured = expected - report["task_status_counts"].get("not_configured", 0)
-    report["configured_success_pct"] = 100 * sum(t["status"] in {"ok", "empty"} for t in report["tasks"]) / configured if configured else 100
-    report["completeness_gate_passed"] = report["configured_success_pct"] >= cfg.values["thresholds"]["tick_min_symbols_pct"]
-    invalid_tasks = any(t["status"] not in {"ok", "not_configured", "empty"} for t in report["tasks"])
-    report["status"] = "partial" if report["errors"] or invalid_tasks or not report["completeness_gate_passed"] else "completed"
+    healthy_tasks = sum(t["status"] in {"ok", "empty"} for t in report["tasks"])
+    report["configured_success_pct"] = 100 * healthy_tasks / configured if configured else 100
+    min_pct = cfg.values["thresholds"]["tick_min_symbols_pct"]
+    report["completeness_gate_passed"] = report["configured_success_pct"] >= min_pct
+
+    degraded_symbols = sorted({t["symbol"] for t in report["tasks"] if t["status"] == "degraded"})
+    delisted_symbols = sorted({t["symbol"] for t in report["tasks"] if t["status"] == "delisted"})
+    hard_failed_tasks = [
+        t for t in report["tasks"]
+        if t["status"] not in {"ok", "not_configured", "empty", "degraded", "delisted"}
+        or t.get("rows_rejected", 0) > 0
+    ]
+    # Benchmark-critical guard: BTC missing on daily blocks degraded publish.
+    btc_daily_degraded = any(
+        t["symbol"] == "BTC" and t["dataset"] == "binance_ohlcv_1d" and t["status"] != "ok"
+        for t in report["tasks"]
+    )
+    report["coverage"] = {
+        "healthy_tasks": healthy_tasks,
+        "configured_tasks": configured,
+        "coverage_pct": round(report["configured_success_pct"], 2),
+        "threshold_pct": min_pct,
+        "degraded_symbols": degraded_symbols,
+        "delisted_symbols": delisted_symbols,
+        "failed_symbols": sorted({t["symbol"] for t in hard_failed_tasks}),
+    }
+    if report["errors"] or hard_failed_tasks or not report["completeness_gate_passed"] or btc_daily_degraded:
+        report["health_state"] = "FAILED"
+        report["status"] = "partial"
+        report["publish_allowed"] = False
+    elif degraded_symbols or delisted_symbols:
+        report["health_state"] = "DEGRADED"
+        report["status"] = "degraded"
+        report["publish_allowed"] = True
+    else:
+        report["health_state"] = "HEALTHY"
+        report["status"] = "completed"
+        report["publish_allowed"] = True
+    sync_health = getattr(state, "sync_ingestion_health", None)
+    # Partial backfills and Raw replays refresh gap ages, never the scheduled denominator.
+    if sync_health is not None and not track_coverage:
+        sync_health()
+    elif sync_health is not None:
+        sync_health(
+            run_id=run_id,
+            health_state=report["health_state"],
+            coverage_pct=report["coverage"]["coverage_pct"],
+            healthy_tasks=healthy_tasks,
+            configured_tasks=configured,
+        )
     return report
 
 
@@ -486,7 +593,10 @@ def run(cfg, state, job="all", end=None, start=None, dataset=None, replay_run=No
             if claim_check:
                 report = handoff(cfg, state, replay_run, source_root, run_id, fault)
             else:
-                report = publish(cfg, state, archive, context, source_report, run_id, fault)
+                report = publish(
+                    cfg, state, archive, context, source_report, run_id, fault,
+                    track_coverage=job in {"hourly", "daily", "all"} and len(cfg.universe) == snapshot["asset_count"],
+                )
             report |= {"archive": str(replay_run), "source_root": str(source_root), "replay": job == "replay-from-raw"}
             report["source_api_requests"] = 0 if job == "replay-from-raw" else len(archive.manifest)
             state.finish(run_id, report)

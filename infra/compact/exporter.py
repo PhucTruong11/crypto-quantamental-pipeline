@@ -35,6 +35,32 @@ def collect():
             values.append(f'quant_publish_failed{{scope="{scope}"}} {int(bool(failed))}')
             if stamp is not None:
                 values.append(f'quant_release_timestamp_seconds{{scope="{scope}"}} {float(stamp)}')
+        if bool((conn.execute("SELECT to_regclass('serving.release_health') IS NOT NULL").fetchone() or (False,))[0]):
+            for scope, health, cov in conn.execute("""
+                SELECT scope, publish_health, coverage_summary
+                FROM serving.release_health
+                WHERE is_current AND status = 'PUBLISHED'
+                  AND scope IN ('hourly', 'daily', 'ops', 'history')
+            """):
+                values.append(f'quant_release_degraded{{scope="{scope}"}} {int(health == "DEGRADED")}')
+                pct = cov.get("coverage_pct") if isinstance(cov, dict) else None
+                ratio = (float(pct) / 100.0) if pct is not None else 1.0
+                values.append(f'quant_release_coverage_ratio{{scope="{scope}"}} {ratio:.6f}')
+        if bool((conn.execute("SELECT to_regclass('serving.ingestion_health') IS NOT NULL").fetchone() or (False,))[0]):
+            ih = conn.execute("""
+                SELECT latest_coverage_pct, open_gaps_total, open_gaps_over_3h,
+                       open_gaps_over_6h, open_gaps_over_24h, manual_review_gaps, resolved_gaps_24h
+                FROM serving.ingestion_health LIMIT 1
+            """).fetchone()
+            if ih:
+                if ih[0] is not None:
+                    values.append(f"quant_ingestion_coverage_ratio {float(ih[0]) / 100.0:.6f}")
+                gap_names = (
+                    "open_gaps_total", "open_gaps_over_3h", "open_gaps_over_6h",
+                    "open_gaps_over_24h", "manual_review_gaps", "resolved_gaps_24h",
+                )
+                for key, count in zip(gap_names, ih[1:], strict=True):
+                    values.append(f"quant_{key} {int(count)}")
         if conn.execute("SELECT to_regclass('serving.option_chain') IS NOT NULL").fetchone()[0]:
             for symbol, slot, size in conn.execute("""
                 SELECT currency, extract(epoch FROM min(snapshot_hour)), count(*)

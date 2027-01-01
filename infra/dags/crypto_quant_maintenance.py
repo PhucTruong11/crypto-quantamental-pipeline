@@ -16,7 +16,7 @@ with DAG(
     tags=["crypto_quant", "maintenance"],
 ) as dag:
     # Timeout 4 phút để luôn kết thúc trước lượt batch hourly lúc 02:05 UTC.
-    docker_task(
+    backup = docker_task(
         "verify_storage_and_backup",
         "ops",
         [
@@ -30,3 +30,13 @@ with DAG(
         timeout_minutes=4,
         retries=0,
     )
+    cleanup = docker_task(
+        "prune_quarantine",
+        "ingest",
+        ["python", "-m", "src.ops.maintenance", "--prune-quarantine-only", "--lake-root", "/data/lake"],
+        mode="cleanup",
+        network="none",
+        timeout_minutes=1,
+        retries=0,
+    )
+    backup >> cleanup

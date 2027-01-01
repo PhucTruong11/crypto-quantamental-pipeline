@@ -39,6 +39,14 @@ if grep -q '^sql/serving/' <<< "$CHANGED"; then
   fi
 fi
 
+# State migrations are prefix-specific and are never executed by CD.
+if grep -q '^sql/state/' <<< "$CHANGED"; then
+  if [[ ! -s "$STATE_ROOT/state-schema-ready" || "$(cat "$STATE_ROOT/state-schema-ready")" != "$NEW_SHA" ]]; then
+    echo "Ingestion state change requires a reviewed state-schema-ready receipt" >&2
+    exit 4
+  fi
+fi
+
 NEED_RUNTIME=0
 NEED_WEB=0
 NEED_AIRFLOW=0
@@ -100,6 +108,13 @@ if (( NEED_RUNTIME + NEED_WEB + NEED_AIRFLOW )); then
     [[ "$(docker image inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$ref")" == "$NEW_SHA" ]] || exit 1
     docker tag "$ref" "crypto-quant-$component:candidate"
   done
+fi
+
+if grep -q '^sql/state/' <<< "$CHANGED"; then
+  # Validate the actual prefix with the pinned candidate before touching the checkout.
+  AWS_RUNTIME_IMAGE=crypto-quant-runtime:candidate $COMPOSE run --rm -T --no-deps \
+    -e PGOPTIONS="-c default_transaction_read_only=on" bootstrap \
+    python -m src.ingestion.state_store check --state-table-prefix p1a50_
 fi
 
 git checkout main --quiet
@@ -203,15 +218,18 @@ for pair in "${VERIFY_PAIRS[@]}"; do
   [[ -n "$cid" ]] || exit 1
   [[ "$(docker inspect -f '{{.Image}}' "$cid")" == "$(docker image inspect -f '{{.Id}}' "crypto-quant-$component:aws-v1")" ]] || exit 1
 done
-echo "Verifying web /api/health..."
+echo "Verifying web /api/health and /api/ready..."
 sleep 2
 curl --retry 20 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:3001/api/health
+echo ""
+curl --retry 20 --retry-delay 2 --retry-all-errors --max-time 5 -fsS http://127.0.0.1:3001/api/ready
 echo ""
 
 echo "Verifying public Serving releases, freshness and cache..."
 DOMAIN="$(sed -n 's/^AWS_TLS_DOMAIN=//p' "$STATE_ROOT/compose.env")"
 [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]] || exit 1
 curl --retry 6 --retry-all-errors --max-time 10 -fsS "https://$DOMAIN/api/health" >/dev/null
+curl --retry 6 --retry-all-errors --max-time 10 -fsS "https://$DOMAIN/api/ready" >/dev/null
 $COMPOSE run --rm --no-deps -v "${REPO_DIR}/infra/aws:/app/infra/aws:ro" \
   bootstrap python -m infra.aws.ops warmup --url http://web:8000 --require-fresh </dev/null
 health_flags=()

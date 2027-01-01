@@ -14,6 +14,8 @@ Các mốc P mô tả hạ tầng và các mốc S mô tả công việc nghiên
 | **v0.0.1 · Đã phát hành** | Lightsail, Airflow/Cosmos, dbt, PostgreSQL Serving, dashboard HTTPS, giám sát và công cụ sao lưu | [Nghiệm thu P7 và kiểm tra công khai](../HISTORY.md). Tiếp tục kiểm tra độ bền ở v0.0.2 |
 | **v0.0.2 · Ổn định vận hành** | Đo 72 giờ liên tục, theo dõi chi phí, cải thiện tải trang, cảnh báo và phục hồi | Checklist bên dưới có số đo và bằng chứng khôi phục |
 | **v0.0.3 · Quản trị dữ liệu** | Theo dõi từng task, replay có giới hạn, catalog, lineage và kiểm định | [G1–G10](#governance) tái hiện lỗi, phục hồi và truy vết từ dashboard về nguồn |
+| **v0.0.4 · Local** | [R1–R10](#btc-readiness) · Replay tới Serving, kiểm chất lượng, bằng chứng thời điểm, backfill BTC | [1.094 mẫu hồi cứu](../docs/reports/v004-btc-readiness.md) đạt. Chưa có lịch sử công bố thực tại T cho tập ba năm |
+| **v0.0.5–v0.0.5.2 · Local** | [Độ tin cậy R11–R36](#reliability) | Mất nến riêng lẻ vẫn có thể công bố phần đạt. Phục hồi có bằng chứng từ Bronze tới Serving và diễn tập rollback |
 | **v0.1.0 · Quant Research** | Backtest, phân tích nhân tố, tối ưu danh mục, rủi ro và phân loại trạng thái thị trường | Đánh giá walk-forward có phí và trượt giá, so với BTC và danh mục đều trọng số. Dữ liệu đến sau không thay kết quả quá khứ |
 | **v0.2.0 · ML Platform** | Đặc trưng theo thời điểm, dự báo 24 giờ, MLflow tracking và registry | Tái lập dự báo và so ngoài mẫu. Lưu báo cáo cả khi chưa vượt đối chứng |
 | **v0.2.1 · Vận hành mô hình** | Dự báo thử theo lô, giám sát, rollback và ML Insights | Chỉ xuất kết quả đã duyệt. Tắt model không ảnh hưởng dashboard |
@@ -39,12 +41,30 @@ Các mốc P mô tả hạ tầng và các mốc S mô tả công việc nghiên
 - [x] P8.9 · Đã chia payload theo trang, giữ API đầy đủ và CSV. Đã benchmark đối chứng local. Khi phát hành, đo lại HTTPS và tải trùng giờ DAG.
 - [x] P8.10 / P8.11 · Đã nghiệm thu thực tế trên GitHub Actions & AWS (`2090d1e`, CI `#53081433347` 6/6 job gồm **110/110** Playwright E2E + GHCR build/push/retention 5 bản; CD `#53081833721` kéo thẳng digest xuống Lightsail trong `2m34s`, `verify_stack.py` xanh, `0` alert) và đo lại HTTPS `P8.13` (`overview` gzip `-74,96%`, warm `p95 306,5 ms`, 304 `p95 156,3–165,7 ms`, `0` 5xx, `quant-aws-web-1` `78,8 / 224 MiB`). Chỉ còn chờ đủ mốc 72h (`P8.1`) để gắn tag `v0.0.2`.
 
+<a id="reliability"></a>
+### v0.0.5.2 · Phục hồi dữ liệu và kiểm soát phát hành
+
+Nhánh `dev-v005-resilience` kế thừa [R11–R28](../HISTORY.md) của v0.0.5 và v0.0.5.1. Bảng dưới mô tả phần đã triển khai trong mã nguồn local. [Kiểm thử PostgreSQL](../tests/integration/test_resilience_v0052.py) dùng dữ liệu tổng hợp.
+
+| Mốc | Thay đổi | Điều kiện kiểm chứng |
+|---|---|---|
+| R29 | Migration giữ mốc đầy đủ khi nến đầu chuỗi còn thiếu | Chạy lại DDL giữ `complete_watermark=NULL`, trạng thái cũ vẫn nâng cấp được |
+| R30 | [Phục hồi từ Raw](../src/ingestion/gap_repair.py) trước API | Có Raw hợp lệ thì 0 request, thiếu Raw mới tải một mã và một nến đóng |
+| R31 | Độ phủ của lượt nạp toàn danh mục tách khỏi sửa lẻ | 44/50 vẫn là 88% sau khi chữa một mã, số gap mở giảm từ 6 xuống 5 |
+| R32 | [Hourly](../infra/dags/crypto_quant_batch_hourly.py) xử lý các gap đến hạn | Các mốc 1, 3, 6 và 24 giờ tính từ lúc phát hiện. Sau lần cuối còn thiếu thì chuyển kiểm tra thủ công |
+| R33 | [WAP](../src/load/wap.py) lưu bằng chứng theo bản công bố | Phân biệt `BRONZE_RECOVERED` với `SERVING_VERIFIED` theo mã, sàn, kỳ và giờ UTC |
+| R34 | [Maintenance](../infra/dags/crypto_quant_maintenance.py) dọn vùng cách ly sau backup | Chỉ xóa tệp bị loại quá 90 ngày, có khóa ghi và không sửa bản sao |
+| R35 | Đưa hồi quy vào [CI](../.github/workflows/ci.yml) | PostgreSQL 16, DuckDB/dbt, kiểm cạnh DAG và quyền mount trên fixture |
+| R36 | [Kiểm schema và rollback](../docs/operations.md#r36) | DDL lỗi phải hoàn tác. Thiếu xác nhận hoặc sai state phải dừng trước checkout. Thử rollback WAP rồi xuất bản mới |
+
+**Còn lại trước phát hành** · Chạy CI trên GitHub và kiểm DAG bằng image đích trong môi trường riêng. Xác nhận lịch, quyền mount và việc gửi cảnh báo thực. Chưa thay đổi AWS hoặc Airflow dùng chung. Nghiên cứu hồi cứu có thể tiếp tục ở local. Chỉ tự động cấp dữ liệu cho ML sau khi kiểm đủ nến và thời điểm dữ liệu thực sự sẵn sàng.
+
 <a id="governance"></a>
 ### v0.0.3 · Theo dõi ingestion, replay và quản trị dữ liệu
 
 Bắt đầu bằng một ca BTC/USDT trên Binance 1H. Dùng fixture thiếu một giờ giữa chuỗi, bản sửa đến trễ và lỗi sau ghi Bronze. Khi đối soát được mới mở rộng sang Daily, OKX và DeFiLlama. Tận dụng metadata hiện có của Airflow, dbt và Serving trước khi cân nhắc dịch vụ mới.
 
-**Trạng thái nhánh `dev-v003-governance` (`2027-01-01`):** Đã triển khai và kiểm chứng cô lập đủ `G1–G10` (`240` Python/PostgreSQL 16/API, `43` Vitest, `110` Playwright E2E desktop + mobile, `scripts.lineage --check` PASS). Chưa merge vào `main` và chưa triển khai lên AWS; khi phát hành cần duyệt và chạy migration additive `sql/state/003_ingestion_task_tracking.sql` qua cổng `P8.11.6`.
+**Cập nhật 01/01/2027** · v0.0.3 đã merge qua [PR #58](https://github.com/PhucTruong11/crypto-quantamental-pipeline/pull/58) tại `5284f0d`. [CI #126](https://github.com/PhucTruong11/crypto-quantamental-pipeline/actions/runs/53086823779) và [deploy #10](https://github.com/PhucTruong11/crypto-quantamental-pipeline/actions/runs/53087219094) đã thành công. Các thay đổi v0.0.4 bên dưới chỉ ở local.
 
 | Mốc | Việc cần làm | Nghiệm thu |
 |---|---|---|
@@ -58,6 +78,24 @@ Bắt đầu bằng một ca BTC/USDT trên Binance 1H. Dùng fixture thiếu m�
 | G8 | Đối soát độc lập theo khóa, thời gian sự kiện, thời điểm nạp và thời điểm khả dụng | Phân biệt thiếu, 0 và không áp dụng. Bản sửa sau T không được làm đổi dữ liệu đầu vào tại T |
 | G9 | Hiển thị trạng thái, độ phủ, lỗi và phạm vi ảnh hưởng trên trang System chỉ đọc | Từ giờ bị thiếu tìm được task lỗi và lần phục hồi. Không lộ log thô hoặc quyền ghi trên web |
 | G10 | Diễn tập xuyên suốt lỗi → cảnh báo → replay → kiểm định → công bố → xác nhận phục hồi | So bản trước và sau theo khóa, kiểm cả mã ngoài phạm vi và cache web. Lưu bằng chứng và thời gian xử lý |
+
+<a id="btc-readiness"></a>
+### v0.0.4 · Dữ liệu nghiên cứu BTC
+
+| Mốc | Kết quả local | Phạm vi và điều kiện |
+|---|---|---|
+| R1 | Replay Bronze → dbt → WAP | Thử Hourly hai lần, giữ ETH và cùng release. Lỗi công bố không ghi thành công sớm |
+| R2 | Kiểm định trước khi chuyển release | Kiểm cột, OHLC, giờ thiếu, mã bị mất và dòng tiền. Ghi cảnh báo bản sửa |
+| R3 | Lịch sử phiên bản BTC | Ghi sau công bố, kiểm retry và rollback. Chưa bật trên AWS |
+| R4 | Tách tập nghiên cứu | Parquet hồi cứu và view theo thời điểm. Cấm dùng giờ đóng làm giờ công bố |
+| R5 | Binance Spot BTC/USDT 1H | 2024–2026 UTC, 26.304/26.304 nến đóng |
+| R6 | Đối soát Raw, Bronze, Silver, Gold | 0 sai lệch, kiểm độc lập đặc trưng và nhãn theo ngày |
+| R7 | Thay mô tả chung trong catalog | 66 trường trong 15 view hiện hữu, tái tạo catalog web |
+| R8 | CI so hợp đồng với commit gốc | Chặn xóa view/cột, đổi khóa, scope hoặc đơn vị đã khai báo. Kiểm local trước khi push |
+| R9 | Báo cáo tự động | `python -m scripts.btc_readiness` tái lập từ Raw. So hash, số mẫu, độ phủ và byte |
+| R10 | Đồng bộ tài liệu | [Nhật ký](../HISTORY.md), [báo cáo và cách chạy](../docs/reports/v004-btc-readiness.md), [mục tiêu ML](../plan/goal.md) |
+
+Tiếp theo chạy nghiên cứu hồi cứu và tích lũy riêng dữ liệu công bố khi được phép triển khai. Chỉ kết luận về tính khả thi tại thời điểm thực sau khi có đủ lịch sử theo T và bằng chứng cho nhãn.
 
 ### Kế hoạch bàn giao sau quản trị dữ liệu
 

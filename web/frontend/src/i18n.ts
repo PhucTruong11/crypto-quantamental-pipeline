@@ -729,6 +729,7 @@ const english: Record<string, string> = {
   "Bảng Serving quản trị": "Governed Serving views",
   "Cột có định nghĩa": "Documented columns",
   "Ngoại lệ giá > 1%": "Price exceptions > 1%",
+  "Mã suy giảm": "Degraded symbols",
   "Chỉ đọc Serving và catalog từ dbt manifest. Không mở quyền ghi hoặc log thô trên web.": "Read-only view over Serving and the generated dbt catalog. No write controls or raw logs are exposed."
 }
 

@@ -1,5 +1,9 @@
 # Tài liệu Crypto & DeFi Lakehouse
 
+[v0.0.5.2 local · R29–R36](../tasks/roadmap.md#reliability) · [Cách phục hồi nến](ingestion_design.md#gap-repair) · [Diễn tập phát hành](operations.md#r36)
+
+[v0.0.4 local · Kiểm định BTC/USDT 1H 2024–2026](reports/v004-btc-readiness.md) · [Roadmap R1–R10](../tasks/roadmap.md#btc-readiness)
+
 **v0.0.1** · [Dashboard](https://quantvision.duckdns.org/) · [Sơ đồ AWS](diagrams/aws-v0.0.1.svg) · [Hạ tầng đang chạy](deployment.md#aws-live) · [Khôi phục](../infra/aws/README.md) · [Các phiên bản tiếp theo](../tasks/roadmap.md#versions)
 
 **Bắt đầu với [kiến trúc đang chạy](architecture.md)**. Theo một nến BTC từ API đến dashboard, sau đó xem [hai luồng cập nhật](architecture.md#hai-luồng-cập-nhật) để hiểu vì sao ngày giá, giờ giao dịch và ngày nhận dữ liệu DeFi có thể khác nhau.

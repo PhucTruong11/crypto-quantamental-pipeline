@@ -351,6 +351,7 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
     expected_edges = {
         "crypto_quant_platform_check": [],
         "crypto_quant_batch_hourly": [
+            ("repair_known_gaps", "ingest_hourly"),
             ("ingest_hourly", "audit_bronze"),
             ("audit_bronze", "freshness_hourly"),
             ("freshness_hourly", "dbt_hourly"),
@@ -374,7 +375,9 @@ def test_all_dags_enforce_platform_guardrails_and_edges(monkeypatch):
             ("dbt_defillama_history", "publish_defillama_history"),
         ],
         "crypto_quant_watchdog": [],
-        "crypto_quant_maintenance": [],
+        "crypto_quant_maintenance": [
+            ("verify_storage_and_backup", "prune_quarantine"),
+        ],
     }
     expected_crons = {
         "crypto_quant_batch_hourly": "5 * * * *",
@@ -602,6 +605,12 @@ def test_least_privilege_mounts_and_network_isolation(monkeypatch):
     assert maint_mounts["/data/lake"] is True
     assert maint_mounts["/data/duckdb"] is True
     assert maint_mounts["/data/backups"] is False
+    cleanup = dags["crypto_quant_maintenance"].tasks["prune_quarantine"]
+    assert mount_map(cleanup) == {"/data/lake": True, "/data/lake/_quarantine": False}
+    assert cleanup.kwargs["network_mode"] == "none"
+    hourly = dags["crypto_quant_batch_hourly"].tasks
+    assert hourly["ingest_hourly"].kwargs["trigger_rule"] == "all_done"
+    assert mount_map(hourly["repair_known_gaps"]) == mount_map(options)
     assert maint.kwargs["network_mode"] == "none"
     assert maint.kwargs["execution_timeout"] <= timedelta(minutes=4)
 

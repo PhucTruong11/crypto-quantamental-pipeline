@@ -1,5 +1,7 @@
 # Gói triển khai độc lập cho P7 · AWS v0.0.1 (`Lightsail Linux 4 GB / 2 vCPU / 80 GB SSD`)
 
+**Ghi chú v0.0.5.2** · Đọc [điều kiện phát hành R36](../../docs/operations.md#r36) trước khi nâng cấp. Prefix mặc định của gói AWS là `p1a50_`. Kiểm thư mục `lake/_quarantine` tồn tại trước khi chạy task dọn dẹp. Các thay đổi này chưa được triển khai lên máy thật.
+
 [QuantVision trên AWS](https://quantvision.duckdns.org/) · [Sơ đồ v0.0.1](../../docs/diagrams/aws-v0.0.1.svg)
 
 Các bước P7 bên dưới dùng để dựng máy mới. Bản vận hành ngày 30/12 đã có HTTPS, lịch P8, giám sát và đích sao lưu S3. Không chạy lại bootstrap trên máy đang phục vụ.

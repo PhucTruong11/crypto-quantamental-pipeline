@@ -25,6 +25,7 @@ from src.load.outbox import (
     write_claim_check_bundle,
 )
 from src.load.tables import SPECS_BY_SCOPE, ServingTableSpec
+from src.ops.quality_governance import evaluate_accuracy, evaluate_quality_gate
 
 try:
     from infra.runtime.db import connect
@@ -587,10 +588,192 @@ def _stage_payload(
             raise RuntimeError(f"Injected mid-publish failure after staging {spec.name}")
 
 
-def _audit_staged_payload(pg_conn, payload: ScopePayload, release_id: str) -> dict[str, Any]:
+def _verify_recovered_gaps(pg_conn, scope, rid, state_prefix):
+    """Record the first audited active release containing each recovered candle."""
+    if scope not in {"hourly", "daily"}:
+        return
+    gaps = f"state.{identifier(state_prefix) if state_prefix else ''}known_gaps"
+    if not pg_conn.execute("SELECT to_regclass(%s)", (gaps,)).fetchone()[0]:
+        return
+    fact = "serving.fact_price_1h" if scope == "hourly" else "serving.fact_price_daily"
+    interval = "1h" if scope == "hourly" else "1d"
+    price = "p.close" if scope == "hourly" else "CASE WHEN g.venue='okx' THEN p.okx_close ELSE p.close END"
+    venues = ["binance"] if scope == "hourly" else ["binance", "okx"]
+    pg_conn.execute(
+        f"""UPDATE {gaps} g
+            SET detail = g.detail || jsonb_build_object(
+                'recovery', 'SERVING_VERIFIED', 'verified_release_id', a.release_id,
+                'verified_at', now(), 'verified_close', {price})
+            FROM {fact} p, state.serving_active_release a
+            WHERE a.scope=%s AND a.release_id=%s AND g.status='RESOLVED'
+              AND g.detail->>'recovery'='BRONZE_RECOVERED'
+              AND g.interval=%s AND g.venue=ANY(%s)
+              AND g.dataset = g.venue || '_ohlcv_' || g.interval
+              AND p.symbol=g.symbol AND p.bar_ts=g.bar_ts AND ({price}) > 0""",
+        (scope, rid, interval, venues),
+    )
+
+
+def _market_gate(pg_conn, payload, rid, *, state_prefix: str = ""):
+    # Staged rows are isolated. Compare the actual data with the cohort window,
+    # active universe, previous release, and open Gap Registry entries (R23).
+    hourly = payload.scope == "hourly"
+    name = "fact_price_1h" if hourly else "fact_price_daily"
+    dataset_name = "binance_ohlcv_1h" if hourly else "binance_ohlcv_1d"
+    table = payload.tables[name]
+    rel = table.spec.pg_table
+    step = 3600 if hourly else 86400
+    if any(row[table.spec.columns.index("bar_ts")].timestamp() % step for row in table.rows):
+        raise AuditFailedError(f"{name}: timestamp outside UTC grid")
+    missing = pg_conn.execute(f"""
+        WITH bounds AS (
+            SELECT symbol, min(bar_ts) lo, max(bar_ts) hi, count(*) n
+            FROM {rel} WHERE release_id=%s GROUP BY symbol
+        )
+        SELECT symbol,
+               (extract(epoch from max(hi) over () - min(lo) over ())/%s)::int + 1 - n AS gap,
+               min(lo) over () AS cohort_lo,
+               max(hi) over () AS cohort_hi
+        FROM bounds
+    """, (rid, step)).fetchall()
+    gaps = [{"symbol": sym, "missing": int(n)} for sym, n, _, _ in missing if n and int(n) > 0]
+    cohort_lo = missing[0][2] if missing else None
+    cohort_hi = missing[0][3] if missing else None
+    present = {symbol for symbol, _, _, _ in missing}
+    old = pg_conn.execute(f"SELECT DISTINCT symbol FROM serving.{name}").fetchall()
+    expected_syms = set(present) | {sym for sym, in old}
+    if not hourly:
+        active_rows = pg_conn.execute(
+            "SELECT symbol FROM state.serving_screener_score WHERE release_id=%s AND is_active",
+            (rid,),
+        ).fetchall()
+        expected_syms |= {sym for sym, in active_rows}
+    else:
+        baseline_rows = pg_conn.execute(
+            "SELECT symbol FROM state.serving_asset_baseline_7d WHERE release_id=%s",
+            (rid,),
+        ).fetchall()
+        expected_syms |= {sym for sym, in baseline_rows}
+    gaps.extend({"symbol": sym, "missing": 1} for sym in sorted(expected_syms - present))
+
+    # Cross-check open Gap Registry entries within the Serving window (catches boundary gaps too).
+    gaps_table = f"state.{identifier(state_prefix) if state_prefix else ''}known_gaps"
+    if cohort_lo is not None and cohort_hi is not None:
+        has_gap_tbl = bool(
+            pg_conn.execute("SELECT to_regclass(%s) IS NOT NULL", (gaps_table,)).fetchone()[0]
+        )
+        if has_gap_tbl:
+            already = {g["symbol"] for g in gaps}
+            open_rows = pg_conn.execute(
+                f"""SELECT symbol, count(*) FROM {gaps_table}
+                    WHERE dataset=%s AND status IN ('DETECTED', 'RETRYING', 'MANUAL_REVIEW')
+                      AND bar_ts >= %s AND bar_ts <= %s
+                    GROUP BY symbol""",
+                (dataset_name, cohort_lo, cohort_hi),
+            ).fetchall()
+            for sym, cnt in open_rows:
+                expected_syms.add(sym)
+                if sym not in already:
+                    gaps.append({"symbol": sym, "missing": int(cnt)})
+                    already.add(sym)
+
+    bad_flow: list[tuple[str, int]] = []
+    if hourly:
+        bad_flow = pg_conn.execute("""
+            SELECT p.symbol, count(*)
+            FROM state.serving_fact_price_1h p
+            LEFT JOIN state.serving_feature_orderflow_1h f USING(release_id,symbol,bar_ts)
+            WHERE p.release_id=%s AND (f.symbol IS NULL OR
+                (NOT f.is_missing AND f.quote_asset_volume IS DISTINCT FROM p.quote_asset_volume))
+            GROUP BY p.symbol
+        """, (rid,)).fetchall()
+        gaps.extend({"symbol": s, "missing": n} for s, n in bad_flow)
+    revisions = pg_conn.execute(f"""
+        SELECT n.symbol, n.bar_ts FROM {rel} n
+        JOIN serving.{name} o USING (symbol,bar_ts)
+        WHERE n.release_id=%s AND
+          (n.open,n.high,n.low,n.close,n.volume,n.quote_asset_volume,n.number_of_trades)
+           IS DISTINCT FROM
+          (o.open,o.high,o.low,o.close,o.volume,o.quote_asset_volume,o.number_of_trades)
+        ORDER BY 1,2
+    """, (rid,)).fetchall()
+    accuracy = evaluate_accuracy(
+        (dict(zip(table.spec.columns, row, strict=True)) for row in table.rows),
+        now_utc=datetime.now(UTC),
+    )
+    all_symbols = expected_syms
+    degraded_symbols = sorted({g["symbol"] for g in gaps})
+    total_symbols = len(all_symbols)
+    healthy_symbols = max(0, total_symbols - len(degraded_symbols))
+    coverage_pct = round(100.0 * healthy_symbols / total_symbols, 2) if total_symbols else 100.0
+    symbol_coverage = {
+        "healthy_symbols": healthy_symbols,
+        "total_symbols": total_symbols,
+        "coverage_pct": coverage_pct,
+        "degraded_symbols": degraded_symbols,
+        "benchmark_ok": (True if hourly else "BTC" not in degraded_symbols),
+        "consistency_ok": not bad_flow,
+    }
+    gate = evaluate_quality_gate(
+        scope=payload.scope, accuracy_result=accuracy,
+        completeness_result={"passed": not gaps, "counts": {"missing": sum(g["missing"] for g in gaps)},
+                             "missing_keys": gaps},
+        late_revisions=[{"symbol": s, "bar_ts": t.isoformat()} for s, t in revisions],
+        symbol_coverage=symbol_coverage,
+    )
+    if not gate["publish_allowed"]:
+        raise AuditFailedError(str([i.summary for i in gate["incidents"]]))
+    health_summary = {
+        "publish_health": gate["publish_health"],
+        "healthy_symbols": healthy_symbols,
+        "total_symbols": total_symbols,
+        "coverage_pct": coverage_pct,
+        "degraded_symbols": degraded_symbols,
+    }
+    return [i.to_dict() for i in gate["incidents"]], health_summary
+
+
+def _observe_btc(pg_conn):
+    # Called after the pointer transaction while the WAP advisory lock is still held.
+    # Retrying the same release must not change availability or create duplicate revisions.
+    pg_conn.execute("""
+        WITH observed AS MATERIALIZED (SELECT clock_timestamp() AS at)
+        INSERT INTO state.btc_hourly_revisions
+            (release_id,bar_ts,received_at,available_at,open,close,quote_volume,taker_buy_quote)
+        SELECT a.release_id,p.bar_ts,greatest(p._ingested_at,f._ingested_at),observed.at,
+               p.open,p.close,p.quote_asset_volume,p.quote_asset_volume-f.taker_sell_quote_vol
+        FROM serving.fact_price_1h p
+        JOIN serving.feature_orderflow_1h f USING(symbol,bar_ts)
+        CROSS JOIN observed
+        JOIN state.serving_active_release a ON a.scope='hourly'
+        LEFT JOIN LATERAL (
+            SELECT * FROM state.btc_hourly_revisions v
+            WHERE v.bar_ts=p.bar_ts ORDER BY revision_id DESC LIMIT 1
+        ) prev ON true
+        WHERE p.symbol='BTC' AND NOT f.is_missing AND
+          (prev.open,prev.close,prev.quote_volume,prev.taker_buy_quote)
+           IS DISTINCT FROM
+          (p.open,p.close,p.quote_asset_volume,p.quote_asset_volume-f.taker_sell_quote_vol)
+    """)
+
+
+def _audit_staged_payload(
+    pg_conn, payload: ScopePayload, release_id: str, *, state_prefix: str = ""
+) -> dict[str, Any]:
     """Run two-way count/sum/boundary reconciliation and cross-table invariants inside Postgres."""
     errors: list[str] = []
     table_stats: dict[str, dict[str, Any]] = {}
+    columns = set(pg_conn.execute(
+        "SELECT table_name,column_name FROM information_schema.columns WHERE table_schema='serving'"
+    ).fetchall())
+    absent = [{"view": spec.name, "column": col}
+              for spec in SPECS_BY_SCOPE[payload.scope] for col in spec.columns
+              if (spec.name, col) not in columns]
+    contract = evaluate_quality_gate(scope=payload.scope, schema_result={
+        "passed": not absent, "breaking_changes": absent,
+    })
+    if not contract["publish_allowed"]:
+        raise AuditFailedError(f"Missing Serving columns: {absent[:5]}")
 
     for spec in SPECS_BY_SCOPE[payload.scope]:
         extracted = payload.tables[spec.name]
@@ -763,10 +946,18 @@ def _audit_staged_payload(pg_conn, payload: ScopePayload, release_id: str) -> di
     if errors:
         raise AuditFailedError("; ".join(errors))
 
+    incidents, health_summary = (
+        _market_gate(pg_conn, payload, release_id, state_prefix=state_prefix)
+        if payload.scope in {"hourly", "daily"}
+        else ([], {"publish_health": "HEALTHY", "coverage_pct": 100.0, "degraded_symbols": []})
+    )
     return {
         "scope": payload.scope,
         "checksum_sha256": payload.checksum_sha256,
         "tables": table_stats,
+        "quality_incidents": incidents,
+        "publish_health": health_summary["publish_health"],
+        "coverage_summary": health_summary,
         "status": "passed",
     }
 
@@ -872,6 +1063,7 @@ def publish_scope(
     as_of_utc: datetime | str | None = None,
     state_prefix: str = "",
     hourly_window_days: int = 14,
+    replay_symbols: list[str] | None = None,
     keep_releases: int = 5,
     include_ops: bool = True,
     claim_check_dir: str | Path | None = None,
@@ -916,6 +1108,13 @@ def publish_scope(
                 hourly_window_days=hourly_window_days,
                 watermarks=watermarks if target == "ops" else None,
             )
+            if replay_symbols is not None:
+                fact = payload.tables["fact_price_1h" if target == "hourly" else "fact_price_daily"]
+                required = {row[0] for row in pg_conn.execute(
+                    f"SELECT DISTINCT symbol FROM serving.{fact.spec.name}"
+                ).fetchall()}
+                if (required | set(replay_symbols)) - {row[0] for row in fact.rows}:
+                    raise AuditFailedError("Replay would omit active or requested symbols")
             rid = release_id if (release_id and len(target_scopes) == 1) else _default_release_id(payload)
             plans.append((payload, rid, False))
 
@@ -953,7 +1152,12 @@ def publish_scope(
             else:
                 to_stage.append((payload, rid, is_companion))
 
+        for target, active_id in already_published.items():
+            _verify_recovered_gaps(pg_conn, target, active_id, state_prefix)
+
         if not to_stage:
+            if "hourly" in target_scopes:
+                _observe_btc(pg_conn)
             return {
                 "status": "already_published",
                 "scope": scope,
@@ -981,7 +1185,9 @@ def publish_scope(
                     source_hourly_release_id=hourly_in_batch if payload.scope == "daily" else None,
                     fail_after_table=fail_after_table,
                 )
-                audit_reports[rid] = _audit_staged_payload(pg_conn, payload, rid)
+                audit_reports[rid] = _audit_staged_payload(
+                    pg_conn, payload, rid, state_prefix=state_prefix
+                )
         except Exception as exc:
             for rid in staged_rids:
                 _mark_failed(pg_conn, rid, exc)
@@ -1033,20 +1239,54 @@ def publish_scope(
                     row_counts = {
                         name: et.row_count for name, et in payload.tables.items()
                     }
-                    pub_ts = pg_conn.execute(
-                        """
-                        UPDATE state.serving_releases
-                        SET status = 'PUBLISHED',
-                            published_at = now(),
-                            published_seq = %s,
-                            row_counts = %s::jsonb,
-                            audit_report = %s::jsonb,
-                            error_message = NULL
-                        WHERE release_id = %s
-                        RETURNING published_at
-                        """,
-                        (seq, json.dumps(row_counts), json.dumps(audit_reports[rid]), rid),
-                    ).fetchone()[0]
+                    has_health_cols = bool(
+                        pg_conn.execute(
+                            "SELECT 1 FROM information_schema.columns "
+                            "WHERE table_schema='state' AND table_name='serving_releases' "
+                            "AND column_name='publish_health'"
+                        ).fetchone()
+                    )
+                    pub_health = audit_reports[rid].get("publish_health", "HEALTHY")
+                    cov_summary = audit_reports[rid].get("coverage_summary", {})
+                    if has_health_cols:
+                        pub_ts = pg_conn.execute(
+                            """
+                            UPDATE state.serving_releases
+                            SET status = 'PUBLISHED',
+                                published_at = now(),
+                                published_seq = %s,
+                                row_counts = %s::jsonb,
+                                audit_report = %s::jsonb,
+                                publish_health = %s,
+                                coverage_summary = %s::jsonb,
+                                error_message = NULL
+                            WHERE release_id = %s
+                            RETURNING published_at
+                            """,
+                            (
+                                seq,
+                                json.dumps(row_counts),
+                                json.dumps(audit_reports[rid]),
+                                pub_health,
+                                json.dumps(cov_summary),
+                                rid,
+                            ),
+                        ).fetchone()[0]
+                    else:
+                        pub_ts = pg_conn.execute(
+                            """
+                            UPDATE state.serving_releases
+                            SET status = 'PUBLISHED',
+                                published_at = now(),
+                                published_seq = %s,
+                                row_counts = %s::jsonb,
+                                audit_report = %s::jsonb,
+                                error_message = NULL
+                            WHERE release_id = %s
+                            RETURNING published_at
+                            """,
+                            (seq, json.dumps(row_counts), json.dumps(audit_reports[rid]), rid),
+                        ).fetchone()[0]
 
                     pg_conn.execute(
                         """
@@ -1058,6 +1298,7 @@ def publish_scope(
                         """,
                         (payload.scope, rid),
                     )
+                    _verify_recovered_gaps(pg_conn, payload.scope, rid, state_prefix)
                     reason_text = f"WAP publish ({scope})"
                     pg_conn.execute(
                         """
@@ -1100,6 +1341,8 @@ def publish_scope(
                 shutil.rmtree(bundle_dir, ignore_errors=True)
             raise
 
+        if "hourly" in target_scopes:
+            _observe_btc(pg_conn)
         pruned: dict[str, list[str]] = {}
         for payload, _, _ in to_stage:
             deleted = prune_releases(pg_conn, payload.scope, keep_releases=keep_releases)
@@ -1252,6 +1495,8 @@ def rollback_scope(
                 claim_check=claim_meta,
             ) if effective_claim_dir or os.getenv("SERVING_OUTBOX_ENABLED") == "1" else {}
 
+        if scope == "hourly":
+            _observe_btc(pg_conn)
         return {
             "status": "rolled_back",
             "scope": scope,

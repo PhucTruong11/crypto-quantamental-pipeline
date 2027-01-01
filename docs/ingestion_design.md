@@ -1,5 +1,7 @@
 # Python ingestion · Từ HTTP đến Raw, Bronze và watermark
 
+[Xem replay có giới hạn và backfill BTC ba năm](reports/v004-btc-readiness.md). Archive nghiên cứu riêng không cập nhật watermark của lake vận hành.
+
 [Đối soát thực tế ngày 28/12](batch-runtime-20261228.md) phân biệt khóa mới, dòng làm mới metadata và snapshot được dùng lại. [Thử nghiệm P5](../tasks/batch-kafka-plan.md) dùng cùng hợp đồng Raw trên kho riêng.
 
 [Mục lục](README.md) · [Trình tự ghi](#trình-tự-một-lượt-ghi) · [Thử validator](#thử-xung-đột-a-a-b-ngay-trong-bộ-nhớ) · [Xem Raw BTC](#xem-raw-btc) · [CLI và replay](#cli-và-replay) · [Docker](docker-local.md#ingestion-phase-1a) · [Bài tiếp theo về dbt](dbt/README.md)
@@ -187,6 +189,17 @@ Nếu B đến ở **lượt sau**, đứng riêng và có receipt mới hơn, w
 **Ba phép đo thời gian.** Validator so độ trễ của nguồn với cuối cửa sổ đã yêu cầu. `freshness()` so mốc trong lake với giờ thực lúc audit. dbt kiểm thời điểm nến đóng so với receipt và mốc tham chiếu. Ví dụ lúc 11:05 UTC, nến 1h kỳ vọng mở 10h. Lake dừng ở 08h thì `lag_intervals=2`. Replay lịch sử có thể đúng tuyệt đối nhưng vẫn trễ hai giờ. Mã mất hoàn toàn khỏi lake có thể không xuất hiện trong map freshness, nên đối chiếu thêm danh sách mã kỳ vọng.
 
 **Phân biệt ba checksum.** Hash body trả lời phản hồi có còn nguyên vẹn. Hash file cho biết byte Parquet có đổi. Hash nghiệp vụ loại trường bắt đầu bằng `_` rồi sắp theo khóa toàn cục để so kết quả. `raw_fields_json` vẫn nằm trong phép so nghiệp vụ. Cùng giá đóng chưa chắc đã cùng hash nếu trường khác đổi. Xem [cách audit dùng cache](../src/ingestion/audit.py).
+
+<a id="gap-repair"></a>
+## Phục hồi nến trong v0.0.5.2
+
+Nến đóng dùng khóa `(symbol, venue, interval, bar_ts)` với giờ mở UTC. Một lần sửa nhắm đến `[bar_ts, bar_ts + interval)`. `observed_watermark` cho biết mốc đã thấy. `complete_watermark` dừng trước khoảng thiếu đầu tiên và có thể là NULL. Migration 004 chỉ khởi tạo từ `last_bar_ts` cho dòng cũ chưa có mốc quan sát.
+
+1. [Repair](../src/ingestion/gap_repair.py) kiểm tra đúng một nến Bronze có giá đóng dương. Nếu chưa có, [replay](../src/ingestion/replay.py) tìm archive đã xác minh cho đúng khóa. Chỉ chuyển sang API khi Raw không bao phủ. Lỗi đọc hoặc kiểm tra archive được ghi nhận để thử lại.
+2. Sau khi bù vào Bronze, `known_gaps.status` chuyển thành `RESOLVED` và `detail.recovery` là `BRONZE_RECOVERED`. Lượt nạp đủ danh mục theo giờ, ngày hoặc toàn bộ mới thay đổi mẫu số coverage. Backfill và replay riêng vẫn để lại báo cáo theo run.
+3. [Publisher](../src/load/wap.py) đối chiếu khóa với view đang phục vụ và kiểm giá đóng dương. Nến OKX ngày dùng `okx_close`. Khi khớp, `detail` lưu `SERVING_VERIFIED`, `verified_release_id`, `verified_at` và `verified_close`. Nến ngoài cửa sổ Serving có thể chỉ được xác nhận đến Bronze.
+
+Bằng chứng theo release là lịch sử. Sau rollback cần đối chiếu lại khóa trên bản hiện hành. Khi chuẩn bị dữ liệu nghiên cứu, kiểm cả số khóa, giá trị và thời điểm công bố của đúng phiên bản.
 
 ## Khi nào được nâng watermark?
 

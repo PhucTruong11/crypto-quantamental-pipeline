@@ -71,13 +71,16 @@ rolling as (
         end as net_taker_flow_usd,
         {{ safe_ratio('quote_asset_volume', 'number_of_trades') }} as avg_trade_size_usd,
         avg(cast(quote_asset_volume as double)) over (
-            partition by symbol order by bar_ts rows between 23 preceding and current row
+            partition by symbol order by bar_ts
+            range between interval '23 hours' preceding and current row
         ) as vol_mean_24h,
         stddev_samp(cast(quote_asset_volume as double)) over (
-            partition by symbol order by bar_ts rows between 23 preceding and current row
+            partition by symbol order by bar_ts
+            range between interval '23 hours' preceding and current row
         ) as vol_std_24h,
         count(quote_asset_volume) over (
-            partition by symbol order by bar_ts rows between 23 preceding and current row
+            partition by symbol order by bar_ts
+            range between interval '23 hours' preceding and current row
         ) as vol_count_24h,
         _ingested_at
     from scoped

@@ -269,6 +269,7 @@ services:
     volumes:
       - ../compact/datasource.yml:/etc/grafana/provisioning/datasources/quant.yml:ro
       - ../compact/monitor-dashboards.yml:/etc/grafana/provisioning/dashboards/quant.yml:ro
+      - ../compact/alerting-rules.yml:/etc/grafana/provisioning/alerting/quant-rules.yml:ro
       - ../compact/monitor.json:/etc/monitor/monitor.json:ro
       - grafana:/var/lib/grafana
     security_opt: ["no-new-privileges:true"]

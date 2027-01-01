@@ -1,8 +1,10 @@
 # P9 · ML Platform và AI Harness cho QuantVision
 
+**Điều kiện trước khi tự động cấp dữ liệu cho ML** · [R29–R36](../tasks/roadmap.md#reliability) bảo vệ mốc đầy đủ và lưu bằng chứng phục hồi. Mỗi lần huấn luyện vẫn cần chốt phiên bản dữ liệu, kiểm khoảng thiếu theo cửa sổ đặc trưng và nhãn, loại dữ liệu chưa khả dụng tại thời điểm dự báo.
+
 [Lộ trình S3–S7](../tasks/roadmap.md) · [Hệ thống hiện tại](architecture.md) · [Hợp đồng Serving](../src/load/tables.py) · [Replay theo thời điểm](../tasks/plan.md) · [Chọn máy chủ](deployment.md)
 
-**Chưa triển khai trên AWS v0.0.1.** [Thứ tự phát hành](../tasks/roadmap.md#versions) là vận hành v0.0.2 → quản trị dữ liệu v0.0.3 → Quant Research v0.1.0 → ML Platform v0.2.0 → vận hành mô hình v0.2.1 → AI Harness v0.3.0. Giữ mã S và P9 để tra tài liệu cũ. ML có thể huấn luyện bằng CPU trên máy nghiên cứu mà không phát sinh chi phí LLM.
+**ML và AI Harness chưa triển khai trên AWS.** Sau v0.0.3, [v0.0.4 local](reports/v004-btc-readiness.md) đã chuẩn bị 1.094 mẫu hồi cứu BTC. [Thứ tự tiếp theo](../tasks/roadmap.md#versions) là Quant Research v0.1.0 → ML Platform v0.2.0 → vận hành mô hình v0.2.1 → AI Harness v0.3.0. Bắt đầu bằng CPU trên máy nghiên cứu.
 
 <a id="shared-contract"></a>
 ## P9.0 · Hợp đồng dùng chung cho Quant, ML và AI

@@ -12,7 +12,7 @@ git() {
   echo "git $1" >> "$LOG"
   case "$1" in
     rev-parse) echo "$TARGET_SHA" ;;
-    diff) if [[ -f "$AWS_STATE_ROOT/schema" ]]; then echo sql/serving/006.sql; fi ;; # the failed checkout is already at HEAD
+    diff) if [[ -f "$AWS_STATE_ROOT/schema" ]]; then echo "sql/$(cat "$AWS_STATE_ROOT/schema")/006.sql"; fi ;; # the failed checkout is already at HEAD
     fetch|checkout|merge) : ;;
     *) return 99 ;;
   esac
@@ -28,6 +28,7 @@ docker() {
   if [[ "$*" == *"org.opencontainers.image.revision"* && $1 == image ]]; then echo "$TARGET_SHA"; fi
   if [[ "$*" == *" ps -q "* ]]; then echo "test-container"; fi
   if [[ "$*" == *"{{.Image}}"* || "$*" == *"{{.Id}}"* ]]; then echo "same-id"; fi
+  if [[ "$*" == *"src.ingestion.state_store check"* && -f "$AWS_STATE_ROOT/unmigrated" ]]; then return 44; fi
   if [[ $1 == pull && -f "$AWS_STATE_ROOT/fail" ]]; then return 42; fi
   if [[ "$*" == *"warmup"* && -f "$AWS_STATE_ROOT/cold" ]]; then return 43; fi
 }
@@ -45,13 +46,24 @@ sudo() {
 }
 export -f git docker curl flock sleep systemctl sudo python3
 mkdir "$AWS_STATE_ROOT/metrics"
-touch "$AWS_STATE_ROOT/schema"
+echo serving > "$AWS_STATE_ROOT/schema"
 bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 4
 ! grep -q '^git merge' "$LOG" || exit 1
-mv "$AWS_STATE_ROOT/schema" "$AWS_STATE_ROOT/busy"
+echo state > "$AWS_STATE_ROOT/schema"
+echo 1111111111111111111111111111111111111111 > "$AWS_STATE_ROOT/state-schema-ready"
+bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 4
+! grep -q '^git merge' "$LOG" || exit 1
+echo "$TARGET_SHA" > "$AWS_STATE_ROOT/state-schema-ready"
+touch "$AWS_STATE_ROOT/busy"
 bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 3
 ! grep -q '^git merge' "$LOG" || exit 1
-mv "$AWS_STATE_ROOT/busy" "$AWS_STATE_ROOT/denied"
+mv "$AWS_STATE_ROOT/busy" "$AWS_STATE_ROOT/unmigrated"
+bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 44
+grep -q 'src.ingestion.state_store check --state-table-prefix p1a50_' "$LOG"
+! grep -q '^git merge' "$LOG" || exit 1
+mv "$LOG" "$AWS_STATE_ROOT/preflight-log"
+mv "$AWS_STATE_ROOT/schema" "$AWS_STATE_ROOT/checked"
+mv "$AWS_STATE_ROOT/unmigrated" "$AWS_STATE_ROOT/denied"
 bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 1
 ! grep -q '^git merge' "$LOG" || exit 1
 mv "$AWS_STATE_ROOT/denied" "$AWS_STATE_ROOT/idle"

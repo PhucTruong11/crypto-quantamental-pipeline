@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 from dashboard.data import OPTIONAL, QUERIES
 from src.load.tables import TABLE_SPECS
+from src.ops.quality_governance import detect_breaking_changes
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "web/frontend/src/catalog.ts"
@@ -85,8 +86,11 @@ COLUMN_GLOSSARY = {
     "revenue_30d_usd": ("USD", "Trailing 30-day protocol revenue"),
     "fee_tvl_ann": ("ratio", "Annualized fees divided by TVL"),
     "composite_score_weighted": ("score [0,1]", "Weighted cross-sectional multi-factor percentile score"),
-    "ranking_status": ("enum", "RANKED, PARTIAL or NOT_RANKABLE by factor coverage"),
+    "ranking_status": ("enum", "RANKED (6/6), PARTIAL (3-5/6) or NOT_RANKABLE; ranked separately per status"),
+    "sector_rank": ("count", "Within-sector dense rank partitioned separately for RANKED vs PARTIAL"),
     "data_completeness": ("ratio [0,1]", "Share of required factors available at cutoff"),
+    "avg_vol_5m_usd": ("USD", "Display-only linear 1H/12 volume estimate; excluded from ML features"),
+    "std_vol_5m_usd": ("USD", "Display-only linear 1H/12 dispersion estimate; not true 5m variance, excluded from ML"),
     "watermark_utc": ("UTC timestamptz", "Latest committed event watermark per dataset/symbol"),
     "run_status": ("enum", "FRESH, WARN, STALE or NOT_CONFIGURED"),
     "currency": ("enum", "Underlying option currency (BTC or ETH)"),
@@ -97,6 +101,54 @@ COLUMN_GLOSSARY = {
     "iv": ("percent", "Implied volatility percentage"),
     "underlying": ("USD", "Deribit underlying reference price"),
     "snapshot_hour": ("UTC timestamptz", "Immutable hourly Deribit capture slot"),
+    "as_of": ("UTC timestamptz", "Time of the options quote"),
+    "avg_beta_vs_btc_30d": ("coefficient", "Sector mean of asset betas against BTC over 30 days"),
+    "avg_residual_return_30d": ("ratio", "Sector mean of BTC-adjusted returns over 30 days"),
+    "avg_taker_buy_7d": ("ratio", "Mean share bought by takers over seven days"),
+    "avg_trade_size_7d": ("USDT/trade", "Mean trade size over seven days"),
+    "bars_available_7d": ("count", "Available hourly candles in the trailing seven days"),
+    "beta_vs_btc_30d": ("coefficient", "Sensitivity of daily returns to BTC over 30 days"),
+    "btc_ret_30d": ("ratio", "BTC return over 30 days"),
+    "chain_name": ("text", "Chain identifier used by DefiLlama"),
+    "corr_vs_btc_30d": ("correlation", "Correlation of paired daily returns with BTC over 30 days"),
+    "dataset": ("identifier", "Source dataset monitored for freshness"),
+    "factors_available": ("count", "Available factors among the six screener inputs"),
+    "fees_reporting_assets": ("count", "Assets reporting fees within the sector"),
+    "fees_slug": ("identifier", "DefiLlama fees adapter identifier"),
+    "fresh_series": ("count", "Source and asset combinations within freshness limits"),
+    "fundamental_coverage_ratio": ("ratio", "Fraction of applicable fundamental metrics available"),
+    "hourly_ret_std_7d": ("ratio", "Dispersion of hourly returns over seven days"),
+    "hours": ("count", "Covered hourly slots on this UTC date"),
+    "ma_30": ("USDT", "Mean closing price over 30 daily observations"),
+    "ma_7": ("USDT", "Mean closing price over seven daily observations"),
+    "net_by_hour": ("USDT[24]", "Signed taker flow by UTC hour, missing hours are null"),
+    "net": ("USDT", "Sum of signed taker flow for a complete UTC day"),
+    "not_configured_series": ("count", "Asset and dataset combinations without a mapping"),
+    "okx_outliers_total": ("count", "Close price divergences above the OKX reconciliation threshold"),
+    "pair_days_30d": ("days", "Shared return observations within the 30-day window"),
+    "partial_assets": ("count", "Assets with partial factor coverage"),
+    "prev_close_1h": ("USDT", "Close of the immediately preceding hourly candle"),
+    "ps_fees_ann": ("multiple", "Valuation over annualized fees, reserved until valuation is available"),
+    "ps_rev_ann": ("multiple", "Valuation over annualized revenue, reserved until valuation is available"),
+    "quote_vol_30d_avg": ("USDT/day", "Mean daily traded quote value in the 30-day window"),
+    "ranked_assets": ("count", "Assets with a screener rank"),
+    "residual_return_30d": ("ratio", "Return after removing the BTC beta component over 30 days"),
+    "rev_to_fee_ratio": ("ratio", "Protocol revenue divided by fees"),
+    "rev_tvl_ann": ("ratio", "Annualized protocol revenue divided by locked value"),
+    "sector_a": ("text", "Row sector of the return correlation matrix"),
+    "sector_b": ("text", "Column sector of the return correlation matrix"),
+    "sector_corr_30d": ("correlation", "Correlation of paired sector returns over 30 days"),
+    "sector_fee_tvl_ann": ("ratio", "Annualized sector fees relative to locked value"),
+    "session_bucket": ("enum", "UTC trading session for the hourly candle"),
+    "stale_fundamental_assets": ("count", "Assets with stale fundamental snapshots"),
+    "stale_series": ("count", "Source and asset combinations past the stale limit"),
+    "std_taker_buy_7d": ("ratio", "Dispersion of hourly taker buy shares over seven days"),
+    "strict_fundamental_score": ("score [0,1]", "Weighted screener score requiring all six factors"),
+    "total_assets": ("count", "Assets included in the quality summary"),
+    "trades": ("count", "Executed trades across the UTC day"),
+    "tvl_reporting_assets": ("count", "Assets reporting locked value within the sector"),
+    "tvl_slug": ("identifier", "DefiLlama protocol identifier for locked value"),
+    "warn_series": ("count", "Source and asset combinations in warning state"),
     "_ingested_at": ("UTC timestamptz", "Ingestion receipt timestamp for point-in-time auditing"),
 }
 
@@ -104,6 +156,12 @@ COLUMN_GLOSSARY = {
 def _describe_column(col: str, source_model: str) -> dict[str, str]:
     if col in COLUMN_GLOSSARY:
         unit, glossary = COLUMN_GLOSSARY[col]
+    elif col.startswith("rank_"):
+        unit, glossary = "percentile [0,1]", "Within-sector percentile for " + col[5:].replace("_", " ")
+    elif col.endswith("_avg_taker_buy_7d"):
+        unit, glossary = "ratio", f"Seven-day mean taker buy share in the {col.split('_')[0].upper()} session"
+    elif col.endswith("_quote_vol_share_7d"):
+        unit, glossary = "ratio", f"Seven-day share of quote volume in the {col.split('_')[0].upper()} session"
     elif col.endswith("_usd"):
         unit, glossary = "USD", f"USD metric {col}"
     elif col.endswith("_pct") or col.startswith(("ret_", "pct_return", "avg_ret", "drawdown", "vol_")):
@@ -157,43 +215,6 @@ def _downstream_impact(parents: dict[str, list[str]], views: dict[str, dict]) ->
         )
         impact[name] = affected_views
     return impact
-
-
-def detect_breaking_changes(previous: dict, current: dict) -> list[dict[str, str]]:
-    """Compare two catalog snapshots and flag schema/contract breaking vs additive changes (G5/G7)."""
-    changes: list[dict[str, str]] = []
-    prev_views = previous.get("views", {})
-    curr_views = current.get("views", {})
-
-    for name, old in sorted(prev_views.items()):
-        if name not in curr_views:
-            changes.append({"severity": "breaking", "view": name, "kind": "view_removed",
-                            "detail": f"Serving view '{name}' was removed"})
-            continue
-        new = curr_views[name]
-        if old.get("scope") != new.get("scope"):
-            changes.append({"severity": "breaking", "view": name, "kind": "scope_changed",
-                            "detail": f"Scope changed from {old.get('scope')} to {new.get('scope')}"})
-        if old.get("keys") != new.get("keys"):
-            changes.append({"severity": "breaking", "view": name, "kind": "pk_changed",
-                            "detail": f"Primary key changed from {old.get('keys')} to {new.get('keys')}"})
-        old_cols = {c["name"]: c for c in old.get("columns", [])}
-        new_cols = {c["name"]: c for c in new.get("columns", [])}
-        for col, o_meta in sorted(old_cols.items()):
-            if col not in new_cols:
-                changes.append({"severity": "breaking", "view": name, "kind": "column_removed",
-                                "detail": f"Column '{col}' removed from serving.{name}"})
-            elif o_meta.get("unit") != new_cols[col].get("unit"):
-                changes.append({"severity": "breaking", "view": name, "kind": "unit_changed",
-                                "detail": f"Column '{col}' unit changed from {o_meta.get('unit')} to {new_cols[col].get('unit')}"})
-        for col in sorted(new_cols.keys() - old_cols.keys()):
-            changes.append({"severity": "additive", "view": name, "kind": "column_added",
-                            "detail": f"Column '{col}' added to serving.{name}"})
-
-    for name in sorted(curr_views.keys() - prev_views.keys()):
-        changes.append({"severity": "additive", "view": name, "kind": "view_added",
-                        "detail": f"Serving view '{name}' added"})
-    return changes
 
 
 def catalog(manifest):
@@ -255,6 +276,7 @@ def catalog(manifest):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--check", action="store_true")
+    cli.add_argument("--base", help="Git commit containing the previous consumer contract")
     args = cli.parse_args()
     with TemporaryDirectory() as folder:
         root = Path(folder).as_posix()
@@ -266,6 +288,16 @@ def main():
         result = catalog(json.loads((Path(root) / "manifest.json").read_text(encoding="utf-8")))
     text = "// Generated by python -m scripts.lineage\nexport default " + json.dumps(
         result, sort_keys=True, indent=2) + "\n"
+    if args.base:
+        if not re.fullmatch("[0-9a-f]{40}", args.base):
+            raise ValueError("Expected full Git SHA")
+        previous = subprocess.check_output(
+            ["git", "show", f"{args.base}:web/frontend/src/catalog.ts"], cwd=ROOT, encoding="utf-8"
+        )
+        baseline = json.JSONDecoder().raw_decode(previous.split("export default ", 1)[1])[0]
+        for change in detect_breaking_changes(baseline, result):
+            if change["severity"] == "breaking":
+                raise SystemExit(f"Breaking contract: {change}")
     if args.check:
         if OUTPUT.read_text(encoding="utf-8") != text:
             raise SystemExit("Lineage drift: run python -m scripts.lineage")

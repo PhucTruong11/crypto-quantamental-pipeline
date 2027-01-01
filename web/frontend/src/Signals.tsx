@@ -751,8 +751,11 @@ export function Operations({data,readAt}:{data:Snapshot; readAt:number}) {
           const ev=data.preview?undefined:data.lineage?.[scope]
           const cutoff=ev?.slot??data.cutoffs?.[scope]
           const sla=scope==='daily'?'≤ 30h':scope==='history'?'≤ 54h':'≤ 3h'
+          const cov=ev?.coverage
+          const covLabel=cov?.total_symbols?` · ${cov.healthy_symbols}/${cov.total_symbols} (${ev?.publish_health??'HEALTHY'})`:(ev?.publish_health?` · ${ev.publish_health}`:'')
           return <small key={scope}>
-            <b>{scope.toUpperCase()}</b> · SLA {sla} · {t('Mốc dữ liệu')}: {cutoff?stamp(cutoff):'—'} · {t('Mã bản phát hành')}: <code>{ev?.release_id??(ev?.slot?'slot':'—')}</code>
+            <b>{scope.toUpperCase()}</b>{covLabel} · SLA {sla} · {t('Mốc dữ liệu')}: {cutoff?stamp(cutoff):'—'} · {t('Mã bản phát hành')}: <code>{ev?.release_id??(ev?.slot?'slot':'—')}</code>
+            {cov?.degraded_symbols?.length?` · ${t('Mã suy giảm')}: ${cov.degraded_symbols.join(', ')}`:''}
           </small>
         })}
       </div>

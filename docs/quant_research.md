@@ -1,8 +1,10 @@
 # Quant Research · v0.1.0
 
+**Điều kiện đầu vào từ v0.0.5.2** · Trước khi chốt mẫu, kiểm các gap theo từng mã và kỳ, giá đóng và thời điểm phiên bản khả dụng. [Nến được bù sau T](ingestion_design.md#gap-repair) chỉ thuộc bản hồi cứu nếu không có bằng chứng đã công bố tại T.
+
 [Roadmap](../tasks/roadmap.md#versions) · [Kiểm chứng Gold](../tasks/plan.md) · [ML Platform và AI Harness](ai_ml_harness.md)
 
-**Trạng thái dự kiến.** QuantVision v0.0.1 đã có các chỉ tiêu thị trường và screener. Phần dưới mô tả cách đánh giá chúng trên dữ liệu lịch sử trước khi huấn luyện hoặc đưa kết quả nghiên cứu lên web.
+**Trạng thái** · [v0.0.4 local](reports/v004-btc-readiness.md) đã kiểm tra đặc trưng và nhãn BTC theo ngày từ nến 1H. Q1–Q8 dưới đây là kế hoạch đánh giá. Tách kết quả hồi cứu khỏi kết quả có bằng chứng tại thời điểm quyết định.
 
 **Câu hỏi đầu tiên** là liệu tỷ lệ mua chủ động trên Binance có bổ sung thông tin cho dự báo lợi suất 24 giờ so với chỉ dùng giá và khối lượng. Bắt đầu bằng BTC/USDT để kiểm dữ liệu theo thời điểm, sau đó mở rộng theo danh mục từng ngày. Một kết quả âm vẫn có giá trị nếu người khác tái lập được.
 
