@@ -6,7 +6,41 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 import uuid
 
-from scripts.lineage import detect_breaking_changes
+def detect_breaking_changes(previous: dict, current: dict) -> list[dict[str, str]]:
+    """Compare two catalog snapshots and flag schema/contract breaking vs additive changes (G5/G7)."""
+    changes: list[dict[str, str]] = []
+    prev_views = previous.get("views", {})
+    curr_views = current.get("views", {})
+
+    for name, old in sorted(prev_views.items()):
+        if name not in curr_views:
+            changes.append({"severity": "breaking", "view": name, "kind": "view_removed",
+                            "detail": f"Serving view '{name}' was removed"})
+            continue
+        new = curr_views[name]
+        if old.get("scope") != new.get("scope"):
+            changes.append({"severity": "breaking", "view": name, "kind": "scope_changed",
+                            "detail": f"Scope changed from {old.get('scope')} to {new.get('scope')}"})
+        if old.get("keys") != new.get("keys"):
+            changes.append({"severity": "breaking", "view": name, "kind": "pk_changed",
+                            "detail": f"Primary key changed from {old.get('keys')} to {new.get('keys')}"})
+        old_cols = {c["name"]: c for c in old.get("columns", [])}
+        new_cols = {c["name"]: c for c in new.get("columns", [])}
+        for col, o_meta in sorted(old_cols.items()):
+            if col not in new_cols:
+                changes.append({"severity": "breaking", "view": name, "kind": "column_removed",
+                                "detail": f"Column '{col}' removed from serving.{name}"})
+            elif o_meta.get("unit") != "value" and o_meta.get("unit") != new_cols[col].get("unit"):
+                changes.append({"severity": "breaking", "view": name, "kind": "unit_changed",
+                                "detail": f"Column '{col}' unit changed from {o_meta.get('unit')} to {new_cols[col].get('unit')}"})
+        for col in sorted(new_cols.keys() - old_cols.keys()):
+            changes.append({"severity": "additive", "view": name, "kind": "column_added",
+                            "detail": f"Column '{col}' added to serving.{name}"})
+
+    for name in sorted(curr_views.keys() - prev_views.keys()):
+        changes.append({"severity": "additive", "view": name, "kind": "view_added",
+                        "detail": f"Serving view '{name}' added"})
+    return changes
 
 DEFAULT_OWNER = "crypto-quant-data"
 
@@ -53,6 +87,10 @@ GOVERNANCE_RULES: dict[str, QualityRule] = {
     "DQ-COMPLETE-01": QualityRule(
         "DQ-COMPLETE-01", "completeness", "error", DEFAULT_OWNER, 3,
         "Detect missing slots after listing_date_utc while separating pre_listing, not_applicable and zero values",
+    ),
+    "DQ-COMPLETE-02": QualityRule(
+        "DQ-COMPLETE-02", "completeness", "warn", DEFAULT_OWNER, 3,
+        "Allow degraded publish when isolated symbol gaps stay within coverage threshold (>=90%) and benchmark is intact",
     ),
     "DQ-ACCURACY-01": QualityRule(
         "DQ-ACCURACY-01", "accuracy", "error", DEFAULT_OWNER, 3,
@@ -228,12 +266,19 @@ def as_of_point_in_time(
     chosen: dict[tuple[object, ...], tuple[datetime, dict[str, object]]] = {}
     for row in rows:
         event_ts = _to_utc_dt(row[event_field])
-        avail_ts = _to_utc_dt(row[available_field])
+        field = "available_at" if available_field == "_ingested_at" and "available_at" in row else available_field
+        if row.get(field) is None:
+            continue
+        avail_ts = _to_utc_dt(row[field])
+        if row.get("close_time") is not None and _to_utc_dt(row["close_time"]) > cutoff:
+            continue
         if event_ts > cutoff or avail_ts > cutoff:
             continue
         key = tuple(_to_utc_dt(row[k]).isoformat() if isinstance(row.get(k), datetime) else row.get(k) for k in key_fields)
         prev = chosen.get(key)
-        if prev is None or avail_ts >= prev[0]:
+        if prev and avail_ts == prev[0] and prev[1] != row:
+            raise ValueError("Conflicting versions at the same availability time")
+        if prev is None or avail_ts > prev[0]:
             chosen[key] = (avail_ts, row)
     return [chosen[k][1] for k in sorted(chosen)]
 
@@ -278,9 +323,11 @@ def evaluate_quality_gate(
     completeness_result: dict[str, object] | None = None,
     accuracy_result: dict[str, object] | None = None,
     late_revisions: list[dict[str, object]] | None = None,
+    symbol_coverage: dict[str, object] | None = None,
+    degraded_min_coverage_pct: float = 90.0,
     now_utc: datetime | None = None,
 ) -> dict[str, object]:
-    """Aggregate all 5 pillars into a publish gate: errors block publication, warnings create SLA incidents."""
+    """Aggregate all 5 pillars into a 3-state publish gate (HEALTHY / DEGRADED / FAILED)."""
     ts = (_to_utc_dt(now_utc) if now_utc is not None else datetime.now(UTC)).isoformat()
     incidents: list[QualityIncident] = []
 
@@ -303,8 +350,27 @@ def evaluate_quality_gate(
 
     if schema_result and not schema_result["passed"]:
         add("DQ-SCHEMA-01", f"{len(schema_result['breaking_changes'])} breaking schema change(s)", schema_result["breaking_changes"])
+
+    degraded_completeness = False
     if completeness_result and not completeness_result["passed"]:
-        add("DQ-COMPLETE-01", f"{completeness_result['counts']['missing']} missing slot(s) after listing", completeness_result["missing_keys"])
+        can_degrade = False
+        if symbol_coverage is not None:
+            cov_pct = float(symbol_coverage.get("coverage_pct", 0.0))
+            benchmark_ok = bool(symbol_coverage.get("benchmark_ok", True))
+            consistency_ok = bool(symbol_coverage.get("consistency_ok", True))
+            can_degrade = cov_pct >= degraded_min_coverage_pct and benchmark_ok and consistency_ok
+        if can_degrade:
+            degraded_completeness = True
+            degraded_syms = symbol_coverage.get("degraded_symbols", []) if symbol_coverage else []
+            add(
+                "DQ-COMPLETE-02",
+                f"Degraded publish allowed ({symbol_coverage['healthy_symbols']}/{symbol_coverage['total_symbols']} symbols, "
+                f"{symbol_coverage['coverage_pct']}% >= {degraded_min_coverage_pct}%): {degraded_syms}",
+                completeness_result["missing_keys"],
+            )
+        else:
+            add("DQ-COMPLETE-01", f"{completeness_result['counts']['missing']} missing slot(s) after listing", completeness_result["missing_keys"])
+
     if accuracy_result and not accuracy_result["passed"]:
         bad = accuracy_result["duplicates"] + accuracy_result["ohlc_errors"] + accuracy_result["unclosed_candles"]
         add("DQ-ACCURACY-01", f"{len(bad)} blocking accuracy violation(s)", bad)
@@ -315,9 +381,16 @@ def evaluate_quality_gate(
 
     blocking = [i for i in incidents if i.severity == "error"]
     warnings = [i for i in incidents if i.severity == "warn"]
+    if blocking:
+        publish_health = "FAILED"
+    elif degraded_completeness:
+        publish_health = "DEGRADED"
+    else:
+        publish_health = "HEALTHY"
     return {
         "scope": scope,
         "publish_allowed": len(blocking) == 0,
+        "publish_health": publish_health,
         "blocking_count": len(blocking),
         "warning_count": len(warnings),
         "incidents": incidents,

@@ -284,6 +284,7 @@ def test_g4_failed_downstream_publish_records_failed_replay_without_release_link
     latest_replay = list(state.replays.values())[-1]
     assert latest_replay["status"] == "failed"
     assert latest_replay.get("release_id") is None
+    assert [e["status"] for e in state.events if e["run_id"].startswith("replay-")] == ["running", "failed"]
 
 
 @pytest.mark.skipif(not os.environ.get("CRYPTO_QUANT_TEST_PGHOST"), reason="Requires disposable PostgreSQL 16")
@@ -300,6 +301,7 @@ def test_g1_g2_postgres_state_store_append_only_and_stuck_detection(tmp_path, mo
     lake.mkdir()
     with connect("owner") as conn:
         store = StateStore(conn, prefix="g12test_")
+        store.migrate()
         store.acquire(lake)
         try:
             old_start = datetime(2026, 12, 20, 0, 0, tzinfo=UTC)
