@@ -11,7 +11,7 @@ permissions:
 jobs:
   frontend:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web/frontend
@@ -28,13 +28,13 @@ jobs:
       - run: npm ci --no-fund --no-audit
       - run: npm test
       - run: npm run build
-      - name: Browser smoke tests on isolated preview
+      - name: Full Playwright E2E tests (desktop and mobile) on isolated preview
         env:
           DASHBOARD_PREVIEW_DIR: ${{ runner.temp }}/quant-preview
         run: |
           (cd ../.. && python -m pip install -r web/backend/requirements.txt && python -m web.backend.tests.preview "$DASHBOARD_PREVIEW_DIR")
           npx playwright install --with-deps chromium
-          npm run e2e:ci
+          npm run e2e -- --workers=2
   api:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
