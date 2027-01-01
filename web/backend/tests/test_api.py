@@ -196,3 +196,25 @@ def test_precompressed_gzip_cache_reused_across_warm_requests(client, monkeypatc
     assert plain.json() == expected
     assert calls == 1
     db.connect.assert_called_once_with("reader")
+
+
+def test_atomic_dashboard_views(client, monkeypatch, snapshot):
+    db.connect.side_effect = None
+    old = dict(snapshot["bars"][0], day="2026-08-25")
+    snapshot["bars"] = [old, dict(old, day="2026-08-26"), snapshot["bars"][0]]
+    read = MagicMock(return_value=(("one",), snapshot))
+    monkeypatch.setattr(data, "read_versioned_serving", read)
+    full = client.get("/api/dashboard")
+    url = "/api/dashboard?view=overview"
+    result = client.get(url, headers={"If-None-Match": full.headers["etag"]})
+    assert result.status_code == 200
+    assert result.json()["bars"] == snapshot["bars"][1:]
+    assert result.json()["price_start"] == old["day"]
+    assert "flow" not in result.json()
+    assert client.get(url, headers={"If-None-Match": result.headers["etag"]}).status_code == 304
+    assert client.get("/api/dashboard").json()["bars"] == snapshot["bars"]
+    assert client.get("/api/dashboard?view=unknown").status_code == 400
+    assert read.call_count == 1
+    monkeypatch.setattr(main, "monotonic", lambda: main._cache.expires + 1)
+    read.return_value = (("two",), {**snapshot, "bars": [dict(snapshot["bars"][-1], close=123)]})
+    assert client.get(url).json()["bars"][0]["close"] == 123

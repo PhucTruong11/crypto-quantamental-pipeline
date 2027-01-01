@@ -3,7 +3,8 @@ import gzip
 import hashlib
 import logging
 import os
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
 from pathlib import Path
 from threading import Lock
 from time import monotonic, perf_counter
@@ -27,13 +28,19 @@ _seconds = 0.0
 
 
 @dataclass(frozen=True)
+class Representation:
+    body: bytes
+    gzipped: bytes
+    etag: str
+
+
+@dataclass(frozen=True)
 class Snapshot:
     folder: Path | None
     expires: float
     revision: tuple | None
-    body: bytes
-    gzipped: bytes
-    etag: str
+    payload: dict
+    views: dict[str, Representation] = field(default_factory=dict)
 
 
 _cache: Snapshot | None = None
@@ -82,13 +89,36 @@ def _snapshot(folder) -> Snapshot:
             rows = data.read_preview(folder)
         if not data.validate(rows):
             raise ValueError("Empty dashboard")
-        body = JSONResponse({
-            **rows, "preview": folder is not None, "release": rows["quality"][0]["last_day"],
-        }).body
-        gzipped = gzip.compress(body, compresslevel=GZIP_LEVEL)
-        tag = f'W/"{hashlib.sha256(body).hexdigest()}"'
-        _cache = Snapshot(folder, monotonic() + 60, revision, body, gzipped, tag)
+        payload = {**rows, "preview": folder is not None, "release": rows["quality"][0]["last_day"]}
+        _cache = Snapshot(folder, monotonic() + 60, revision, payload)
         return _cache
+
+
+# Each page receives a complete, atomic projection of a single release.
+_VIEWS = {"overview": (), "options": ("options",), "orderflow": ("flow",),
+          "history": ("defi_history", "hourly_days")}
+
+
+def _project(snapshot: Snapshot, view: str) -> Representation:
+    with _lock:
+        if view in snapshot.views:
+            return snapshot.views[view]
+        payload = snapshot.payload.copy()
+        if view != "full":
+            bars = payload["bars"]
+            payload["price_start"] = min(row["day"] for row in bars)
+            # 90 returns need 91 closes plus 29 preceding closes for SMA30.
+            start = (date.fromisoformat(payload["release"]) - timedelta(days=119)).isoformat()
+            payload["bars"] = [row for row in bars if row["day"] >= start]
+            payload["market_hour"] = max((row["bar_ts"] for row in payload.get("flow", [])), default=None)
+            for name in ("options", "flow", "defi_history", "hourly_days"):
+                if name not in _VIEWS[view]:
+                    payload.pop(name, None)
+        body = JSONResponse(payload).body
+        result = Representation(body, gzip.compress(body, compresslevel=GZIP_LEVEL),
+                                f'W/"{hashlib.sha256(body).hexdigest()}"')
+        snapshot.views[view] = result
+        return result
 
 
 @app.get("/api/health")
@@ -135,8 +165,12 @@ def _dashboard_response(request: Request):
     source = os.getenv("DASHBOARD_SOURCE", "serving")
     if source not in ("serving", "preview"):
         raise HTTPException(503, "Cấu hình nguồn dữ liệu không hợp lệ.")
+    view = request.query_params.get("view", "full")
+    if view != "full" and view not in _VIEWS:
+        raise HTTPException(400, "Unknown dashboard view")
     try:
         snapshot = _snapshot(_preview_folder() if source == "preview" else None)
+        snapshot = _project(snapshot, view)
     except Exception as exc:
         logging.getLogger(__name__).warning("Dashboard read failed (%s)", type(exc).__name__)
         name = "bản xem thử" if source == "preview" else "Serving"
