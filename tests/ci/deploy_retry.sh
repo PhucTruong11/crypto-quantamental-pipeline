@@ -6,12 +6,13 @@ export AWS_STATE_ROOT
 AWS_STATE_ROOT="$(mktemp -d)"
 export TARGET_SHA=0123456789012345678901234567890123456789
 echo 'AWS_TLS_DOMAIN=example.invalid' > "$AWS_STATE_ROOT/compose.env"
+export IMAGE_DIGESTS="$(printf '%064d,%064d,%064d' 1 2 3)"
 export LOG="$AWS_STATE_ROOT/invocations"
 git() {
   echo "git $1" >> "$LOG"
   case "$1" in
     rev-parse) echo "$TARGET_SHA" ;;
-    diff) : ;; # the failed checkout is already at HEAD
+    diff) if [[ -f "$AWS_STATE_ROOT/schema" ]]; then echo sql/serving/006.sql; fi ;; # the failed checkout is already at HEAD
     fetch|checkout|merge) : ;;
     *) return 99 ;;
   esac
@@ -19,10 +20,15 @@ git() {
 docker() {
   echo "$*" >> "$LOG"
   if [[ "$1" == ps && -f "$AWS_STATE_ROOT/busy" ]]; then echo active; fi
+  if [[ "$1" == images && "$*" == *"--digests"* ]]; then
+    echo "ghcr.io/phuctruong11/crypto-quantamental-pipeline-web@sha256:0000000000000000000000000000000000000000000000000000000000000000	old-id"
+    echo "ghcr.io/phuctruong11/crypto-quantamental-pipeline-web@sha256:1111111111111111111111111111111111111111111111111111111111111111	same-id"
+    return 0
+  fi
   if [[ "$*" == *"org.opencontainers.image.revision"* && $1 == image ]]; then echo "$TARGET_SHA"; fi
   if [[ "$*" == *" ps -q "* ]]; then echo "test-container"; fi
   if [[ "$*" == *"{{.Image}}"* || "$*" == *"{{.Id}}"* ]]; then echo "same-id"; fi
-  if [[ $1 == build && -f "$AWS_STATE_ROOT/fail" ]]; then return 42; fi
+  if [[ $1 == pull && -f "$AWS_STATE_ROOT/fail" ]]; then return 42; fi
   if [[ "$*" == *"warmup"* && -f "$AWS_STATE_ROOT/cold" ]]; then return 43; fi
 }
 curl() { :; }
@@ -39,13 +45,18 @@ sudo() {
 }
 export -f git docker curl flock sleep systemctl sudo python3
 mkdir "$AWS_STATE_ROOT/metrics"
-touch "$AWS_STATE_ROOT/busy"
+touch "$AWS_STATE_ROOT/schema"
+bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 4
+! grep -q '^git merge' "$LOG" || exit 1
+mv "$AWS_STATE_ROOT/schema" "$AWS_STATE_ROOT/busy"
 bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 3
 ! grep -q '^git merge' "$LOG" || exit 1
 mv "$AWS_STATE_ROOT/busy" "$AWS_STATE_ROOT/denied"
 bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 1
 ! grep -q '^git merge' "$LOG" || exit 1
 mv "$AWS_STATE_ROOT/denied" "$AWS_STATE_ROOT/idle"
+IMAGE_DIGESTS=invalid bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 2
+! grep -q '^pull ' "$LOG" || exit 1
 touch "$AWS_STATE_ROOT/fail"
 # Force a known good prior deploy into the failure path.
 echo 1111111111111111111111111111111111111111 > "$AWS_STATE_ROOT/last-successful-deploy"
@@ -53,23 +64,30 @@ export FORCE_REBUILD=all
 bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 42
 unset FORCE_REBUILD
 test "$(cat "$AWS_STATE_ROOT/last-successful-deploy")" = 1111111111111111111111111111111111111111
-test -s "$AWS_STATE_ROOT/last-successful-deploy.pending"
+! grep -q "^git merge" "$LOG" || exit 1
+export FORCE_REBUILD=all
 mv "$AWS_STATE_ROOT/fail" "$AWS_STATE_ROOT/cold"
 bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 43
 unset FORCE_REBUILD
 test "$(cat "$AWS_STATE_ROOT/last-successful-deploy")" = 1111111111111111111111111111111111111111
 test -s "$AWS_STATE_ROOT/last-successful-deploy.pending"
 test "$(grep -c '^tag .*:previous$' "$LOG")" = 3
+test "$(grep -c '^tag same-id .*:aws-v1$' "$LOG")" = 3
 mv "$AWS_STATE_ROOT/cold" "$AWS_STATE_ROOT/no-sample"
 bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 1
 test "$(cat "$AWS_STATE_ROOT/last-successful-deploy")" = 1111111111111111111111111111111111111111
 mv "$AWS_STATE_ROOT/no-sample" "$AWS_STATE_ROOT/ok"
 bash infra/aws/deploy_remote.sh
 test "$(cat "$AWS_STATE_ROOT/last-successful-deploy")" = "$TARGET_SHA"
-test "$(grep -c '^build ' "$LOG")" = 10
+grep -q '^pull ghcr.io/phuctruong11/crypto-quantamental-pipeline-web@sha256:' "$LOG"
+test "$(grep -c '^pull ' "$LOG")" = 10
 test "$(grep -c '^tag .*:previous$' "$LOG")" = 3
+grep -q 'run --rm -T --no-deps cli airflow dags list-import-errors' "$LOG"
 grep -q 'force-recreate .*grafana' "$LOG"
 grep -q 'systemctl restart crypto-quant-collector.service' "$LOG"
+grep -q 'rmi crypto-quant-web:candidate' "$LOG"
+grep -q 'rmi ghcr.io/phuctruong11/crypto-quantamental-pipeline-web@sha256:0000000000000000000000000000000000000000000000000000000000000000' "$LOG"
+if grep -q 'rmi ghcr.io/phuctruong11/crypto-quantamental-pipeline-web@sha256:1111111111111111111111111111111111111111111111111111111111111111' "$LOG"; then exit 1; fi
 if grep -q 'profile p8-scheduler up' "$LOG"; then exit 1; fi
 bash infra/aws/deploy_remote.sh
-test "$(grep -c '^build ' "$LOG")" = 10
+test "$(grep -c '^pull ' "$LOG")" = 10

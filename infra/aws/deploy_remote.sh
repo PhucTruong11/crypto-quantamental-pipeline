@@ -19,15 +19,25 @@ git fetch origin main --quiet
 NEW_SHA="$(git rev-parse origin/main)"
 [[ "${TARGET_SHA:-$NEW_SHA}" == "$NEW_SHA" ]] || { echo "Superseded deployment"; exit 1; }
 OLD_SHA="$(git rev-parse HEAD)"
-if [[ -s "$MARKER" && ! -f "$MARKER.pending" ]]; then
+if [[ -s "$MARKER" ]]; then
   OLD_SHA="$(cat "$MARKER")"
   [[ "$OLD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
 else
   # First deploy or an interrupted build must reconcile all images.
   FORCE_REBUILD=all
 fi
+if [[ -f "$MARKER.pending" ]]; then FORCE_REBUILD=all; fi
 CHANGED="$(git diff --name-only "$OLD_SHA" "$NEW_SHA")"
 echo "Deploy commit: ${OLD_SHA:0:7} -> ${NEW_SHA:0:7} (force=${FORCE_REBUILD})"
+
+# A release containing Serving DDL needs an independently verified backup,
+# compatibility migration and an operator receipt for this exact revision.
+if grep -q '^sql/serving/' <<< "$CHANGED"; then
+  if [[ ! -s "$STATE_ROOT/schema-ready" || "$(cat "$STATE_ROOT/schema-ready")" != "$NEW_SHA" ]]; then
+    echo "Serving schema change requires a reviewed schema-ready receipt" >&2
+    exit 4
+  fi
+fi
 
 NEED_RUNTIME=0
 NEED_WEB=0
@@ -79,6 +89,19 @@ if (( NEED_COLLECTOR )); then
   systemctl is-active --quiet "$unit"
   sudo -n -l systemctl restart "$unit" >/dev/null
 fi
+if (( NEED_RUNTIME + NEED_WEB + NEED_AIRFLOW )); then
+  [[ "${IMAGE_DIGESTS:-}" =~ ^[0-9a-f]{64}(,[0-9a-f]{64}){2}$ ]] || exit 2
+  IFS=, read -r runtime web airflow <<< "$IMAGE_DIGESTS"
+  for component in runtime web airflow; do
+    need="NEED_${component^^}"
+    if (( ! ${!need} )); then continue; fi
+    ref="ghcr.io/phuctruong11/crypto-quantamental-pipeline-$component@sha256:${!component}"
+    docker pull "$ref"
+    [[ "$(docker image inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$ref")" == "$NEW_SHA" ]] || exit 1
+    docker tag "$ref" "crypto-quant-$component:candidate"
+  done
+fi
+
 git checkout main --quiet
 git merge --ff-only "$NEW_SHA" --quiet
 [[ "$(git rev-parse HEAD)" == "$NEW_SHA" ]] || exit 1
@@ -98,30 +121,42 @@ fi
 SCHEDULER="$($COMPOSE --profile p8-scheduler ps --status running -q scheduler)"
 PROFILE=()
 if [[ -n "$SCHEDULER" ]]; then PROFILE=(--profile p8-scheduler); fi
-if (( NEED_RUNTIME == 1 )); then
-  echo "Building crypto-quant-runtime:aws-v1..."
-  docker build --label "org.opencontainers.image.revision=$NEW_SHA" -t crypto-quant-runtime:candidate .
-fi
-if (( NEED_WEB == 1 )); then
-  echo "Building crypto-quant-web:aws-v1..."
-  docker build -f web/Dockerfile --label "org.opencontainers.image.revision=$NEW_SHA" -t crypto-quant-web:candidate .
-fi
-if (( NEED_AIRFLOW == 1 )); then
-  echo "Building crypto-quant-airflow:aws-v1..."
-  docker build -f infra/aws/Dockerfile.airflow --label "org.opencontainers.image.revision=$NEW_SHA" -t crypto-quant-airflow:candidate .
-fi
-
 # Freeze the whole rollback set before changing any live tag, once per promotion.
 if [[ "$(cat "$MARKER.pending")" != promoting ]]; then
+  : > "$MARKER.rollback"
   for component in runtime web airflow; do
     image="crypto-quant-$component"
     if docker image inspect "$image:aws-v1" >/dev/null 2>&1; then
       docker tag "$image:aws-v1" "$image:previous"
+      docker image inspect -f '{{.Id}}' "$image:previous" >> "$MARKER.rollback"
     fi
   done
   printf 'promoting\n' > "$MARKER.tmp"
   mv "$MARKER.tmp" "$MARKER.pending"
 fi
+rollback_images() {
+  local rc=$?
+  trap - EXIT
+  if (( rc == 0 )); then return; fi
+  # Only image-only changes can revert without rolling back bind mounts or schema.
+  if [[ ! -s "$MARKER.rollback" ]] || grep -Eq '^(infra/(aws|dags|compact)/|sql/|dbt/seeds/)' <<< "$CHANGED"; then
+    echo "Manual recovery required: check bind mounts and schema" >&2
+    exit "$rc"
+  fi
+  local ids=() names=(runtime web airflow)
+  mapfile -t ids < "$MARKER.rollback"
+  [[ ${#ids[@]} == 3 ]] || exit "$rc"
+  for i in 0 1 2; do
+    [[ "$(docker image inspect -f '{{.Id}}' "crypto-quant-${names[i]}:previous")" == "${ids[i]}" ]] || exit "$rc"
+  done
+  for i in 0 1 2; do
+    docker tag "${ids[i]}" "crypto-quant-${names[i]}:aws-v1"
+  done
+  $COMPOSE "${PROFILE[@]}" up -d
+  echo "Restored prior image set. Verify service health before retry." >&2
+  exit "$rc"
+}
+trap rollback_images EXIT
 promote() {
   local image="crypto-quant-$1"
   docker tag "$image:candidate" "$image:aws-v1"
@@ -179,7 +214,41 @@ DOMAIN="$(sed -n 's/^AWS_TLS_DOMAIN=//p' "$STATE_ROOT/compose.env")"
 curl --retry 6 --retry-all-errors --max-time 10 -fsS "https://$DOMAIN/api/health" >/dev/null
 $COMPOSE run --rm --no-deps -v "${REPO_DIR}/infra/aws:/app/infra/aws:ro" \
   bootstrap python -m infra.aws.ops warmup --url http://web:8000 --require-fresh </dev/null
+health_flags=()
+if [[ -n "$SCHEDULER" ]]; then health_flags+=(--scheduled); fi
+python3 infra/aws/verify_stack.py "${health_flags[@]}"
+# Never run a second Python interpreter in the 384 MiB DAG processor.
+$COMPOSE run --rm -T --no-deps cli airflow dags list-import-errors -o json </dev/null |
+  python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin) == [] else 1)'
+trap - EXIT
 printf '%s\n' "$NEW_SHA" > "$MARKER.tmp"
 mv "$MARKER.tmp" "$MARKER"
 unlink "$MARKER.pending"
+# P8.11.7 Image retention: keep live (:aws-v1), rollback (:previous) and running images only.
+prune_old_images() {
+  local keep_ids="" component img id ref
+  for component in runtime web airflow; do
+    for tag in aws-v1 previous; do
+      id="$(docker image inspect -f '{{.Id}}' "crypto-quant-$component:$tag" 2>/dev/null || true)"
+      [[ -n "$id" ]] && keep_ids+="$id"$'\n'
+    done
+    docker rmi "crypto-quant-$component:candidate" >/dev/null 2>&1 || true
+  done
+  while IFS= read -r id; do
+    [[ -n "$id" ]] && keep_ids+="$id"$'\n'
+  done < <(docker ps -q | xargs -r docker inspect -f '{{.Image}}' 2>/dev/null || true)
+  for component in runtime web airflow; do
+    while IFS=$'\t' read -r ref id; do
+      [[ -n "$ref" && "$ref" != "<none>:<none>" ]] || continue
+      grep -Fqx "$id" <<< "$keep_ids" && continue
+      docker rmi "$ref" >/dev/null 2>&1 || true
+    done < <(docker images --no-trunc --format '{{.Repository}}:{{.Tag}}\t{{.ID}}' "ghcr.io/phuctruong11/crypto-quantamental-pipeline-$component" 2>/dev/null || true)
+    while IFS=$'\t' read -r ref id; do
+      [[ -n "$ref" ]] || continue
+      grep -Fqx "$id" <<< "$keep_ids" && continue
+      docker rmi "$ref" >/dev/null 2>&1 || true
+    done < <(docker images --no-trunc --digests --format '{{.Repository}}@{{.Digest}}\t{{.ID}}' "ghcr.io/phuctruong11/crypto-quantamental-pipeline-$component" 2>/dev/null || true)
+  done
+}
+prune_old_images
 echo "Deploy succeeded: ${NEW_SHA:0:7}"
