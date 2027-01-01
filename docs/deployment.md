@@ -4,6 +4,8 @@
 
 ## GitHub và CI
 
+Nhánh P8.7–P8.10 chuyển build sang CI, lấy ba digest GHCR từ cùng lượt chạy và kiểm stack trước khi xác nhận deploy. Đọc [điều kiện phát hành, migration và rollback](operations.md) và [phạm vi đã kiểm](reports/p87-p810.md) trước lần chạy đầu.
+
 **Theo một thay đổi.** Giả sử sửa phép chia trong macro. Chạy test với mẫu số bằng 0 và NULL, kiểm SQL compile, so bản dựng đầu với incremental trong DuckDB riêng. Mở PR từ nhánh `dev-<chủ-đề>`. Đọc từng job của [workflow](../.github/workflows/), kiểm đúng những model bị thay đổi đã chạy. CI hiện kiểm fixture. Sau push vào main, CI thành công có thể kích hoạt [CD lên AWS](operations.md). Không tự bù dữ liệu hay tái tạo Silver cũ.
 
 Repo của project là [PhucTruong11/crypto-quantamental-pipeline](https://github.com/PhucTruong11/crypto-quantamental-pipeline). Bộ CI dùng Python 3.13, các dependencies trong `requirements.txt` và công cụ kiểm thử trong `requirements-ci.txt`.

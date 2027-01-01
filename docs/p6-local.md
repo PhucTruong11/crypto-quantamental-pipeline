@@ -84,7 +84,7 @@ Khi dừng lần đầu, API Airflow của bản sao và exporter thoát 137, pr
 
 ## Dashboard và tính nhất quán
 
-- FastAPI giữ một bản JSON và gzip đã kiểm tra cho mỗi process, khóa khi tạo lại cache. Sau 60 giây, yêu cầu kế tiếp đọc danh sách bảng và các release hiện hành theo scope từ `serving.serving_releases`. Kiểm tra revision và đọc dữ liệu trong cùng giao dịch read-only, repeatable read.
+- P8.9 giữ một snapshot đã kiểm định trên mỗi process, tạo JSON và gzip theo từng view khi cần. Các view hết hiệu lực cùng revision. Xem [benchmark](reports/p87-p810.md). Sau 60 giây, yêu cầu kế tiếp đọc danh sách bảng và các release hiện hành theo scope từ `serving.serving_releases`. Kiểm tra revision và đọc dữ liệu trong cùng giao dịch read-only, repeatable read.
 - Khi danh sách bảng, release ID, thứ tự publish hoặc checksum đổi, đọc lại dữ liệu. Bao gồm rollback và thay đổi cùng ngày. Bảng tùy chọn `option_chain` chưa có phiên bản, hoặc thiếu release hợp lệ, buộc đọc đầy đủ khi hết hạn. Thay đổi ngoài quy trình publish trên bảng đã có phiên bản có thể không được phát hiện. Không sửa bảng trực tiếp.
 - ETag yếu lấy từ SHA-256 của JSON. Tab dùng lại bản trong bộ nhớ khi nhận 304. Lỗi đọc hoặc kiểm tra trả 503 và cho phép thử lại. Không ghi snapshot vào localStorage. Độ trễ giao diện còn phụ thuộc chu kỳ hỏi lại một phút khi tab đang hoạt động.
 - Đã so SHA-256 JSON đã giải nén trên web chính trước và sau khi đổi image. Kết quả trùng nhau. Bản sao và web chính có mốc dữ liệu riêng. Muốn quay lại, dùng image đã lưu trước P6 cho riêng `web-serving`, kiểm lại nội dung API sau khi đổi và tải lại tab. Không rollback DB để đổi phiên bản web.

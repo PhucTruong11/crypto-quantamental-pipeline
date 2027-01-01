@@ -6,6 +6,8 @@ QuantVision là giao diện React dùng FastAPI, đọc dữ liệu qua [hợp �
 
 ## Đọc bản đã công bố
 
+P8.9 giữ `/api/dashboard` đầy đủ cho client cũ, CSV, lịch sử dài và trang cần nhiều nguồn. Thêm `?view=overview` cho tổng quan và biểu đồ ngắn, `options` cho quyền chọn, `orderflow` cho Radar và dòng tiền, `history` cho DeFi. Mỗi view nhận một JSON tự đủ, có ETag riêng và cùng cơ chế xác nhận revision. Không ghép dữ liệu giữa hai response. Overview giữ 120 ngày gần nhất cho 90 phiên và SMA30, mốc giá đầu tiên và giờ thị trường. Chọn kỳ dài sẽ tải bản đầy đủ. [Benchmark](../docs/reports/p87-p810.md).
+
 **Serving** dùng dữ liệu PostgreSQL mà pipeline đã kiểm và công bố. Cần Docker, mạng `laplaptech-lab`, warehouse đang hoạt động, file reader riêng đã cấu hình và các view có dữ liệu. Khi có đủ tài nguyên theo [runbook](../docs/docker-local.md), chạy từ gốc repo để mở riêng dịch vụ web.
 
 ```powershell

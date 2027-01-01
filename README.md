@@ -405,7 +405,7 @@ Poster 06 dùng tên thiết kế cũ 0.01 và có cả phương án mở rộng
 
 | Phiên bản | Ưu tiên |
 |---|---|
-| v0.0.2 | Kiểm chứng AWS 72 giờ, phục hồi S3, cảnh báo, độ phủ lịch sử và thử GHCR |
+| v0.0.2 | Kiểm chứng AWS 72 giờ, phục hồi S3, cảnh báo, [rollback, độ phủ, cache và GHCR](docs/reports/p87-p810.md) |
 | v0.0.3 | [Quản trị dữ liệu](tasks/roadmap.md#governance) · Theo dõi từng task, replay theo mã và khoảng UTC, catalog, lineage và kiểm định |
 | v0.1.0 | [Quant Research](docs/quant_research.md) · Kiểm dữ liệu theo thời điểm, phân tích nhân tố, backtest sau phí và rủi ro |
 | v0.2.0 | [ML Platform](docs/ai_ml_harness.md#ml-track) · Dự báo lợi suất 24 giờ, MLflow và đánh giá ngoài mẫu |

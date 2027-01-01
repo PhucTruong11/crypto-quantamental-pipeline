@@ -30,7 +30,7 @@ Bộ tệp trong thư mục `infra/aws/` đóng gói trọn bộ hệ thống ch
 Chạy từ thư mục gốc repo trên VM riêng, với Python đã cài các phụ thuộc dự án. Dùng shell root cho các thao tác khởi tạo và sao lưu trên Linux. Thư mục state phải mới, chỉ quản trị viên truy cập. Docker Engine chạy rootful, không remap UID. Với image đã kiểm tra, PostgreSQL dùng UID/GID 999 cho init.sql, runtime và exporter dùng 10001 cho thông tin kết nối và dữ liệu. Xác nhận lại các ID khi đổi image. Không cấp quyền đọc chung cho secret.
 
 ```bash
-# 1. Build 3 image cục bộ trên VM (hoặc pull digest đã pin từ ECR)
+# 1. Chỉ bootstrap thủ công. CD P8.10 dùng digest GHCR theo docs/operations.md.
 docker build -t crypto-quant-runtime:aws-v1 .
 docker build -t crypto-quant-web:aws-v1 -f web/Dockerfile .
 docker build -t crypto-quant-airflow:aws-v1 -f infra/aws/Dockerfile.airflow infra/aws
