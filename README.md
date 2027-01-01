@@ -18,6 +18,8 @@ Một máy **Lightsail tại Mumbai** chạy Ubuntu 24.04, 2 vCPU, 4 GB RAM và 
 
 ## Tiến độ
 
+**v0.0.5.2 · Kiểm thử local** · Nếu thiếu nến, pipeline tìm bản lưu Raw trước khi gọi sàn. Sửa một mã giữ nguyên độ phủ của lần nạp toàn danh mục gần nhất. Mỗi nến được khôi phục có thể truy đến bản Serving đầu tiên xác nhận khóa đó. [R29–R36](tasks/roadmap.md#reliability) · [Quy trình kiểm chứng và rollback](docs/operations.md#r36). Chưa triển khai bản này trên AWS.
+
 **Đã triển khai local** · Airflow điều phối Hourly, Daily và lịch sử DefiLlama qua Docker. Python lưu phản hồi nguồn và ghi Parquet. Cosmos điều phối dbt trên DuckDB. Sau khi kiểm tra, bộ công bố chuyển các view PostgreSQL sang phiên bản mới. [QuantVision](web/README.md) đọc dữ liệu qua [hợp đồng đọc](dashboard/data.py), hỗ trợ cả PostgreSQL Serving và bản sao Parquet riêng.
 
 **Kiểm chứng local ngày 28/12/2026** · [Lượt 12:00 UTC](docs/batch-runtime-20261228.md#chạy-thật-sau-tối-ưu--1200-utc-ngày-28122026) chạy Hourly và Daily nối tiếp, scheduler tắt. Sau publish, 186 chuỗi đạt độ mới và 14 chuỗi ngoài cấu hình. Hai cảnh báo dữ liệu còn mở liên quan đến 15 cặp giá và 18 ngày thiếu snapshot. Lịch sử DefiLlama riêng có 4.500 khóa từ 29/09 đến 27/12 UTC, gồm 3.510 khóa có dữ liệu và 3.317 khóa đủ ba chỉ số. Xem [nhật ký](HISTORY.md) và [hướng dẫn toàn hệ thống](docs/full-system-walkthrough.md).
@@ -407,6 +409,8 @@ Poster 06 dùng tên thiết kế cũ 0.01 và có cả phương án mở rộng
 |---|---|
 | v0.0.2 | Kiểm chứng AWS 72 giờ, phục hồi S3, cảnh báo, [rollback, độ phủ, cache và GHCR](docs/reports/p87-p810.md) |
 | v0.0.3 | [Quản trị dữ liệu](tasks/roadmap.md#governance) · Theo dõi từng task, replay theo mã và khoảng UTC, catalog, lineage và kiểm định |
+| v0.0.4 · Local | [BTC/USDT 1H trên ba năm](docs/reports/v004-btc-readiness.md) · 26.304 nến, 1.094 mẫu hồi cứu. Lịch sử công bố được ghi riêng khi chạy writer mới |
+| v0.0.5–v0.0.5.2 · Local | [Phục hồi dữ liệu](tasks/roadmap.md#reliability) · Cô lập mã lỗi, kiểm tra watermark và xác nhận nến sau publish |
 | v0.1.0 | [Quant Research](docs/quant_research.md) · Kiểm dữ liệu theo thời điểm, phân tích nhân tố, backtest sau phí và rủi ro |
 | v0.2.0 | [ML Platform](docs/ai_ml_harness.md#ml-track) · Dự báo lợi suất 24 giờ, MLflow và đánh giá ngoài mẫu |
 | v0.2.1 | [Vận hành mô hình](docs/ai_ml_harness.md#ml-ops) · Thử dự báo theo lô, kiểm sai số, drift và rollback nếu có ứng viên đạt |
