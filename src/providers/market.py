@@ -229,15 +229,15 @@ def candle_profile(rows, venue, interval, start, end):
     return profile, bars
 
 
-def listing_coverage(profile, bars, start, end, listed_at):
-    listed_day = int(listed_at) // DAY * DAY if listed_at else start
-    available_start = min(end, max(start, listed_day))
-    expected = set(range(available_start, end, DAY))
+def listing_coverage(profile, bars, start, end, listed_at, step=DAY):
+    listed_slot = int(listed_at) // step * step if listed_at else start
+    available_start = min(end, max(start, listed_slot))
+    expected = set(range(available_start, end, step))
     missing = sorted(expected - bars.keys())
     return profile | {
         "listed_at": iso(int(listed_at)) if listed_at else None,
-        "partial_listing_day": iso(listed_day) if listed_at and int(listed_at) % DAY else None,
-        "pre_listing_bars": (available_start - start) // DAY,
+        "partial_listing_day": iso(listed_slot) if listed_at and int(listed_at) % step else None,
+        "pre_listing_bars": (available_start - start) // step,
         "expected_available_bars": len(expected),
         "unexpected_missing_bars": len(missing),
         "unexpected_missing_sample": [iso(t) for t in missing[:10]],
@@ -363,8 +363,9 @@ def probe(capture, context):
             info = (binance_info if venue == "binance" else okx_info).get(instrument, {})
             status = info.get("status" if venue == "binance" else "state")
             base, quote = info.get("baseAsset", info.get("baseCcy")), info.get("quoteAsset", info.get("quoteCcy"))
+            listed_ms = info.get("listTime") or info.get("onboardDate") or asset.get("listed_at_ms")
             item["instruments"][venue] = {"instrument": instrument, "status": status,
-                                          "base": base, "quote": quote, "listed_at_ms": info.get("listTime")}
+                                          "base": base, "quote": quote, "listed_at_ms": listed_ms}
             ready = status == ("TRADING" if venue == "binance" else "live") and base == symbol and quote == "USDT"
             for interval in (["1h", "1d"] if venue == "binance" else ["1d"]):
                 key = f"{venue}_{interval}"
@@ -379,11 +380,12 @@ def probe(capture, context):
                     rows = fetch_candles(capture, venue, instrument, interval, start, end)
                     profile, bars = candle_profile(rows, venue, interval, start, end)
                     missing_key = "missing_bars"
-                    if venue == "okx":
-                        profile = listing_coverage(profile, bars, start, end, info.get("listTime"))
+                    if venue == "okx" or listed_ms:
+                        step = HOUR if interval == "1h" else DAY
+                        profile = listing_coverage(profile, bars, start, end, listed_ms, step=step)
                         missing_key = "unexpected_missing_bars"
                     profile["status"] = "ok" if not any(profile[k] for k in [missing_key, "invalid_rows", "duplicate_keys"]) else "review"
-                    if venue == "okx" and (profile["bars_before_listing"] or not profile["expected_available_bars"]):
+                    if (venue == "okx" or listed_ms) and (profile["bars_before_listing"] or not profile["expected_available_bars"]):
                         profile["status"] = "review"
                     item["candles"][key], bar_sets[key] = profile, bars
                 except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
