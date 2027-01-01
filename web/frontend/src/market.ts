@@ -35,7 +35,7 @@ export function flowWindow(flow: NonNullable<Snapshot['flow']>, symbol: string, 
 }
 
 // Hourly windows follow the market clock, even if the selected symbol missed its last bar.
-export function priceWindow(data:Pick<Snapshot,'release'|'bars'|'hourly_bars'|'flow'>, symbol:string, period:ChartPeriod) {
+export function priceWindow(data:Pick<Snapshot,'release'|'bars'|'hourly_bars'|'flow'|'market_hour'>, symbol:string, period:ChartPeriod) {
   if(typeof period==='number') {
     const dates=calendar(data.release,period+29)
     const history=seriesFor(data.bars,symbol,dates)
@@ -43,7 +43,7 @@ export function priceWindow(data:Pick<Snapshot,'release'|'bars'|'hourly_bars'|'f
   }
   const hours=period==='4H'?4:24
   const prices=data.hourly_bars ?? []
-  const last=Math.max(...prices.map(b=>Date.parse(b.bar_ts)),...(data.flow??[]).map(b=>Date.parse(b.bar_ts)))
+  const last=Math.max(data.market_hour?Date.parse(data.market_hour):-Infinity,...prices.map(b=>Date.parse(b.bar_ts)),...(data.flow??[]).map(b=>Date.parse(b.bar_ts)))
   const index=new Map(prices.filter(b=>b.symbol===symbol).map(b=>[Date.parse(b.bar_ts),b]))
   const stamp=(time:number)=>new Date(time).toISOString().slice(0,16).replace('T',' ')
   const times=Array.from({length:hours+29},(_,i)=>last-(hours+28-i)*3600000)
@@ -61,8 +61,8 @@ export function candleRange(rows:(Candle|null)[]) {
 }
 
 // Return periods need one extra closing price. CSV and coverage count candles.
-export function pricePeriods({bars,release}:Pick<Snapshot,'bars'|'release'>, base=[7,30,90], countCandles=false) {
-  const start=bars.reduce((first,b)=>b.day<first?b.day:first,release)
+export function pricePeriods({bars,release,price_start}:Pick<Snapshot,'bars'|'release'|'price_start'>, base=[7,30,90], countCandles=false) {
+  const start=price_start??bars.reduce((first,b)=>b.day<first?b.day:first,release)
   const span=(Date.parse(release)-Date.parse(start))/86400000 + Number(countCandles)
   return [...base,...[180,365].filter(n=>n<=span),...(span>365?[span]:[])]
 }

@@ -326,7 +326,11 @@ function App() {
     window.addEventListener('storage',syncWatchlist)
     return ()=>window.removeEventListener('storage',syncWatchlist)
   },[])
-  const {data,dataUpdatedAt,isFetching,isError,refetch,error} = useQuery({queryKey:['snapshot'],queryFn:fetchSnapshot,
+  const view = visible && modal==='csv' ? 'full'
+    : page==='overview'||page==='terminal' ? (typeof chartDays==='number' && (chartDays>90||chartDays===0) ? 'full' : 'overview')
+    : page==='options' ? 'options' : page==='flow'||page==='radar' ? 'orderflow'
+    : page==='defi' ? 'history' : 'full'
+  const {data,dataUpdatedAt,isFetching,isError,refetch,error} = useQuery({queryKey:['snapshot',view],queryFn:fetchSnapshot,
     select:result=>result.snapshot,
     retry:1,staleTime:60_000,refetchInterval:query=> query.state.data?.snapshot.preview === false ? 60_000 : false})
   const [heading,kicker,,View] = pages[page]

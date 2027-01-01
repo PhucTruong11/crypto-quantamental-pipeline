@@ -15,7 +15,9 @@ export function freshnessWarnings(cutoffs:Record<string,string>, now:number) {
 export async function fetchSnapshot({client,queryKey,signal}:QueryFunctionContext):Promise<Result> {
   const previous = client.getQueryData<Result>(queryKey)
   const headers = previous?.etag ? {'If-None-Match':previous.etag} : undefined
-  const response = await fetch('/api/dashboard',{signal,headers})
+  const view = queryKey[1]
+  const url = view && view!=='full' ? '/api/dashboard?view='+encodeURIComponent(String(view)) : '/api/dashboard'
+  const response = await fetch(url,{signal,headers})
   if (response.status === 304 && previous?.etag) return previous
   if (!response.ok) throw new Error((await response.json()).detail)
   return {snapshot:await response.json(),etag:response.headers.get('etag')}

@@ -29,6 +29,8 @@ export interface Asset {
 export type ChartPeriod = number | '4H' | '1D'
 export type Candle = Pick<Bar,'symbol'|'open'|'high'|'low'|'close'|'volume'>
 export interface Snapshot {
+  price_start?: string
+  market_hour?: string|null
   hourly_bars?: (Candle & {bar_ts:string})[]
   cutoffs?: Record<string,string>
   lineage?: Record<string, {
