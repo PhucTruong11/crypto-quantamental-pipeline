@@ -1,4 +1,7 @@
 {$AWS_TLS_DOMAIN:localhost} {
+	@metrics path /metrics /metrics/*
+	respond @metrics "Forbidden" 403
+
 	@allowed remote_ip {$AWS_ALLOW_CIDRS:127.0.0.1/32 ::1/128}
 	handle @allowed {
 		header {
