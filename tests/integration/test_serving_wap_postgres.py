@@ -100,6 +100,14 @@ def test_deribit_independent_transaction_and_cache(clean_serving_db, monkeypatch
         before, data = dashboard_data.read_versioned_serving(reader)
         assert not data["options"]
         assert publish(owner, slot, rows) == "published"
+        from scripts import serving_coverage
+
+        # This fixture covers the price and options slices, without reconstructed history.
+        monkeypatch.setattr(serving_coverage, "SOURCES", (serving_coverage.SOURCES[0],))
+        with reader.cursor() as cur:
+            report = serving_coverage.coverage(cur, fingerprints=True)
+        assert report["options"]["BTC"]["contracts"] == 2
+        assert report["series"]["binance_ohlcv_1h"]["symbols"]["BTC"]["missing"] == 0
         after, updated = dashboard_data.read_versioned_serving(reader, before)
         assert after != before and updated["bars"] == data["bars"]
         assert len(updated["options"]) == 4
