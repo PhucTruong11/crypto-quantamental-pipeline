@@ -4,6 +4,7 @@ import { expect, test } from 'vitest'
 import { dailyCheck, flowTotals, Health, optionTerm, Radar, radarLeaders } from './Signals'
 import { flowWindow } from './market'
 import { dbtParents, lineage, sourceStats } from './Pipeline'
+import { dependencies, ReleaseLineage } from './ReleaseLineage'
 import { atlas } from './FlowMap'
 import { readFileSync } from 'node:fs'
 import type { PageProps } from './types'
@@ -13,6 +14,20 @@ const first = {
   volume: 1000, sell: 400, net: 200, trades: 20, z: null,
 }
 const second = { ...first, bar_ts: '2026-01-01T02:00:00Z', volume: 100, sell: 0, net: 100 }
+
+test('release trace keeps historical Hourly separate and never invents preview evidence',()=>{
+  const raw=[...dependencies('screener_score').keys()]
+  expect(raw).toContain('Binance 1H / Raw')
+  expect(raw).toContain('DeFiLlama / Snapshot')
+  expect(raw).not.toContain('DeFiLlama / Reconstructed history')
+  expect(dependencies('option_chain').has('Deribit / Hourly snapshot')).toBe(true)
+  const data={preview:false,lineage:{daily:{release_id:'today-r1',source_hourly_release_id:'prior-hour'},
+    hourly:{release_id:'new-hour'}}}
+  const html=renderToStaticMarkup(createElement(ReleaseLineage,{data}))
+  expect(html).toContain('prior-hour')
+  expect(html).not.toContain('new-hour')
+  expect(renderToStaticMarkup(createElement(ReleaseLineage,{data:{...data,preview:true}}))).not.toContain('today-r1')
+})
 
 test('lineage matches direct dbt references in each mapped model',()=>{
   for(const [model,parents] of Object.entries(dbtParents)){

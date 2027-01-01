@@ -1,5 +1,19 @@
 // Vietnamese is the source language. Preserve unknown labels such as provider status codes.
 const english: Record<string, string> = {
+  "Truy vết dữ liệu": "Data lineage",
+  "Bảng Serving": "Serving table",
+  "Khóa dữ liệu": "Data key",
+  "Mốc dữ liệu": "Data cutoff",
+  "Xuất bản lúc": "Published at",
+  "Đầu vào trực tiếp": "Direct inputs",
+  "Mã bản phát hành": "Release ID",
+  "Số dòng công bố": "Published rows",
+  "Chỉ có sơ đồ thiết kế": "Design only",
+  "Bản Hourly khi xuất bản Daily": "Hourly release at Daily publication",
+  "Đường đi dữ liệu": "Data path",
+  "Bản chụp độc lập": "Independent snapshot",
+  "Chưa có bằng chứng": "No evidence available",
+
   "điểm %": "pp",
   "Trung bình 7 ngày": "7-day average",
   "Lệch khỏi mức nền": "Largest deviations",

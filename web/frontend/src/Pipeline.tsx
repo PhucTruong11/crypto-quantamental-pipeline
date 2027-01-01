@@ -5,6 +5,7 @@ import type { Snapshot } from './types'
 import { num } from './format'
 import { t } from './i18n'
 import { motionAllowed, useSlidingMarker } from './motion'
+import { ReleaseLineage } from './ReleaseLineage'
 import { FlowMap, type Branch } from './FlowMap'
 
 const sources = [
@@ -250,6 +251,7 @@ export function Pipeline({data}:{data:Snapshot}) {
       detail.current?.scrollIntoView({behavior:scroll()})
     })
   }}/>
+  <ReleaseLineage data={data}/>
   <section id="branch-detail" className="panel lineage" ref={detail} tabIndex={-1} aria-label={t('Chi tiết nhánh')} data-paused={paused}>
     <div className="branch-head">
       <h2><Layers3 size={18}/>{t(branch?.title??'Chi tiết nhánh')}</h2>

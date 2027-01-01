@@ -1,0 +1,10 @@
+.release-trace{padding:clamp(16px,2vw,30px);overflow-wrap:anywhere}
+.release-trace header,.release-trace .trace-edge{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.release-trace select{max-width:100%;color:inherit;background:transparent;font:inherit;border:1px solid #8887;border-radius:9px;padding:8px 12px}
+.release-trace option{color:CanvasText;background:Canvas}
+.release-trace dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:16px}
+.release-trace dt,.release-trace p{opacity:.75;font-size:.88rem}
+.release-trace dd{margin:6px 0 0;font-variant-numeric:tabular-nums}
+.release-trace summary{cursor:pointer}
+.release-trace .trace-edge{padding:10px 0;border-top:1px solid #8884}
+.release-trace .trace-edge code{flex:1 1 200px}
