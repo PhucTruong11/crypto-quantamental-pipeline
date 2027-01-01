@@ -33,6 +33,18 @@ class BudgetDockerOperator(DockerOperator):
             **kwargs,
         )
 
+    def execute(self, context):
+        # Linux only. Deployment takes the exclusive lock on this same bind mount.
+        import fcntl
+        import os
+
+        fd = os.open("/opt/airflow/dags/crypto_quant", os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH)
+            return super().execute(context)
+        finally:
+            os.close(fd)
+
     @property
     def cli(self):
         return QuotaDockerClient(super().cli, self.budget_cpus, self.budget_memory_mib)

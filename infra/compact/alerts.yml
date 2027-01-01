@@ -8,7 +8,9 @@ groups:
         expr: |
           (absent(quant_release_timestamp_seconds{scope="hourly"})
           or absent(quant_release_timestamp_seconds{scope="daily"})
-          or absent(quant_release_timestamp_seconds{scope="ops"}))
+          or absent(quant_release_timestamp_seconds{scope="ops"})
+          or (absent(quant_release_timestamp_seconds{scope="history"})
+              and on() (up{job="quant",environment="aws"} == 1)))
           and on() (up{job="quant"} == 1)
         for: 1m
       - alert: QuantReleaseStale
@@ -26,3 +28,22 @@ groups:
       - alert: QuantDiskLow
         expr: quant_workspace_free_bytes < 5368709120
         for: 5m
+      - alert: QuantOptionsMissing
+        expr: |
+          (absent(quant_options_slot_seconds{currency="BTC"})
+          or absent(quant_options_slot_seconds{currency="ETH"}))
+          and on() (up{job="quant",environment="aws"} == 1)
+        for: 2m
+      - alert: QuantOptionsStale
+        expr: |
+          time() - quant_options_slot_seconds > 10800
+          or quant_options_slot_seconds > time() + 900
+        for: 2m
+      - alert: QuantCollectorMissing
+        expr: |
+          (absent(quant_host_ram_used_ratio) or absent(quant_workspace_free_bytes))
+          and on() (up{job="quant",environment="aws"} == 1)
+        for: 2m
+      - alert: QuantHostRamHigh
+        expr: quant_host_ram_used_ratio > 0.85
+        for: 10m

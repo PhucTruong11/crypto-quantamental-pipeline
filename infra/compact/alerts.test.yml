@@ -72,3 +72,69 @@ tests:
       - eval_time: 182m
         alertname: QuantReleaseStale
         exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'up{job="quant",environment="aws"}'
+        values: '1+0x4'
+      - series: 'quant_release_timestamp_seconds{scope="hourly"}'
+        values: '0+0x4'
+      - series: 'quant_release_timestamp_seconds{scope="daily"}'
+        values: '0+0x4'
+      - series: 'quant_release_timestamp_seconds{scope="ops"}'
+        values: '0+0x4'
+      - series: 'quant_release_timestamp_seconds{scope="history"}'
+        values: '_ _ _ 180'
+      - series: 'quant_options_slot_seconds{currency="BTC"}'
+        values: '0+0x4'
+      - series: 'quant_options_slot_seconds{currency="ETH"}'
+        values: '_ _ _ 180'
+      - series: 'quant_host_ram_used_ratio'
+        values: '_ _ _ 0.55'
+      - series: 'quant_workspace_free_bytes'
+        values: '_ _ _ 10000000000'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: QuantReleaseMissing
+        exp_alerts:
+          - exp_labels: {scope: history}
+      - eval_time: 2m
+        alertname: QuantOptionsMissing
+        exp_alerts:
+          - exp_labels: {currency: ETH}
+      - eval_time: 2m
+        alertname: QuantCollectorMissing
+        exp_alerts:
+          - exp_labels: {}
+      - eval_time: 3m
+        alertname: QuantOptionsMissing
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: QuantReleaseMissing
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: QuantCollectorMissing
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'quant_host_ram_used_ratio'
+        values: '0.86+0x10 0.85'
+      - series: 'quant_options_slot_seconds{currency="BTC"}'
+        values: '0+0x183 11040'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: QuantHostRamHigh
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: QuantHostRamHigh
+        exp_alerts:
+          - exp_labels: {}
+      - eval_time: 11m
+        alertname: QuantHostRamHigh
+        exp_alerts: []
+      - eval_time: 183m
+        alertname: QuantOptionsStale
+        exp_alerts:
+          - exp_labels: {currency: BTC}
+      - eval_time: 184m
+        alertname: QuantOptionsStale
+        exp_alerts: []

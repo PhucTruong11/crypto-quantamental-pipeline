@@ -35,6 +35,14 @@ def collect():
             values.append(f'quant_publish_failed{{scope="{scope}"}} {int(bool(failed))}')
             if stamp is not None:
                 values.append(f'quant_release_timestamp_seconds{{scope="{scope}"}} {float(stamp)}')
+        if conn.execute("SELECT to_regclass('serving.option_chain') IS NOT NULL").fetchone()[0]:
+            for symbol, slot, size in conn.execute("""
+                SELECT currency, extract(epoch FROM min(snapshot_hour)), count(*)
+                FROM serving.option_chain WHERE currency IN ('BTC', 'ETH')
+                GROUP BY currency
+            """):
+                values.append(f'quant_options_slot_seconds{{currency="{symbol}"}} {float(slot)}')
+                values.append(f'quant_options_contracts{{currency="{symbol}"}} {int(size)}')
     for period in ("hourly", "daily"):
         path = Path("/metrics") / f"{period}.json"
         if path.is_file():
@@ -48,6 +56,10 @@ def collect():
         if 0 <= time.time() - stats["timestamp"] <= 30:
             values.append(f'quant_compact_cpu_cores {float(stats["cores"])}')
             values.append(f'quant_compact_memory_bytes {float(stats["bytes"])}')
+            if "disk_bytes" in stats:
+                values.append(f'quant_workspace_total_bytes {int(stats["disk_bytes"])}')
+            if "host_ram_used_ratio" in stats:
+                values.append(f'quant_host_ram_used_ratio {float(stats["host_ram_used_ratio"])}')
             if "free_bytes" in stats:
                 values.append(f'quant_workspace_free_bytes {int(stats["free_bytes"])}')
     return ("\n".join(values) + "\n").encode()

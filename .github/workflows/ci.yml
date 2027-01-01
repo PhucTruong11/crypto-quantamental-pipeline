@@ -19,6 +19,41 @@ env:
   TZ: UTC
 
 jobs:
+  quantvision:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/web.yml
+
+  operations:
+    name: Operations contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate deployment and recovery fixtures
+        run: |
+          bash -n infra/aws/deploy_remote.sh
+          bash -n infra/aws/backup_s3.sh
+          bash tests/ci/deploy_retry.sh
+          docker run --rm --entrypoint promtool -v "$PWD/infra/compact:/etc/prometheus:ro" prom/prometheus:v3.5.0 test rules /etc/prometheus/alerts.test.yml
+      - name: Check Prometheus config and mounted rules
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/infra/aws/prometheus.yml:/etc/prometheus/prometheus.yml:ro" \
+            -v "$PWD/infra/compact/alerts.yml:/etc/prometheus/alerts.yml:ro" \
+            prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
+      - name: Check isolated AWS Compose model
+        env:
+          AWS_META_PASS: ci
+          AWS_PG_PASS: ci
+          AWS_API_SECRET: ci
+          AWS_JWT_SECRET: ci
+          AWS_GRAFANA_PASSWORD: ci
+          AWS_STATE_ROOT: /tmp/ci
+          AWS_READER_ENV: ${{ github.workspace }}/.env.example
+        run: docker compose -f infra/aws/compose.yaml --profile p8-scheduler config --quiet
+
   python:
     name: Python & dbt
     runs-on: ubuntu-24.04
@@ -40,6 +75,7 @@ jobs:
         run: |
           python -m ruff check .
           python -m compileall -q infra src tests
+          python -m scripts.lineage --check
       - name: Run offline tests and isolated dbt builds
         run: python -m pytest -q
 
