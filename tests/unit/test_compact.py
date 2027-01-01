@@ -38,9 +38,15 @@ def test_exporter_uses_reader_and_expires_samples(monkeypatch, tmp_path):
     present.fetchone.return_value = (True,)
     missing = MagicMock()
     missing.fetchone.return_value = (False,)
+    ih_row = MagicMock()
+    ih_row.fetchone.return_value = (88.0, 2, 1, 1, 0, 0, 3)
     db.return_value.__enter__.return_value.execute.side_effect = [
         None, summary, [("daily", 100, True), ("ops", None, False)],
-        present, [("BTC", 85, 300), ("ETH", 85, 200)], None, summary, [], missing, None, summary,
+        present, [("hourly", "DEGRADED", {"coverage_pct": 98.0})],
+        present, ih_row,
+        present, [("BTC", 85, 300), ("ETH", 85, 200)],
+        None, summary, [], missing, missing, missing,
+        None, summary,
     ]
     monkeypatch.setattr(exporter, "connect", db)
     monkeypatch.setattr(exporter, "Path", lambda path: tmp_path / Path(path).relative_to("/metrics"))
@@ -49,6 +55,11 @@ def test_exporter_uses_reader_and_expires_samples(monkeypatch, tmp_path):
     stats = tmp_path / "resources.json"
     stats.write_text('{"cores":1.5,"bytes":900,"timestamp":95,"free_bytes":12345678,"disk_bytes":80000000,"host_ram_used_ratio":0.42}')
     text = exporter.collect().decode()
+    assert 'quant_release_degraded{scope="hourly"} 1' in text
+    assert 'quant_release_coverage_ratio{scope="hourly"} 0.980000' in text
+    assert 'quant_ingestion_coverage_ratio 0.880000' in text
+    assert 'quant_open_gaps_over_3h 1' in text
+    assert 'quant_resolved_gaps_24h 3' in text
     assert 'quant_options_slot_seconds{currency="BTC"} 85.0' in text
     assert 'quant_options_contracts{currency="ETH"} 200' in text
     assert "quant_workspace_total_bytes 80000000" in text
