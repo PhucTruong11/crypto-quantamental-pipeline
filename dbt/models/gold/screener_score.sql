@@ -168,7 +168,7 @@ select
     cast(
         case when ranking_status in ('RANKED', 'PARTIAL') and composite_score_weighted is not null
              then dense_rank() over (
-                 partition by sector, case when ranking_status in ('RANKED', 'PARTIAL') then 1 else 0 end
+                 partition by sector, ranking_status
                  order by composite_score_weighted desc
              )
              else null end as integer
