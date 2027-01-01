@@ -95,7 +95,7 @@ test('optional sources distinguish preview, missing feeds and empty Serving tabl
   await options.click()
   await expect(page.locator('.pipe-detail')).toContainText('options.parquet')
   await expect(page.locator('.inputs')).toContainText('Deribit')
-  await page.route('**/api/dashboard',async route=>{
+  await page.route('**/api/dashboard*',async route=>{
     const body=await (await route.fetch()).json()
     delete body.options
     await route.fulfill({json:{...body,preview:false}})

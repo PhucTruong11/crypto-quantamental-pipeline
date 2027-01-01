@@ -101,7 +101,7 @@ test('closed hourly history supports weekday and timezone analysis',async({page}
 })
 
 test('all 90 DeFi days are selectable in a complete window',async({page})=>{
-  await page.route('**/api/dashboard',async route=>{
+  await page.route('**/api/dashboard*',async route=>{
     const body=await (await route.fetch()).json()
     const end=Date.parse(body.release)
     body.defi_history=Array.from({length:90},(_,i)=>({

@@ -1,7 +1,7 @@
 import {expect,test} from '@playwright/test'
 
 test('operations separates observed candle hours, preview files and publication times', async ({page})=>{
-  await page.route('**/api/dashboard',async route=>{
+  await page.route('**/api/dashboard*',async route=>{
     const body=await (await route.fetch()).json()
     const hour={symbol:'BTC',bar_ts:'2026-12-23T12:00:00Z',is_missing:false}
     const flow=[hour,{...hour,bar_ts:'2026-12-23T13:00:00Z',is_missing:true}]
@@ -16,7 +16,7 @@ test('operations separates observed candle hours, preview files and publication 
   await expect(detail.getByRole('link')).toHaveAttribute('href','#flow')
   await page.getByRole('button',{name:/Radar · 1H/}).click()
   await expect(detail).toContainText('baseline.parquet')
-  await page.route('**/api/dashboard',async route=>{
+  await page.route('**/api/dashboard*',async route=>{
     const body=await (await route.fetch()).json()
     const base={symbol:'BTC',watermark_utc:null,published_at:null,run_status:'FAILED'}
     const ops=[{...base,dataset:'daily'},{...base,dataset:'hourly',run_status:'OK',

@@ -173,7 +173,7 @@ test('analysis controls work across pages', async ({ page })=>{
 })
 
 test('missing optional data and unavailable sources stay distinct', async ({page})=>{
-  await page.route('**/api/dashboard',async route=>{
+  await page.route('**/api/dashboard*',async route=>{
     const snapshot = await (await route.fetch()).json()
     delete snapshot.flow
     delete snapshot.options
@@ -190,10 +190,10 @@ test('missing optional data and unavailable sources stay distinct', async ({page
 })
 
 test('offers recovery when data is unavailable',async({page})=>{
-  await page.route('**/api/dashboard',route=>route.fulfill({status:503,json:{detail:'Nguồn tạm ngưng'}}))
+  await page.route('**/api/dashboard*',route=>route.fulfill({status:503,json:{detail:'Nguồn tạm ngưng'}}))
   await page.goto('/')
   await expect(page.getByText('Nguồn tạm ngưng')).toBeVisible()
-  await page.unroute('**/api/dashboard')
+  await page.unroute('**/api/dashboard*')
   await page.getByRole('button',{name:'Thử lại'}).click()
   await expect(page.locator('h1')).toBeVisible()
 })

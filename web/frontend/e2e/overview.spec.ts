@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
 
 test('4H and 1D show hourly prices and keep missing hours visible',async({page})=>{
-  await page.route('**/api/dashboard',async route=>{
+  await page.route('**/api/dashboard*',async route=>{
     const data=await (await route.fetch()).json()
     data.flow=[]
+    data.market_hour=null
     data.hourly_bars=Array.from({length:53},(_,i)=>({
       symbol:i===30?'ETH':'BTC',bar_ts:new Date(Date.UTC(2026,0,2,1+i-52)).toISOString(),
       open:100+i,high:102+i,low:98+i,close:101+i,volume:10,
@@ -29,7 +30,7 @@ test('4H and 1D show hourly prices and keep missing hours visible',async({page})
 })
 
 test('the chart remembers its window and instrument and handles missing closes',async({page})=>{
-  await page.route('**/api/dashboard', async route=>{
+  await page.route('**/api/dashboard*', async route=>{
     const data = await (await route.fetch()).json()
     const missing = new Date(Date.parse(data.release)-86400000).toISOString().slice(0,10)
     data.bars = data.bars.filter((b:{symbol:string;day:string})=>b.symbol!=='ETH'||b.day!==missing)

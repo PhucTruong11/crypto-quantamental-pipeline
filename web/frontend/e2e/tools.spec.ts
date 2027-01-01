@@ -56,6 +56,7 @@ test('MAX exports one row for every UTC day and symbol',async({page})=>{
   await openTool(page,'Xuất CSV')
   const popup=page.getByRole('dialog')
   const max=popup.getByRole('button',{name:'MAX',exact:true})
+  await expect(popup).toBeVisible()
   test.skip(!await max.count(),'Requires over 365 days of prices')
   await popup.getByRole('button',{name:'Tất cả mã',exact:true}).click()
   await max.click()

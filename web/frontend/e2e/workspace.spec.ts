@@ -65,7 +65,7 @@ test('system navigation, reduced motion, API errors and optional watermark data'
   await page.route('**/api/health',route=>route.fulfill({status:503,json:{status:'fail'}}))
   await page.getByRole('button',{name:'Kiểm tra API'}).click()
   await expect(probe).toContainText('Lỗi phản hồi')
-  await page.route('**/api/dashboard',async route=>{
+  await page.route('**/api/dashboard*',async route=>{
     const body=await (await route.fetch()).json()
     const base={symbol:'BTC',published_at:null,run_status:'OK',watermark_utc:null}
     await route.fulfill({json:{...body,preview:false,baseline:[],ops:[
@@ -127,7 +127,7 @@ test('source lineage separates preview, stages and missing flow',async({page})=>
   await expect(diagram.locator('code')).toHaveText('stg_protocol_fundamental')
   await diagram.getByRole('button',{name:'OKX · 1D',exact:true}).click()
   await expect(diagram.locator('code')).toHaveText('stg_okx_ohlcv_1d')
-  await page.route('**/api/dashboard',async route=>{
+  await page.route('**/api/dashboard*',async route=>{
     const body=await (await route.fetch()).json()
     delete body.flow
     body.preview=false
