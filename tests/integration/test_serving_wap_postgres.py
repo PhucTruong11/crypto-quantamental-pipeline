@@ -154,6 +154,12 @@ def test_full_wap_lifecycle_fault_isolation_retry_rollback_and_web_api(
         ).fetchone()[0]
         assert exact_btc == v1_btc
 
+        _, versioned = dashboard_data.read_versioned_serving(reader)
+        audit = versioned["lineage"]["daily"]
+        assert audit["release_id"] == daily_v1_id
+        assert audit["source_hourly_release_id"] == hourly_v1_id
+        assert audit["row_counts"]["fact_price_daily"] == 2
+        assert audit["published_at"] and audit["checksum_sha256"]
         snap_v1 = dashboard_data.read_serving(reader)
         assert dashboard_data.validate(snap_v1)
         assert snap_v1["quality"][0]["last_day"] == "2026-12-24"
@@ -263,7 +269,7 @@ def test_full_wap_lifecycle_fault_isolation_retry_rollback_and_web_api(
                 include_ops=False,
             )
 
-    # Verify CLI status works with read-only reader role and FastAPI/Streamlit read live Serving
+    # Verify CLI status works with read-only reader role and FastAPI reads live Serving
     monkeypatch.setenv("PGHOST", TEST_PGHOST)
     monkeypatch.setenv("PGPORT", TEST_PGPORT)
     monkeypatch.setenv("PGDATABASE", "crypto_quant_dev")

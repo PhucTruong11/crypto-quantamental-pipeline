@@ -25,7 +25,7 @@ task = {
     },
 }
 entries = [(policy["projects"], "crypto_quant", task)]
-for name, mib, cpus in (("ui", 384, 0.5), ("redpanda", 768, 1)):
+for name, mib, cpus in (("redpanda", 768, 1),):
     entries.append((policy["external_services"], "crypto-quant-" + name,
                     {"compose_project": "crypto-quant", "compose_service": name,
                      "memory_mib": mib, "cpus": cpus, "optional": True}))

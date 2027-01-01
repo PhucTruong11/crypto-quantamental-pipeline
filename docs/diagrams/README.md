@@ -44,7 +44,7 @@ Bộ 6 poster SVG/PNG sắc nét cùng tài liệu Sequence & ERD phản ánh đ
 | DuckDB | 4 view Bronze, 6 model Silver, 11 model Gold kể cả lịch sử có điều kiện, 2 model Ops | [Model và grain](../dbt_medallion_design.md) |
 | Điều phối | 6 DAG. Hourly và Daily dùng Cosmos, History có 3 task riêng | [DAG và lịch](../airflow_orchestration_design.md) |
 | Công bố | PostgreSQL, 4 nhóm phiên bản, 14 view nghiệp vụ | [Write–Audit–Publish](../dbt_medallion_design.md#thiết-kế-công-bố-một-phiên-bản) |
-| Người đọc | [QuantVision](../../web/README.md) và [Streamlit](../../dashboard/README.md) có Serving và preview | [Hợp đồng truy vấn](../../dashboard/data.py) |
+| Người đọc | [QuantVision](../../web/README.md) có Serving và preview | [Hợp đồng truy vấn](../../dashboard/data.py) |
 
 ## 3. Các sơ đồ chi tiết
 

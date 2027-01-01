@@ -28,7 +28,7 @@
         {
           "refId": "A",
           "expr": "ALERTS{alertstate=\"firing\"}",
-          "legendFormat": "{{alertname}} {{scope}}"
+          "legendFormat": "{{alertname}} {{scope}} {{currency}} {{job}}"
         }
       ],
       "fieldConfig": {
@@ -57,6 +57,11 @@
           "refId": "A",
           "expr": "time() - quant_release_timestamp_seconds",
           "legendFormat": "{{scope}}"
+        },
+        {
+          "refId": "B",
+          "expr": "time() - quant_options_slot_seconds",
+          "legendFormat": "Deribit {{currency}}"
         }
       ],
       "fieldConfig": {
@@ -127,7 +132,9 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit"
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
         },
         "overrides": []
       }
@@ -240,6 +247,64 @@
       "fieldConfig": {
         "defaults": {
           "unit": "bytes"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "title": "RAM máy chủ · ngưỡng 85%",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "quant-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "quant_host_ram_used_ratio",
+          "legendFormat": "Host"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "title": "Hợp đồng Deribit",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "quant-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "quant_options_contracts",
+          "legendFormat": "{{currency}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
         },
         "overrides": []
       }

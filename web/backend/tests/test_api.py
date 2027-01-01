@@ -9,20 +9,12 @@ from fastapi.testclient import TestClient
 from dashboard import data
 from infra.runtime import db
 from web.backend import main
+from web.backend.tests.preview import preview_data
 
 
 @pytest.fixture
 def snapshot():
-    return {
-        **{key: [] for key in data.QUERIES},
-        "assets": [{"symbol": "BTC", "day": "2026-12-23", "snapshot": "2026-12-20"}],
-        "bars": [{"symbol": "BTC", "day": "2026-12-23", "close": 100, "volume": 10000,
-                  "open": 99, "high": 103, "low": 98, "okx": None, "buy": 0.5}],
-        "defi": [{"symbol": "BTC", "day": "2026-12-24", "tvl": None, "fees": 0}],
-        "sectors": [{"sector": "Layer1", "day": "2026-12-23", "asset_count": 1}],
-        "quality": [{"last_day": "2026-12-23"}],
-        "flow": [{"symbol": "BTC", "bar_ts": "2026-12-23T23:00:00+00:00", "net": 0}],
-    }
+    return preview_data()
 
 
 @pytest.fixture
@@ -134,6 +126,8 @@ def test_reader_revalidates_all_scopes_and_unversioned_options():
     cursor.execute.side_effect = execute
     previous, rows = data.read_versioned_serving(connection)
     assert previous and rows and queried
+    assert rows["lineage"]["hourly"]["release_id"] == "hourly"
+    assert "error_message" not in rows["lineage"]["hourly"]
     assert rows["cutoffs"]["hourly"] == "2026-12-29T04:00:00+00:00"
     queried.clear()
     assert data.read_versioned_serving(connection, previous) == (previous, None)

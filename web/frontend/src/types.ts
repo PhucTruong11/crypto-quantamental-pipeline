@@ -31,6 +31,10 @@ export type Candle = Pick<Bar,'symbol'|'open'|'high'|'low'|'close'|'volume'>
 export interface Snapshot {
   hourly_bars?: (Candle & {bar_ts:string})[]
   cutoffs?: Record<string,string>
+  lineage?: Record<string, {
+    release_id?: string; published_seq?: number; published_at?: string; slot?: string
+    source_hourly_release_id?: string | null; checksum_sha256?: string; row_counts?: Record<string,number>
+  }>
   preview: boolean
   release: string
   bars: Bar[]

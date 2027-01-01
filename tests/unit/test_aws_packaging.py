@@ -69,8 +69,9 @@ def test_aws_compose_enforces_p7_guardrails():
     assert "--storage.tsdb.retention.time=7d" in services["prometheus"]["command"]
     # Monitoring containers never mount docker.sock.
     for mon in ("exporter", "prometheus", "grafana"):
-        vols = " ".join(services[mon].get("volumes", []))
+        vols = json.dumps(services[mon].get("volumes", []))
         assert "docker.sock" not in vols
+    assert "alertmanager" not in services
     # Long-running P8 services recover automatically after VM reboot; one-shot jobs never loop.
     for daemon in (
         "metadata", "warehouse", "api", "processor", "scheduler",
@@ -247,6 +248,24 @@ def test_full_dr_bundle_combines_backup_v2_pg_dump_and_catches_tampering(tmp_pat
     # Restore byte -> passes again.
     dump_file.write_bytes(orig)
     assert verify_full_dr_bundle(snap_dir)["postgres_dump_verified"] is True
+
+
+def test_deploy_rejects_preview_stale_or_untraceable_releases():
+    from datetime import UTC, datetime, timedelta
+    from infra.aws.ops import check_production_dashboard
+
+    now = datetime(2026, 12, 31, 10, tzinfo=UTC)
+    cutoffs = dict.fromkeys(("hourly", "daily", "ops", "history"), now.isoformat())
+    payload = dict(preview=False, assets=[1], bars=[1], cutoffs=cutoffs,
+                   lineage={s: {"release_id": s, "published_at": now.isoformat()} for s in cutoffs})
+    check_production_dashboard(payload, now)
+    for invalid in (dict(preview=True), dict(lineage={}), dict(assets=[])):
+        with pytest.raises(ValueError):
+            check_production_dashboard(payload | invalid, now)
+    for hours in (-1, 4):
+        with pytest.raises(ValueError, match="hourly"):
+            check_production_dashboard(payload | {"cutoffs": cutoffs | {
+                "hourly": (now - timedelta(hours=hours)).isoformat()}}, now)
 
 
 def test_aws_cd_workflow_and_remote_deploy_guardrails():

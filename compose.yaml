@@ -20,22 +20,6 @@ services:
     volumes:
       - ./.local/lake:/data/lake
       - ./.local/duckdb:/data/duckdb
-  ui:
-    <<: *runtime
-    profiles: [ui]
-    command: [streamlit, run, /app/ui.py, --server.address=0.0.0.0, --server.port=8501, --browser.gatherUsageStats=false]
-    env_file: [.local/reader.env]
-    volumes:
-      - ./.local/lake/gold_export:/data/gold_export:ro
-    ports: ["127.0.0.1:${CRYPTO_UI_PORT:-8502}:8501"]
-    mem_limit: 384m
-    memswap_limit: 384m
-    cpus: 0.5
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health',timeout=4)"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
   events:
     <<: *limits
     profiles: [kafka]

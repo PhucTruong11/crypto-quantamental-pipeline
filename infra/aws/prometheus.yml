@@ -7,6 +7,7 @@ scrape_configs:
   - job_name: quant
     static_configs:
       - targets: ["exporter:9101"]
+        labels: {environment: aws}
   - job_name: web
     static_configs:
       - targets: ["web:8000"]

@@ -92,6 +92,7 @@ def records(rows):
 
 def read_serving(db):
     rows = read_versioned_serving(db)[1]
+    rows.pop("lineage", None)
     rows.pop("cutoffs", None)
     return rows
 
@@ -111,12 +112,22 @@ def read_versioned_serving(db, previous=None):
         revision = None
         # Read pointers and rows in the same snapshot. Options publish outside WAP.
         cutoffs = {}
+        lineage = {}
         if "serving_releases" in tables:
             releases = list(cur.execute(
-                "SELECT scope, release_id, published_seq, checksum_sha256, as_of_utc "
+                "SELECT scope, release_id, published_seq, checksum_sha256, as_of_utc, "
+                "published_at, source_hourly_release_id, row_counts "
                 "FROM serving.serving_releases WHERE is_current AND status='PUBLISHED' ORDER BY scope"
             ))
             cutoffs = {r["scope"]: display_value(r["as_of_utc"]) for r in releases}
+            # Allowlist public audit fields. Never expose paths, run logs or DB error text.
+            for r in releases:
+                lineage[r["scope"]] = {
+                    key: display_value(r.get(key)) for key in (
+                        "release_id", "published_seq", "published_at", "source_hourly_release_id",
+                        "checksum_sha256", "row_counts",
+                    )
+                }
             if releases and ("option_chain" not in tables or "deribit_snapshot" in tables):
                 active = tuple((r["scope"], r["release_id"], r["published_seq"], r["checksum_sha256"],
                                 r["as_of_utc"]) for r in releases)
@@ -124,6 +135,7 @@ def read_versioned_serving(db, previous=None):
                 slot = None
                 if "option_chain" in tables:
                     slot = cur.execute("SELECT slot FROM serving.deribit_snapshot").fetchone()["slot"]
+                    lineage["deribit"] = {"slot": display_value(slot)}
                 revision = (frozenset(tables), active, slot)
                 if previous == revision:
                     return revision, None
@@ -136,7 +148,7 @@ def read_versioned_serving(db, previous=None):
             if table in tables:
                 queries[key] = OPTIONAL[key]
         rows = {name: records(cur.execute(sql)) for name, sql in queries.items()}
-        return revision, {**rows, "cutoffs": cutoffs}
+        return revision, {**rows, "cutoffs": cutoffs, "lineage": lineage}
 
 
 def read_preview(folder):

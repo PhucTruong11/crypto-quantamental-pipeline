@@ -15,6 +15,6 @@ export default defineConfig({
   webServer: {
     command: 'python -B -m uvicorn web.backend.main:app --host 127.0.0.1 --port 3000',
     env: {DASHBOARD_SOURCE:'preview'},
-    cwd:'../..', url:'http://127.0.0.1:3000/api/health', reuseExistingServer:true,
+    cwd:'../..', url:'http://127.0.0.1:3000/api/health', reuseExistingServer:!process.env.CI && !process.env.DASHBOARD_PREVIEW_DIR,
   },
 })

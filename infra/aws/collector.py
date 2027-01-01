@@ -59,13 +59,21 @@ def sample_once(metrics_dir: Path, workspace_dir: Path, *, prefix: str = "quant-
     if seen == 0:
         return None
     metrics_dir.mkdir(parents=True, exist_ok=True)
-    free_bytes = shutil.disk_usage(workspace_dir).free
+    disk = shutil.disk_usage(workspace_dir)
     payload: dict[str, int | float] = {
         "cores": cores,
         "bytes": mem_bytes,
-        "free_bytes": int(free_bytes),
+        "free_bytes": disk.free,
+        "disk_bytes": disk.total,
         "timestamp": int(time.time()),
     }
+    meminfo = Path("/proc/meminfo")
+    if meminfo.is_file():
+        fields = {k: int(v.split()[0]) for k, v in
+                  (line.split(":", 1) for line in meminfo.read_text().splitlines())
+                  if k in ("MemAvailable", "MemTotal")}
+        if fields.get("MemTotal") and "MemAvailable" in fields:
+            payload["host_ram_used_ratio"] = 1 - fields["MemAvailable"] / fields["MemTotal"]
     fd, tmp_name = tempfile.mkstemp(dir=metrics_dir, prefix="resources.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:

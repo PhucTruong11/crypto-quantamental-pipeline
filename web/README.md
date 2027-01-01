@@ -2,7 +2,7 @@
 
 **[QuantVision v0.0.1](https://quantvision.duckdns.org/)** chạy trên [AWS Lightsail](../docs/deployment.md#aws-live). HTTPS đi qua Caddy tới FastAPI và React. Web đọc PostgreSQL Serving. Đối chiếu `cutoffs` của từng scope tại `/api/dashboard`. `/api/health` chỉ cho biết dịch vụ phản hồi. Các cổng và chế độ preview bên dưới dành cho local.
 
-QuantVision là giao diện React dùng FastAPI, chạy độc lập với [Streamlit](../dashboard/README.md). Hai giao diện dùng chung [hợp đồng đọc](../dashboard/data.py). Chọn nguồn trước khi kiểm số liệu.
+QuantVision là giao diện React dùng FastAPI, đọc dữ liệu qua [hợp đồng đọc](../dashboard/data.py). Chọn nguồn trước khi kiểm số liệu.
 
 ## Đọc bản đã công bố
 
@@ -26,7 +26,7 @@ Ví dụ, sau khi bổ sung ngày cuối của lịch sử DeFi, ngày giá trê
 
 ## Chạy bản xem thử trên Windows
 
-Chạy từ gốc repo với Node.js 24 và Python 3.13. Trước tiên cần có tệp `.local/dashboard-preview/current` và thư mục Parquet nó trỏ đến. Nếu máy chưa có dữ liệu, xem [cách tạo bản sao từ Gold](../dashboard/README.md). Web không tự chạy ingestion, dbt, API sàn hay Airflow.
+Chạy từ gốc repo với Node.js 24 và Python 3.13. Trước tiên cần có tệp `.local/dashboard-preview/current` và thư mục Parquet nó trỏ đến. Nếu máy chưa có dữ liệu, xuất bản sao từ DuckDB Gold bằng `python -m dashboard.preview --duckdb .local/duckdb/crypto_quant_gold.duckdb --out .local/dashboard-preview` ([preview.py](../dashboard/preview.py)). Web không tự chạy ingestion, dbt, API sàn hay Airflow.
 
 Cài đặt lần đầu trong môi trường riêng và build lại khi đổi giao diện.
 
@@ -88,9 +88,9 @@ Hai chế độ **Nạp từ API** và **Phát lại Raw** chỉ minh họa đư
 - **Thanh công cụ** nằm bên phải. Chọn **Xếp ngang** để chuyển xuống dưới. Trên điện thoại, nhấn **+** để mở. **Quy đổi nhanh** dùng giá đóng cửa Binance của ngày UTC hiển thị. Nhập số coin hoặc USDT để tính chiều còn lại. **Chế độ tập trung** thu gọn tiêu đề và ẩn nền động trong tab hiện tại. Quản lý danh sách theo dõi và giao diện ở thanh điều hướng trên cùng.
 - **Xuất CSV** chọn sẵn các mã đang theo dõi có trong danh mục và sáu cột của ngày chốt. Có thể tìm mã, chọn lại cột và lấy 1, 7, 30, 90, 180, 365 ngày hoặc MAX trước khi bấm **Tải CSV**. Mỗi cặp mã và ngày UTC có một dòng. Ô thiếu để trống, giá và giá trị giao dịch tính bằng USDT. Lợi suất và tỷ lệ mua chủ động ở dạng thập phân, ví dụ `0.01` tương ứng 1%. Thay đổi trong hộp xuất không sửa danh sách theo dõi.
 
-Mở **Cài đặt** ở góc phải để chuyển giữa **Tiếng Việt** và **English**, đổi sang **Glass**, **Obsidian Gold**, **Amethyst** hoặc **Jade**, rồi chọn màu nhấn, mật độ bảng và nền tiêu đề. **Noir** dùng nền gần đen, nến xanh nhạt và xám. **Đặt lại giao diện** đưa theme về **Noir** và giữ nguyên ngôn ngữ. Mã tài sản, đơn vị, mốc UTC và mã trạng thái nguồn được giữ nguyên khi đổi ngôn ngữ.
+Mở **Cài đặt** ở góc phải để chuyển giữa **Tiếng Việt** và **English**, đổi sang **Glass**, **Obsidian Gold**, **Eclipse** (nhật thực và sao trên nền đen) hoặc **Seafoam** (sóng biển và bọt trắng), rồi chọn màu nhấn, mật độ bảng và nền tiêu đề. **Noir** dùng nền gần đen, nến xanh nhạt và xám. **Đặt lại giao diện** đưa giao diện về **Noir**, shader **Mesh Drift** và chất liệu **Kính** như khi mở tab mới. Ngôn ngữ được giữ nguyên. Mã tài sản, đơn vị, mốc UTC và mã trạng thái nguồn được giữ nguyên khi đổi ngôn ngữ.
 
-- **Chất liệu** thay đổi độ trong và mờ của thẻ. **Phản chiếu** tạo viền sáng và ánh sáng theo con trỏ. **Shader** có Mesh Drift và Kính sọc. Trình duyệt thiếu WebGL dùng nền CSS. Chế độ giảm chuyển động giữ nền tĩnh.
+- **Chất liệu** thay đổi độ trong và mờ của thẻ. **Phản chiếu** tạo viền sáng và ánh sáng theo con trỏ. **Shader** có Mesh Drift và Kính sọc. Trình duyệt thiếu WebGL dùng nền CSS. Chế độ giảm chuyển động giữ nền tĩnh. Chọn **Tắt** trong Shader để bỏ hiệu ứng toàn màn hình. CI chạy `npm run e2e:ci` trên desktop và mobile với Parquet do `python -m web.backend.tests.preview <thư-mục-tạm>` tạo. Đặt `DASHBOARD_PREVIEW_DIR` trỏ tới thư mục đó khi chạy lại. Bộ E2E đầy đủ dùng riêng preview có lịch sử thị trường.
 - **Chuyển động** mặc định theo hệ thống. Nền sóng động phản ứng nhẹ theo chuột. Khi đổi mã, kỳ hoặc kiểu biểu đồ, một vệt sáng lướt qua vùng giá. Hiệu ứng vẽ dữ liệu chỉ chạy lúc mở biểu đồ. Chọn **Tắt** để giữ nền và sơ đồ luồng dữ liệu tĩnh, tắt hiệu ứng trên biểu đồ, thẻ và thanh công cụ. Kéo thả và phím tắt vẫn hoạt động.
 - **Bố cục** được lưu theo từng trang. Kéo tay nắm sáu chấm ở mép trên của thẻ tới thẻ khác trong cùng nhóm. Có thể chạm tay nắm để đổi thứ tự hoặc đặt lại bố cục. Khi tay nắm đang được chọn, dùng các phím mũi tên để di chuyển. Để kéo ngang bảng rộng, giữ chuột trên ô dữ liệu hoặc vuốt ngang. Thanh cuộn mặc định ẩn, có thể bật lại trong Cài đặt.
 

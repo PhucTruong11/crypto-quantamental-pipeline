@@ -155,7 +155,20 @@ def init_aws_state(
     return {"state_root": root.as_posix(), "created": created}
 
 
-def warmup_dashboard(base_url: str = "http://127.0.0.1:3001", *, timeout_s: float = 30.0) -> dict[str, object]:
+def check_production_dashboard(payload, now):
+    if payload.get("preview") is not False or not payload.get("assets") or not payload.get("bars"):
+        raise ValueError("Expected non-empty PostgreSQL Serving snapshot")
+    for scope, hours in (("daily", 30), ("hourly", 3), ("ops", 3), ("history", 54)):
+        release = payload.get("lineage", {}).get(scope, {})
+        if not release.get("release_id") or not release.get("published_at"):
+            raise ValueError(f"Missing release evidence: {scope}")
+        cutoff = datetime.fromisoformat(payload["cutoffs"][scope])
+        if cutoff.tzinfo is None or not -900 <= (now - cutoff).total_seconds() <= hours * 3600:
+            raise ValueError(f"Invalid Serving cutoff: {scope}")
+
+
+def warmup_dashboard(base_url: str = "http://127.0.0.1:3001", *, timeout_s: float = 30.0,
+                     require_fresh: bool = False) -> dict[str, object]:
     """Wait for /api/health, prime P6 release-keyed gzip cache, and verify Weak ETag 304."""
     base = base_url.rstrip("/")
     deadline = time.monotonic() + timeout_s
@@ -184,6 +197,8 @@ def warmup_dashboard(base_url: str = "http://127.0.0.1:3001", *, timeout_s: floa
     payload = json.loads(body_bytes.decode("utf-8"))
     if not isinstance(payload, dict) or "cutoffs" not in payload:
         raise ValueError("Dashboard response missing required cutoffs metadata")
+    if require_fresh:
+        check_production_dashboard(payload, datetime.now(UTC))
     if not etag:
         raise ValueError("Dashboard response missing ETag header")
 
@@ -376,6 +391,7 @@ def main() -> None:
 
     p_warm = sub.add_parser("warmup", help="Prime P6 release-keyed cache and confirm Weak ETag 304")
     p_warm.add_argument("--url", default="http://127.0.0.1:3001")
+    p_warm.add_argument("--require-fresh", action="store_true")
     p_warm.add_argument("--timeout", type=float, default=30.0)
 
     p_bak = sub.add_parser("backup", help="Create full DR bundle (Backup v2 lake+DuckDB + pg_dump)")
@@ -399,7 +415,7 @@ def main() -> None:
             docker_gid=args.docker_gid,
         )
     elif args.cmd == "warmup":
-        res = warmup_dashboard(args.url, timeout_s=args.timeout)
+        res = warmup_dashboard(args.url, timeout_s=args.timeout, require_fresh=args.require_fresh)
     elif args.cmd == "backup":
         res = create_full_dr_bundle(
             args.root,

@@ -2,9 +2,7 @@ name: QuantVision
 on:
   pull_request:
     paths: ["web/**", "dashboard/data.py", "infra/runtime/db.py", ".github/workflows/web.yml"]
-  push:
-    branches: [main, develop]
-    paths: ["web/**", "dashboard/data.py", "infra/runtime/db.py", ".github/workflows/web.yml"]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -13,7 +11,6 @@ permissions:
 jobs:
   frontend:
     runs-on: ubuntu-24.04
-    container: node:24-bookworm
     timeout-minutes: 10
     defaults:
       run:
@@ -22,9 +19,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13"
       - run: npm ci --no-fund --no-audit
       - run: npm test
       - run: npm run build
+      - name: Browser smoke tests on isolated preview
+        env:
+          DASHBOARD_PREVIEW_DIR: ${{ runner.temp }}/quant-preview
+        run: |
+          (cd ../.. && python -m pip install -r web/backend/requirements.txt && python -m web.backend.tests.preview "$DASHBOARD_PREVIEW_DIR")
+          npx playwright install --with-deps chromium
+          npm run e2e:ci
   api:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

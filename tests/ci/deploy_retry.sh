@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Exercise the real planner against isolated state, without a network or Docker daemon.
+set -euo pipefail
+export CRYPTO_QUANT_REPO="$PWD"
+export AWS_STATE_ROOT
+AWS_STATE_ROOT="$(mktemp -d)"
+export TARGET_SHA=0123456789012345678901234567890123456789
+echo 'AWS_TLS_DOMAIN=example.invalid' > "$AWS_STATE_ROOT/compose.env"
+export LOG="$AWS_STATE_ROOT/invocations"
+git() {
+  echo "git $1" >> "$LOG"
+  case "$1" in
+    rev-parse) echo "$TARGET_SHA" ;;
+    diff) : ;; # the failed checkout is already at HEAD
+    fetch|checkout|merge) : ;;
+    *) return 99 ;;
+  esac
+}
+docker() {
+  echo "$*" >> "$LOG"
+  if [[ "$1" == ps && -f "$AWS_STATE_ROOT/busy" ]]; then echo active; fi
+  if [[ "$*" == *"org.opencontainers.image.revision"* && $1 == image ]]; then echo "$TARGET_SHA"; fi
+  if [[ "$*" == *" ps -q "* ]]; then echo "test-container"; fi
+  if [[ "$*" == *"{{.Image}}"* || "$*" == *"{{.Id}}"* ]]; then echo "same-id"; fi
+  if [[ $1 == build && -f "$AWS_STATE_ROOT/fail" ]]; then return 42; fi
+  if [[ "$*" == *"warmup"* && -f "$AWS_STATE_ROOT/cold" ]]; then return 43; fi
+}
+curl() { :; }
+flock() { :; }
+sleep() { :; }
+python3() { [[ ! -f "$AWS_STATE_ROOT/no-sample" ]]; }
+systemctl() { echo "systemctl $*" >> "$LOG"; }
+sudo() {
+  test "$1" = -n || return 1
+  shift
+  if [[ "$1" == -l ]]; then test ! -f "$AWS_STATE_ROOT/denied"; return; fi
+  test "$1" = systemctl || return 1
+  "$@"
+}
+export -f git docker curl flock sleep systemctl sudo python3
+mkdir "$AWS_STATE_ROOT/metrics"
+touch "$AWS_STATE_ROOT/busy"
+bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 3
+! grep -q '^git merge' "$LOG" || exit 1
+mv "$AWS_STATE_ROOT/busy" "$AWS_STATE_ROOT/denied"
+bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 1
+! grep -q '^git merge' "$LOG" || exit 1
+mv "$AWS_STATE_ROOT/denied" "$AWS_STATE_ROOT/idle"
+touch "$AWS_STATE_ROOT/fail"
+# Force a known good prior deploy into the failure path.
+echo 1111111111111111111111111111111111111111 > "$AWS_STATE_ROOT/last-successful-deploy"
+export FORCE_REBUILD=all
+bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 42
+unset FORCE_REBUILD
+test "$(cat "$AWS_STATE_ROOT/last-successful-deploy")" = 1111111111111111111111111111111111111111
+test -s "$AWS_STATE_ROOT/last-successful-deploy.pending"
+mv "$AWS_STATE_ROOT/fail" "$AWS_STATE_ROOT/cold"
+bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 43
+unset FORCE_REBUILD
+test "$(cat "$AWS_STATE_ROOT/last-successful-deploy")" = 1111111111111111111111111111111111111111
+test -s "$AWS_STATE_ROOT/last-successful-deploy.pending"
+test "$(grep -c '^tag .*:previous$' "$LOG")" = 3
+mv "$AWS_STATE_ROOT/cold" "$AWS_STATE_ROOT/no-sample"
+bash infra/aws/deploy_remote.sh && exit 1 || test "$?" = 1
+test "$(cat "$AWS_STATE_ROOT/last-successful-deploy")" = 1111111111111111111111111111111111111111
+mv "$AWS_STATE_ROOT/no-sample" "$AWS_STATE_ROOT/ok"
+bash infra/aws/deploy_remote.sh
+test "$(cat "$AWS_STATE_ROOT/last-successful-deploy")" = "$TARGET_SHA"
+test "$(grep -c '^build ' "$LOG")" = 10
+test "$(grep -c '^tag .*:previous$' "$LOG")" = 3
+grep -q 'force-recreate .*grafana' "$LOG"
+grep -q 'systemctl restart crypto-quant-collector.service' "$LOG"
+if grep -q 'profile p8-scheduler up' "$LOG"; then exit 1; fi
+bash infra/aws/deploy_remote.sh
+test "$(grep -c '^build ' "$LOG")" = 10

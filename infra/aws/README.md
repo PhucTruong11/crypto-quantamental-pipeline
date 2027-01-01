@@ -103,8 +103,9 @@ $COMPOSE run --rm --no-deps cli dags test -c "{\"cutoff_utc\":\"$D\",\"as_of_utc
 # Chạy thử 1 mẫu tài nguyên & đĩa trống cho Prometheus/Grafana
 python3 -m infra.aws.collector --metrics-dir /srv/crypto-quant/metrics --workspace-dir /srv/crypto-quant --once
 
-# Chạy nền collector mỗi 10 giây (nên bọc thành systemd service trên VM)
-nohup python3 -m infra.aws.collector --metrics-dir /srv/crypto-quant/metrics --workspace-dir /srv/crypto-quant --interval 10 >/var/log/quant-collector.log 2>&1 &
+# Trên Lightsail, kiểm tra service đang lấy mẫu mỗi 15 giây trước khi deploy
+systemctl is-active crypto-quant-collector.service
+sudo -n -l systemctl restart crypto-quant-collector.service
 
 # Làm nóng cache P6 (/api/dashboard) và xác nhận ETag 304 trước khi mở lưu lượng
 python3 -m infra.aws.ops warmup --url http://127.0.0.1:3001
@@ -129,6 +130,6 @@ Diễn tập trên đích trống khác. Tạo role owner, reader và database t
 
 ### Sao lưu ngoài máy chủ
 
-[backup_s3.sh](backup_s3.sh) dùng `AWS_DR_S3_BUCKET` và prefix mặc định `aws-dr`. Thiết lập nơi nhận và quyền ghi ngoài repo. Script dùng flock để tránh hai lượt backup đồng thời, giữ một gói local, kiểm manifest rồi dùng `aws s3 cp --sse AES256`. Khóa này không ngăn DAG ghi dữ liệu. Chọn cửa sổ không có writer và kiểm thời điểm object sau mỗi lần chạy. Script không tự đặt lịch.
+[backup_s3.sh](backup_s3.sh) dùng `AWS_DR_S3_BUCKET` và prefix mặc định `aws-dr`. Thiết lập nơi nhận và quyền ghi ngoài repo. Script dùng flock để tránh hai lượt backup đồng thời, giữ một gói local, kiểm manifest rồi dùng `aws s3 cp --sse AES256`. Trên AWS có operator mới, backup giữ khóa độc quyền trên thư mục DAG từ lúc lấy snapshot tới hết pg_dump, rồi nhả trước khi nén. Vẫn cần tránh writer ngoài Airflow. Dùng AWS CLI hỗ trợ `--checksum-algorithm SHA256`. So metadata `sha256` của object với SHA-256 toàn file tải về, sau đó kiểm manifest. Chỉ kết luận backup đạt khi có bằng chứng đọc lại từ S3. Script không tự đặt lịch.
 
 Để nghiệm thu, tải một archive từ S3 vào đích cô lập, giải nén và kiểm lại bằng `verify-backup`. Làm theo các bước phục hồi phía trên, ghi tuổi dữ liệu mất và thời gian đến khi reader đối chiếu thành công. Mục tiêu RPO ≤ 24 giờ và RTO ≤ 4 giờ đang chờ kiểm chứng. Gói không thay thế cấu hình máy, thông tin kết nối hay metadata Airflow. Xem [kế hoạch v0.0.2](../../tasks/roadmap.md#versions).

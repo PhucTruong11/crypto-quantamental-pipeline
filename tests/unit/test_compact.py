@@ -34,16 +34,25 @@ def test_exporter_uses_reader_and_expires_samples(monkeypatch, tmp_path):
     db = MagicMock()
     summary = MagicMock()
     summary.fetchone.return_value = (186, 0, 0, 14, 15, 100, 101)
+    present = MagicMock()
+    present.fetchone.return_value = (True,)
+    missing = MagicMock()
+    missing.fetchone.return_value = (False,)
     db.return_value.__enter__.return_value.execute.side_effect = [
-        None, summary, [("daily", 100, True), ("ops", None, False)], None, summary, [], None, summary,
+        None, summary, [("daily", 100, True), ("ops", None, False)],
+        present, [("BTC", 85, 300), ("ETH", 85, 200)], None, summary, [], missing, None, summary,
     ]
     monkeypatch.setattr(exporter, "connect", db)
     monkeypatch.setattr(exporter, "Path", lambda path: tmp_path / Path(path).relative_to("/metrics"))
     monkeypatch.setattr(exporter.time, "time", lambda: 110)
     (tmp_path / "hourly.json").write_text('{"duration":90,"success":0,"ended":108}')
     stats = tmp_path / "resources.json"
-    stats.write_text('{"cores":1.5,"bytes":900,"timestamp":95,"free_bytes":12345678}')
+    stats.write_text('{"cores":1.5,"bytes":900,"timestamp":95,"free_bytes":12345678,"disk_bytes":80000000,"host_ram_used_ratio":0.42}')
     text = exporter.collect().decode()
+    assert 'quant_options_slot_seconds{currency="BTC"} 85.0' in text
+    assert 'quant_options_contracts{currency="ETH"} 200' in text
+    assert "quant_workspace_total_bytes 80000000" in text
+    assert "quant_host_ram_used_ratio 0.42" in text
     db.assert_called_once_with("reader")
     assert "quant_fresh 186.0" in text
     assert 'quant_release_timestamp_seconds{scope="daily"} 100.0' in text
