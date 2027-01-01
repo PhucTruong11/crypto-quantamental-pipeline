@@ -1,6 +1,21 @@
 # QuantVision v0.0.2 · Kiểm chứng vận hành
 
+[Cập nhật v0.0.4 local](reports/v004-btc-readiness.md) · Quy trình chạy lại, quyền đọc lịch sử BTC và đối soát dữ liệu nghiên cứu. Các bằng chứng AWS bên dưới thuộc các lần nghiệm thu trước.
+
 **Trạng thái (`2027-01-01`)** · Đã triển khai và xác minh trên AWS Lightsail (`main @ 4652156`, PR #57: `10/10` container, `crypto-quant-collector.service`, `10/10` rule Prometheus `inactive`, Grafana `10/10` panel, HTTPS `warmup --require-fresh`). Theo dõi 72 giờ (`P8.1`) và diễn tập khôi phục từ S3 (`P8.4`) tiếp tục cập nhật trong [Roadmap](../tasks/roadmap.md) trước khi gắn tag `v0.0.2`.
+
+<a id="r36"></a>
+## Kiểm tra trước phát hành v0.0.5.2
+
+Phần này áp dụng cho nhánh local. Các biên bản AWS bên dưới thuộc các đợt trước. Quy trình [CD](../infra/aws/deploy_remote.sh) không tự chạy migration hay restore.
+
+1. Chụp bản sao PostgreSQL và lake cùng mốc khi writer đã dừng an toàn. Dùng bản sao tách biệt để kiểm tra khả năng khôi phục, quyền reader và tương thích với bản trước. Ghi lại release đang dùng, số khóa, các gap mở và hai watermark trước khi thay đổi.
+2. Trên bản sao, chạy `python -m src.ingestion.state_store migrate --state-table-prefix p1a50_` bằng workload được phép. Thử lặp lại và chạy `python -m src.ingestion.state_store check --state-table-prefix p1a50_`. Lệnh check dùng transaction chỉ đọc. Với lake riêng, thay prefix theo cấu hình thực tế. Không dùng lệnh migrate để chẩn đoán.
+3. Nếu SQL lỗi, đối chiếu schema và bản ghi cũ sau rollback transaction. Nếu mốc đầy đủ trước đây đã vượt gap mở, dừng phát hành, truy vết nến thiếu và đối soát lại. Bản vá không tự hạ watermark lịch sử.
+4. Khi thay `sql/state/`, sau khi hoàn tất quy trình migration được duyệt trên đích, người vận hành xác nhận đúng SHA trong `$AWS_STATE_ROOT/state-schema-ready`. Script chạy lại check với image ứng viên đã đối chiếu digest và revision trước checkout. Thay `sql/serving/` vẫn cần `$AWS_STATE_ROOT/schema-ready` riêng. Nếu đổi cả hai thì cần cả hai xác nhận.
+5. Kiểm tra bản Serving mới qua `serving.release_health` và khóa dữ liệu thực. Muốn quay lại, dùng bản `PUBLISHED` đã kiểm chứng còn đủ bảng và số dòng. Sau khi rollback, bản bị rút có trạng thái `ROLLED_BACK`. Để phục hồi tiến tới dữ liệu mới, chạy lại quy trình tạo và công bố bản mới đã được duyệt. Rollback con trỏ không hoàn tác DDL hay Bronze.
+
+**Kiểm chứng cô lập** · [Test PostgreSQL](../tests/integration/test_resilience_v0052.py) thử DDL lỗi giữa chừng, chạy lại migration, đối chiếu nến trước và sau rollback. [Test mô phỏng CD](../tests/ci/deploy_retry.sh) chặn SHA sai và schema chưa sẵn sàng trước khi đổi checkout. Hai bài này chưa chứng minh khả năng phục hồi từ S3 trên máy thật.
 
 ## 1. Phát hành và khôi phục
 
