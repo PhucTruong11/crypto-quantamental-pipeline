@@ -1,7 +1,8 @@
 """Project-identity guarded state; no owner/admin fallback on denied access."""
 import json
+import os
 import uuid
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 
 from src.common.config import ROOT, identifier
 from src.common.lake_writer import atomic_write
@@ -14,7 +15,69 @@ except ModuleNotFoundError as exc:
         raise
     from db import connect  # Runtime image exposes the same canonical guard at /app/db.py.
 
-__all__ = ["StateStore", "connect"]
+__all__ = ["StateStore", "airflow_context", "connect", "summarize_attempt_rows"]
+
+VALID_EVENT_STATUSES = frozenset({"queued", "running", "success", "failed", "skipped", "partial"})
+TERMINAL_EVENT_STATUSES = frozenset({"success", "failed", "skipped", "partial"})
+
+
+def airflow_context() -> dict[str, object]:
+    """Read standard Airflow task context env vars when running under Airflow."""
+    raw_try = os.environ.get("AIRFLOW_CTX_TRY_NUMBER", "").strip()
+    attempt = int(raw_try) if raw_try.isdigit() and int(raw_try) >= 1 else 1
+    return {
+        "dag_id": os.environ.get("AIRFLOW_CTX_DAG_ID") or None,
+        "dag_run_id": os.environ.get("AIRFLOW_CTX_DAG_RUN_ID") or None,
+        "airflow_task_id": os.environ.get("AIRFLOW_CTX_TASK_ID") or None,
+        "attempt_no": attempt,
+    }
+
+
+def _check_utc(value: datetime | None, label: str) -> datetime | None:
+    if value is None:
+        return None
+    if value.utcoffset() != timedelta(0):
+        raise ValueError(f"{label} must be explicit UTC")
+    return value
+
+
+def summarize_attempt_rows(events: list[dict[str, object]]) -> dict[tuple[str, str, str], dict[str, object]]:
+    """Aggregate canonical row counts without double-counting retries.
+
+    Groups by (scope_key, dataset, symbol) where scope_key prefers dag_run_id when
+    present (so retries of the same Airflow run share one scope) and falls back to run_id.
+    Failed attempts remain in `attempts`, while `rows_written` reflects only the latest
+    attempt that reached a terminal state.
+    """
+    grouped: dict[tuple[str, str, str], list[dict[str, object]]] = {}
+    for ev in events:
+        scope_key = str(ev.get("dag_run_id") or ev["run_id"])
+        key = (scope_key, str(ev["dataset"]), str(ev["symbol"]))
+        grouped.setdefault(key, []).append(ev)
+
+    summary: dict[tuple[str, str, str], dict[str, object]] = {}
+    for key, items in grouped.items():
+        ordered = sorted(items, key=lambda x: (int(x.get("attempt_no", 1)), int(x.get("event_id", 0))))
+        terminals = [e for e in ordered if e["status"] in TERMINAL_EVENT_STATUSES]
+        latest = terminals[-1] if terminals else ordered[-1]
+        failed_attempts = sorted({int(e.get("attempt_no", 1)) for e in ordered if e["status"] == "failed"})
+        summary[key] = {
+            "scope_key": key[0],
+            "dataset": key[1],
+            "symbol": key[2],
+            "latest_status": latest["status"],
+            "latest_attempt": int(latest.get("attempt_no", 1)),
+            "failed_attempts": failed_attempts,
+            "total_attempts": len({int(e.get("attempt_no", 1)) for e in ordered}),
+            "rows_received": int(latest.get("rows_received", 0)),
+            "rows_written": int(latest.get("rows_written", 0)),
+            "rows_rejected": int(latest.get("rows_rejected", 0)),
+            "watermark_before": ordered[0].get("watermark_before"),
+            "watermark_after": latest.get("watermark_after"),
+            "manifest_ref": latest.get("manifest_ref"),
+            "release_id": latest.get("release_id"),
+        }
+    return summary
 
 
 class StateStore:
@@ -95,6 +158,189 @@ class StateStore:
                 ON CONFLICT(run_id,symbol,dataset) DO UPDATE SET status=EXCLUDED.status,
                 rows_written=EXCLUDED.rows_written,detail=EXCLUDED.detail,finished_at=now()""",
                 (run_id, symbol, dataset, status, rows, json.dumps(detail, default=str)))
+
+    def append_task_event(
+        self,
+        *,
+        run_id: str,
+        source: str,
+        dataset: str,
+        symbol: str,
+        status: str,
+        attempt_no: int | None = None,
+        dag_id: str | None = None,
+        dag_run_id: str | None = None,
+        airflow_task_id: str | None = None,
+        window_start_utc: datetime | None = None,
+        window_end_utc: datetime | None = None,
+        started_at: datetime | None = None,
+        finished_at: datetime | None = None,
+        duration_ms: int | None = None,
+        rows_received: int = 0,
+        rows_written: int = 0,
+        rows_rejected: int = 0,
+        watermark_before: datetime | None = None,
+        watermark_after: datetime | None = None,
+        error_code: str | None = None,
+        error_reason: str | None = None,
+        manifest_ref: str | None = None,
+        release_id: str | None = None,
+    ) -> int:
+        if status not in VALID_EVENT_STATUSES:
+            raise ValueError(f"Unsupported task event status: {status}")
+        ctx = airflow_context()
+        eff_attempt = attempt_no if attempt_no is not None else int(ctx["attempt_no"])
+        if eff_attempt < 1:
+            raise ValueError("attempt_no must be >= 1")
+        _check_utc(window_start_utc, "window_start_utc")
+        _check_utc(window_end_utc, "window_end_utc")
+        _check_utc(watermark_before, "watermark_before")
+        _check_utc(watermark_after, "watermark_after")
+        row = self.connection.execute(
+            f"""INSERT INTO {self.table('ingestion_task_events')} (
+                run_id, dag_id, dag_run_id, airflow_task_id, attempt_no,
+                source, dataset, symbol, window_start_utc, window_end_utc,
+                status, started_at, finished_at, duration_ms,
+                rows_received, rows_written, rows_rejected,
+                watermark_before, watermark_after, error_code, error_reason,
+                manifest_ref, release_id
+            ) VALUES (
+                %s, %s, %s, %s, %s,
+                %s, %s, %s, %s, %s,
+                %s, %s, %s, %s,
+                %s, %s, %s,
+                %s, %s, %s, %s,
+                %s, %s
+            ) RETURNING event_id""",
+            (
+                run_id,
+                dag_id if dag_id is not None else ctx["dag_id"],
+                dag_run_id if dag_run_id is not None else ctx["dag_run_id"],
+                airflow_task_id if airflow_task_id is not None else ctx["airflow_task_id"],
+                eff_attempt,
+                source,
+                dataset,
+                symbol,
+                window_start_utc,
+                window_end_utc,
+                status,
+                started_at,
+                finished_at,
+                duration_ms,
+                int(rows_received),
+                int(rows_written),
+                int(rows_rejected),
+                watermark_before,
+                watermark_after,
+                error_code,
+                error_reason,
+                manifest_ref,
+                release_id,
+            ),
+        ).fetchone()
+        return int(row[0])
+
+    def list_task_events(
+        self,
+        *,
+        run_id: str | None = None,
+        dag_run_id: str | None = None,
+        dataset: str | None = None,
+        symbol: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, object]]:
+        clauses, params = [], []
+        for col, val in (("run_id", run_id), ("dag_run_id", dag_run_id), ("dataset", dataset), ("symbol", symbol)):
+            if val is not None:
+                clauses.append(f"{col}=%s")
+                params.append(val)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        cols = (
+            "event_id", "run_id", "dag_id", "dag_run_id", "airflow_task_id", "attempt_no",
+            "source", "dataset", "symbol", "window_start_utc", "window_end_utc",
+            "status", "started_at", "finished_at", "duration_ms",
+            "rows_received", "rows_written", "rows_rejected",
+            "watermark_before", "watermark_after", "error_code", "error_reason",
+            "manifest_ref", "release_id", "recorded_at",
+        )
+        rows = self.connection.execute(
+            f"SELECT {', '.join(cols)} FROM {self.table('ingestion_task_events')}{where} "
+            f"ORDER BY event_id ASC LIMIT %s",
+            (*params, int(limit)),
+        ).fetchall()
+        return [dict(zip(cols, r, strict=True)) for r in rows]
+
+    def detect_stuck_tasks(self, *, max_age_seconds: int = 600, now: datetime | None = None) -> list[dict[str, object]]:
+        """Identify tasks whose latest lifecycle event is still 'running' past max_age_seconds."""
+        ref = _check_utc(now, "now") if now is not None else datetime.now(UTC)
+        cutoff = ref - timedelta(seconds=int(max_age_seconds))
+        rows = self.connection.execute(
+            f"""WITH latest AS (
+                SELECT DISTINCT ON (run_id, dataset, symbol, attempt_no)
+                    event_id, run_id, dag_id, dag_run_id, airflow_task_id, attempt_no,
+                    source, dataset, symbol, status, COALESCE(started_at, recorded_at) AS active_since
+                FROM {self.table('ingestion_task_events')}
+                ORDER BY run_id, dataset, symbol, attempt_no, event_id DESC
+            )
+            SELECT event_id, run_id, dag_id, dag_run_id, airflow_task_id, attempt_no,
+                   source, dataset, symbol, status, active_since
+            FROM latest
+            WHERE status = 'running' AND active_since <= %s
+            ORDER BY active_since ASC""",
+            (cutoff,),
+        ).fetchall()
+        cols = (
+            "event_id", "run_id", "dag_id", "dag_run_id", "airflow_task_id", "attempt_no",
+            "source", "dataset", "symbol", "status", "active_since",
+        )
+        return [dict(zip(cols, r, strict=True)) for r in rows]
+
+    def link_release(self, run_id: str, release_id: str) -> int:
+        """Link a published Serving release_id back to all ingestion events of run_id (G1)."""
+        cur = self.connection.execute(
+            f"UPDATE {self.table('ingestion_task_events')} SET release_id=%s WHERE run_id=%s",
+            (release_id, run_id),
+        )
+        return int(cur.rowcount or 0)
+
+    def record_replay_run(
+        self,
+        *,
+        replay_id: str,
+        source: str,
+        dataset: str,
+        symbols: list[str],
+        window_start_utc: datetime,
+        window_end_utc: datetime,
+        layer: str,
+        dry_run: bool,
+        status: str,
+        plan: dict[str, object],
+        result: dict[str, object] | None = None,
+        window_checksum_sha256: str | None = None,
+        release_id: str | None = None,
+    ) -> None:
+        _check_utc(window_start_utc, "window_start_utc")
+        _check_utc(window_end_utc, "window_end_utc")
+        self.connection.execute(
+            f"""INSERT INTO {self.table('replay_runs')} (
+                replay_id, source, dataset, symbols, window_start_utc, window_end_utc,
+                layer, dry_run, status, window_checksum_sha256, release_id, plan, result, finished_at
+            ) VALUES (%s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb,
+                      CASE WHEN %s IN ('completed', 'failed', 'planned') THEN now() ELSE NULL END)
+            ON CONFLICT (replay_id) DO UPDATE SET
+                status = EXCLUDED.status,
+                window_checksum_sha256 = COALESCE(EXCLUDED.window_checksum_sha256, {self.table('replay_runs')}.window_checksum_sha256),
+                release_id = COALESCE(EXCLUDED.release_id, {self.table('replay_runs')}.release_id),
+                result = EXCLUDED.result,
+                finished_at = EXCLUDED.finished_at""",
+            (
+                replay_id, source, dataset, json.dumps(symbols),
+                window_start_utc, window_end_utc, layer, bool(dry_run), status,
+                window_checksum_sha256, release_id,
+                json.dumps(plan, default=str), json.dumps(result or {}, default=str), status,
+            ),
+        )
 
     def finish(self, run_id, report):
         self.connection.execute(f"UPDATE {self.table('pipeline_run_log')} SET status=%s,finished_at=now(),report=%s::jsonb WHERE run_id=%s",
