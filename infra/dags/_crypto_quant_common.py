@@ -88,6 +88,12 @@ def docker_task(
             Mount("/data/lake", LAKE_HOST, type="bind", read_only=True),
             Mount("/data/duckdb", DUCKDB_HOST, type="bind", read_only=True),
         ]
+    elif mode == "cleanup":
+        # No settings or DB credentials. Lock the existing writer file without write access to Bronze.
+        mounts = [
+            Mount("/data/lake", LAKE_HOST, type="bind", read_only=True),
+            Mount("/data/lake/_quarantine", f"{LAKE_HOST}/_quarantine", type="bind"),
+        ]
     elif mode == "backup":
         mounts += [
             Mount("/data/lake", LAKE_HOST, type="bind", read_only=True),
