@@ -6,7 +6,7 @@ Activate via CRYPTO_QUANT_TEST_PGHOST (and optional CRYPTO_QUANT_TEST_PGPORT, de
 from __future__ import annotations
 
 import os
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -61,7 +61,7 @@ def clean_serving_db(monkeypatch):
                 "state.serving_release_leases, state.serving_consumer_state, "
                 "state.serving_consumer_events, state.serving_consumer_dlq CASCADE"
             )
-            owner.execute("TRUNCATE state.deribit_current")
+            owner.execute("TRUNCATE state.deribit_current, state.btc_hourly_revisions")
             owner.execute("DROP TABLE IF EXISTS state.wap_test_ingestion_watermark")
             owner.execute(
                 """
@@ -921,3 +921,54 @@ def test_batch_without_broker_retains_only_requested_versions(clean_serving_db, 
         monkeypatch.setenv("SERVING_OUTBOX_ENABLED", "1")
         rollback_scope(owner, "daily", target_release_id="version-2")
         assert owner.execute("SELECT status, scope_seq FROM state.serving_outbox").fetchone() == ("PENDING", 1)
+
+
+def test_btc_revisions_and_blocked_gap(clean_serving_db, monkeypatch, tmp_path):
+    import duckdb
+
+    gold = tmp_path / "gold.duckdb"
+    seed_fixture_gold_duckdb(gold, btc_close=Decimal("100"))
+    with _open_role(monkeypatch, "owner") as conn:
+        def publish():
+            return publish_scope(conn, gold, "hourly", state_prefix="wap_test_", include_ops=False)
+
+        first = publish()["published"]["hourly"]["release_id"]
+        assert publish()["status"] == "already_published"
+        with duckdb.connect(str(gold)) as db:
+            db.execute("DELETE FROM main_gold.fact_price_1h WHERE symbol='BTC' AND hour(bar_ts)=10")
+        with pytest.raises(AuditFailedError, match="missing slot"):
+            publish()
+        assert conn.execute("select release_id from serving.serving_releases "
+                            "where scope='hourly' and is_current").fetchone()[0] == first
+        seed_fixture_gold_duckdb(gold, btc_close=Decimal("101"))
+        publish()
+        rollback_scope(conn, "hourly", target_release_id=first)
+    with _open_role(monkeypatch, "reader") as reader:
+        versions = reader.execute(
+            "select close,first_seen_at,available_at from serving.research_point_in_time "
+            "where bar_ts=(select min(bar_ts) from serving.research_point_in_time) order by revision_id"
+        ).fetchall()
+        assert [r[0] for r in versions] == [100, 101, 100]
+        assert all(r[1] == versions[0][2] <= r[2] for r in versions)
+
+
+def test_replay_real_dbt_to_serving(clean_serving_db, monkeypatch, tmp_path):
+    from src.ingestion.batch_runner import run
+    from src.ingestion.replay import execute_replay
+    from src.ingestion.state_store import StateStore
+    from tests.unit.test_governance_g1_g4 import _cfg, _hourly_client
+
+    base = datetime(2026, 12, 20, tzinfo=UTC)
+    end = base + timedelta(hours=6)
+    cfg = _cfg(tmp_path / "lake")
+    with _open_role(monkeypatch, "owner") as conn:
+        store = StateStore(conn, "g14_")
+        store.migrate()
+        run(cfg, store, "hourly", end=end, client=_hourly_client({}))
+        args = (cfg, store, "binance_ohlcv_1h", ["BTC"], base, end)
+        first = execute_replay(*args, layer="all")
+        again = execute_replay(*args, layer="all")
+        assert first["release_id"] and first["release_id"] == again["release_id"]
+        assert conn.execute("select symbol,count(*) from serving.fact_price_1h "
+                            "group by symbol order by symbol").fetchall() == [("BTC", 6), ("ETH", 6)]
+        assert conn.execute("select count(*) from serving.research_point_in_time").fetchone()[0] == 6
