@@ -29,6 +29,7 @@ docker() {
   if [[ "$*" == *" ps -q "* ]]; then echo "test-container"; fi
   if [[ "$*" == *"{{.Image}}"* || "$*" == *"{{.Id}}"* ]]; then echo "same-id"; fi
   if [[ "$*" == *"src.ingestion.state_store check"* && -f "$AWS_STATE_ROOT/unmigrated" ]]; then return 44; fi
+  if [[ "$*" == *"src.ingestion.state_store check"* ]]; then cat >/dev/null; fi
   if [[ $1 == pull && -f "$AWS_STATE_ROOT/fail" ]]; then return 42; fi
   if [[ "$*" == *"warmup"* && -f "$AWS_STATE_ROOT/cold" ]]; then return 43; fi
 }
@@ -103,3 +104,8 @@ if grep -q 'rmi ghcr.io/phuctruong11/crypto-quantamental-pipeline-web@sha256:111
 if grep -q 'profile p8-scheduler up' "$LOG"; then exit 1; fi
 bash infra/aws/deploy_remote.sh
 test "$(grep -c '^pull ' "$LOG")" = 10
+# SSH streams the script. Compose must not consume the commands after the state check.
+echo state > "$AWS_STATE_ROOT/schema"
+echo 1111111111111111111111111111111111111111 > "$AWS_STATE_ROOT/last-successful-deploy"
+cat infra/aws/deploy_remote.sh | bash -s
+test "$(cat "$AWS_STATE_ROOT/last-successful-deploy")" = "$TARGET_SHA"
