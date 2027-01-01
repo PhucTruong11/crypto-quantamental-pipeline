@@ -32,4 +32,6 @@ test('operations separates observed candle hours, preview files and publication 
   await expect(page.locator('.ops-summary')).toContainText('1 / 1')
   await page.getByLabel('Tập dữ liệu',{exact:true}).selectOption('daily')
   await expect(page.locator('.ops-summary')).toContainText('0 / 1')
+  await expect(page.locator('.gov-panel')).toContainText('Quản trị dữ liệu & Catalog')
+  await expect(page.locator('.gov-panel')).toContainText('dbt manifest')
 })

@@ -204,10 +204,28 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
     report["raw_checksums_verified"] = len(archive.manifest)
 
     pending, groups = [], {}
+    append_event = getattr(state, "append_task_event", None)
+    manifest_ref = f".runs/{archive.folder.name}/manifest.jsonl"
+    stage_started = datetime.now(UTC)
 
-    def stage_rows(asset, dataset, rows, schema, keys, profile, status):
+    def _source_of(dataset_name: str) -> str:
+        return dataset_name.split("_", 1)[0]
+
+    def _window_bounds(symbol: str, dataset_name: str) -> tuple[datetime | None, datetime | None]:
+        own = context.get("asset_windows", {}).get(symbol, {})
+        key = next((k for k, v in DATASETS.items() if v == dataset_name), None)
+        bounds = own.get(key) if key else None
+        if bounds and len(bounds) == 2:
+            return (
+                datetime.fromtimestamp(bounds[0] / 1000, tz=UTC),
+                datetime.fromtimestamp(bounds[1] / 1000, tz=UTC),
+            )
+        return None, None
+
+    def stage_rows(asset, dataset, rows, schema, keys, profile, status, rejected_count=0):
         symbol = asset["symbol"]
         before = state.get_watermark(symbol, dataset)
+        w_start, w_end = _window_bounds(symbol, dataset)
         days = set()
         for row in rows:
             day = str(row["bar_ts"].date() if "bar_ts" in row else row["snapshot_dt"])
@@ -216,8 +234,16 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
             group["rows"].append(row)
         latest = max((r["bar_ts"] if "bar_ts" in r else datetime.combine(r["snapshot_dt"], datetime.min.time(), tzinfo=UTC)
                       for r in rows), default=None)
-        task = {"symbol": symbol, "dataset": dataset, "status": status, "rows": len(rows),
-                "watermark_before": before, "partitions": len(days), "profile": profile}
+        task = {"symbol": symbol, "dataset": dataset, "source": _source_of(dataset), "status": status,
+                "rows": len(rows), "rows_rejected": int(rejected_count), "watermark_before": before,
+                "window_start_utc": w_start, "window_end_utc": w_end, "started_at": stage_started,
+                "partitions": len(days), "profile": profile}
+        if append_event is not None:
+            append_event(
+                run_id=run_id, source=task["source"], dataset=dataset, symbol=symbol,
+                status="running", window_start_utc=w_start, window_end_utc=w_end,
+                started_at=stage_started, watermark_before=before, manifest_ref=manifest_ref,
+            )
         pending.append((task, latest))
 
     bulk, provenance = {}, {}
@@ -256,7 +282,7 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
                 rows, rejected, profile = validate_candles(asset, venue, interval, records, start, end,
                     source_asset["instruments"][venue].get("listed_at_ms"), context.get("stale_hours", 3))
                 writer.quarantine(dataset, f"{run_id}-{symbol}", rejected)
-                stage_rows(asset, dataset, rows, CANDLE_ARROW_SCHEMA, ("symbol", "venue", "interval", "bar_ts"), profile, profile["publication_status"])
+                stage_rows(asset, dataset, rows, CANDLE_ARROW_SCHEMA, ("symbol", "venue", "interval", "bar_ts"), profile, profile["publication_status"], rejected_count=len(rejected))
             except InjectedFault:
                 raise
             except Exception as exc:
@@ -303,6 +329,19 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
             failed_datasets.add(dataset)
             report["errors"].append({"dataset": dataset, "partition": day, "reason": str(exc)})
     if fault == "before_commit":
+        if append_event is not None:
+            now_fail = datetime.now(UTC)
+            for task, _ in pending:
+                dur = int((now_fail - task["started_at"]).total_seconds() * 1000)
+                append_event(
+                    run_id=run_id, source=task["source"], dataset=task["dataset"], symbol=task["symbol"],
+                    status="failed", window_start_utc=task["window_start_utc"], window_end_utc=task["window_end_utc"],
+                    started_at=task["started_at"], finished_at=now_fail, duration_ms=max(0, dur),
+                    rows_received=task["rows"] + task["rows_rejected"], rows_written=0,
+                    rows_rejected=task["rows_rejected"], watermark_before=task["watermark_before"],
+                    watermark_after=task["watermark_before"], error_code="INJECTED_FAULT",
+                    error_reason="before_commit", manifest_ref=manifest_ref,
+                )
         raise InjectedFault("before_commit")
     latest_times = {}
     report["audit_stats"] = {}
@@ -326,9 +365,44 @@ def publish(cfg, state, archive, context, source_report, run_id, fault=None):
             state.record(run_id, symbol, dataset, task["status"], task["rows_written"], detail,
                          latest if task["status"] == "ok" else None)
             task["watermark_after"] = state.get_watermark(symbol, dataset)
+            if append_event is not None:
+                now_done = datetime.now(UTC)
+                dur = int((now_done - task["started_at"]).total_seconds() * 1000)
+                ev_status = (
+                    "skipped" if task["status"] in {"not_configured", "empty"}
+                    else "failed" if task["status"] in {"error", "stale"}
+                    else "partial" if task["rows_rejected"] > 0
+                    else "success"
+                )
+                err_reason = task["profile"].get("reason") if isinstance(task["profile"], dict) else None
+                append_event(
+                    run_id=run_id, source=task["source"], dataset=dataset, symbol=symbol,
+                    status=ev_status, window_start_utc=task["window_start_utc"],
+                    window_end_utc=task["window_end_utc"], started_at=task["started_at"],
+                    finished_at=now_done, duration_ms=max(0, dur),
+                    rows_received=task["rows"] + task["rows_rejected"],
+                    rows_written=task["rows_written"], rows_rejected=task["rows_rejected"],
+                    watermark_before=task["watermark_before"], watermark_after=task["watermark_after"],
+                    error_code=task["status"].upper() if ev_status == "failed" else None,
+                    error_reason=str(err_reason) if (ev_status == "failed" and err_reason) else None,
+                    manifest_ref=manifest_ref,
+                )
         except Exception as exc:
             task["status"] = "error"
             report["errors"].append({"symbol": symbol, "dataset": dataset, "reason": str(exc)})
+            if append_event is not None:
+                now_done = datetime.now(UTC)
+                dur = int((now_done - task["started_at"]).total_seconds() * 1000)
+                append_event(
+                    run_id=run_id, source=task["source"], dataset=dataset, symbol=symbol,
+                    status="failed", window_start_utc=task["window_start_utc"],
+                    window_end_utc=task["window_end_utc"], started_at=task["started_at"],
+                    finished_at=now_done, duration_ms=max(0, dur),
+                    rows_received=task["rows"] + task["rows_rejected"],
+                    rows_written=0, rows_rejected=task["rows_rejected"],
+                    watermark_before=task["watermark_before"], watermark_after=task["watermark_before"],
+                    error_code=type(exc).__name__, error_reason=str(exc), manifest_ref=manifest_ref,
+                )
         report["tasks"].append(task)
         log_event("dataset_finished", run_id=run_id, symbol=symbol, dataset=dataset, status=task["status"],
                   rows=task["rows"], rows_written=task["rows_written"])
