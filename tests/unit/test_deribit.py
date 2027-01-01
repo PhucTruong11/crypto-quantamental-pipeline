@@ -42,6 +42,16 @@ def test_timeout_and_backfill_do_not_publish(monkeypatch, tmp_path):
     assert not list((tmp_path / "deribit_options").iterdir())
 
 
+def test_cli_surfaces_unavailable_for_airflow_retry(monkeypatch):
+    argv = ["--slot", "2026-12-31T01:00:00Z"]
+    monkeypatch.setattr(deribit, "run", lambda lake, slot: "unavailable")
+    with pytest.raises(SystemExit) as error:
+        deribit.main(argv)
+    assert error.value.code == 1
+    monkeypatch.setattr(deribit, "run", lambda lake, slot: "skip_noncurrent_slot")
+    deribit.main(argv)
+
+
 def test_hourly_lake_dbt_replay_and_retention(tmp_path, monkeypatch):
     slot = datetime(2026, 12, 31, 1, tzinfo=UTC)
 

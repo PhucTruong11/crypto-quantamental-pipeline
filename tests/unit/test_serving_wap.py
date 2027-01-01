@@ -336,6 +336,99 @@ def seed_fixture_gold_duckdb(
         )
 
 
+@pytest.mark.parametrize(("scope", "model", "bad"), [
+    ("daily", "fact_price_daily", "high = low - 1"),
+    ("daily", "fact_price_daily", "taker_buy_ratio = 1.1"),
+    ("hourly", "fact_price_1h", "volume = -1"),
+    ("hourly", "feature_orderflow_1h", "net_taker_flow_usd = 2000"),
+    ("hourly", "feature_orderflow_1h",
+     "quote_asset_volume = 1000000000000, net_taker_flow_usd = '-1000000000000.000000000000000001'"),
+])
+def test_market_quality_before_publish(tmp_path, scope, model, bad):
+    path = tmp_path / "market.duckdb"
+    seed_fixture_gold_duckdb(path)
+    before = extract_scope_payload(path, scope)
+    with duckdb.connect(str(path)) as db:
+        db.execute(f"UPDATE main_gold.{model} SET {bad} WHERE symbol = 'BTC'")
+    with pytest.raises(AuditFailedError, match=model):
+        extract_scope_payload(path, scope)
+    seed_fixture_gold_duckdb(tmp_path / "corrected.duckdb")
+    restored = extract_scope_payload(tmp_path / "corrected.duckdb", scope)
+    assert restored.checksum_sha256 == before.checksum_sha256
+
+
+def test_trace_frozen_release_and_reject_mismatched_source(tmp_path):
+    import hashlib
+    from scripts.trace_source import trace
+    from src.common.lake_writer import LocalLakeWriter
+
+    path = tmp_path / "frozen.duckdb"
+    seed_fixture_gold_duckdb(path)
+    checksum = extract_scope_payload(path, "hourly").checksum_sha256
+    dataset = "binance_ohlcv_1h"
+    import json
+    from src.ingestion.universe import build_snapshot, save_snapshot
+
+    snapshot = build_snapshot([{"symbol": "BTC", "binance_symbol": "BTCUSDT"}])
+    save_snapshot(tmp_path, snapshot)
+    ts = int(datetime(2026, 12, 24, tzinfo=UTC).timestamp()) * 1000
+    close = "95000.123456789012345678"
+    body = json.dumps([[ts, close, close, close, close, "10", ts + 3599999, "1000", 100, "5", "500", "0"]]).encode()
+    digest = hashlib.sha256(body).hexdigest()
+    raw = LocalLakeWriter(tmp_path).raw("binance", "ohlcv_1h", body, {
+        "universe_version": snapshot["version"], "status": 200, "label": "binance/BTCUSDT/1h/0",
+        "url": "https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1h&timeZone=0",
+        "body_sha256": digest, "run_id": "r1", "file": "page.json", "received_at": "2026-12-25T00:15:00Z",
+    })
+    with duckdb.connect(str(path)) as db:
+        db.execute("SET TimeZone='UTC'")
+        db.execute("CREATE SCHEMA main_silver")
+        db.execute("""CREATE TABLE main_silver.stg_ohlcv_1h AS
+                    SELECT symbol, bar_ts, close, _ingested_at, 'r1' AS _run_id,
+                           ? AS _body_sha256, ? AS _raw_file
+                    FROM main_gold.fact_price_1h WHERE symbol='BTC' ORDER BY bar_ts LIMIT 1""", [digest, raw])
+        at = db.execute("SELECT bar_ts FROM main_silver.stg_ohlcv_1h").fetchall()[0][0]
+        folder = tmp_path / "bronze" / dataset / f"dt={at.date()}"
+        folder.mkdir(parents=True)
+        db.table("main_silver.stg_ohlcv_1h").write_parquet(str(folder / "part-0.parquet"))
+    args = tmp_path, path, dataset, "BTC", at
+    assert trace(*args, checksum)["run_id"] == "r1"
+    # A valid receipt for a different close must fail even when all transformed layers agree.
+    forged = body.replace(b"123456789012345678", b"123456789012345679")
+    meta, _ = LocalLakeWriter.read_raw(tmp_path / raw)
+    bad_digest = hashlib.sha256(forged).hexdigest()
+    bad_file = LocalLakeWriter(tmp_path).raw("binance", "ohlcv_1h", forged, {
+        **meta, "body_sha256": bad_digest, "file": "other.json"})
+    with duckdb.connect(str(path)) as db:
+        db.execute("UPDATE main_silver.stg_ohlcv_1h SET _body_sha256=?, _raw_file=?", [bad_digest, bad_file])
+        db.table("main_silver.stg_ohlcv_1h").write_parquet(str(folder / "part-0.parquet"))
+    with pytest.raises(ValueError, match="Raw observation mismatch"):
+        trace(*args, checksum)
+    with pytest.raises(ValueError, match="Release checksum"):
+        trace(*args, "wrong")
+    with duckdb.connect(str(path)) as db:
+        db.execute("UPDATE main_silver.stg_ohlcv_1h SET close=42")
+    with pytest.raises(ValueError, match="observation mismatch"):
+        trace(*args, checksum)
+
+
+def test_hourly_retention_preserves_daily_lineage():
+    from unittest.mock import MagicMock, patch
+    from src.load.wap import prune_releases
+
+    conn = MagicMock()
+    conn.execute.side_effect = [
+        MagicMock(fetchone=lambda: ("active",)),
+        MagicMock(fetchall=lambda: [("active",), ("prev",), ("parent",), ("old",)]),
+        MagicMock(fetchall=list),
+        [("parent",)],
+        MagicMock(fetchall=lambda: [("active",), ("prev",), ("parent",), ("old",)]),
+        MagicMock(),
+    ]
+    with patch("src.load.wap.protected_outbox_releases", return_value=set()):
+        assert prune_releases(conn, "hourly", keep_releases=2) == ["old"]
+
+
 def test_decimal_precision_changes_checksum_even_when_float_equal(tmp_path):
     # Two decimals that collapse to the exact same IEEE 754 float64 value.
     d1 = Decimal("95000.0000000000000001")
@@ -464,3 +557,65 @@ def test_watchdog_serving_health_checks_active_lag_and_failures():
     assert "missing_serving_release=daily" in res_bad["issues"]
     assert any("serving_hourly_age_hours=6.5>3.0" in i for i in res_bad["issues"])
     assert res_bad["recent_failures"][0]["release_id"] == "daily-bad"
+
+
+@pytest.mark.parametrize("venue", ["binance", "okx"])
+def test_daily_raw_trace_requires_the_exact_instrument_and_close(tmp_path, venue):
+    import json
+    from scripts.trace_source import verify_raw
+    from src.ingestion.universe import build_snapshot, save_snapshot
+    from src.providers.market import BASES
+
+    universe = build_snapshot([{"symbol": "BTC", "binance_symbol": "BTCUSDT", "okx_inst_id": "BTC-USDT"}])
+    save_snapshot(tmp_path, universe)
+    day = datetime(2026, 12, 24, tzinfo=UTC)
+    received = day + timedelta(days=1, minutes=3)
+    start = int(day.timestamp() * 1000)
+    fields = [start, "100", "101", "90", "99", "1"]
+    if venue == "okx":
+        instrument = "BTC-USDT"
+        path = "/api/v5/market/history-candles?instId=BTC-USDT&bar=1Dutc"
+        payload = {"code": "0", "data": [fields + ["1", "99", "1"]]}
+    else:
+        instrument = "BTCUSDT"
+        path = "/api/v3/klines?symbol=BTCUSDT&interval=1d&timeZone=0"
+        payload = [fields + [start + 86399999, "99", 1, "1", "99", "0"]]
+    meta = dict(status=200, label=f"{venue}/{instrument}/1d/0", url=BASES[venue] + path,
+                universe_version=universe["version"], received_at=received.isoformat(),
+                run_id="test", business_raw_file="page", body_sha256="test")
+    dataset = f"{venue}_ohlcv_1d"
+    receipts = {dataset: (meta, json.dumps(payload).encode())}
+    verify_raw(tmp_path, dataset, "BTC", day, Decimal(99), received, receipts)
+    with pytest.raises(ValueError, match="Raw observation"):
+        verify_raw(tmp_path, dataset, "BTC", day, Decimal(98), received, receipts)
+    meta["label"] = f"{venue}/ETHUSDT/1d/0"
+    with pytest.raises(ValueError, match="URL"):
+        verify_raw(tmp_path, dataset, "BTC", day, Decimal(99), received, receipts)
+
+
+def test_defi_trace_uses_original_universe_and_checks_tvl(tmp_path):
+    from scripts.trace_source import verify_raw
+    from src.ingestion.universe import build_snapshot, save_snapshot
+    from src.providers.market import BASES
+
+    universe = build_snapshot([dict(symbol="BTC", sector="Layer1", chain_name="Bitcoin", tvl_slug="", fees_slug="")])
+    save_snapshot(tmp_path, universe)
+    received = datetime(2026, 12, 24, tzinfo=UTC)
+    receipts = {}
+    for source, path, body in [
+        ("chains", "/v2/chains", b'[{"name":"Bitcoin","tvl":0}]'),
+        ("protocols", "/protocols", b"[]"),
+        ("fees", "/overview/fees?dataType=dailyFees", b'{"protocols":[]}'),
+        ("revenue", "/overview/fees?dataType=dailyRevenue", b'{"protocols":[]}'),
+    ]:
+        meta = dict(status=200, label=f"defillama/{source}", url=BASES["defillama"] + path,
+                    universe_version=universe["version"], received_at=received.isoformat(),
+                    run_id="test", business_raw_file=source, body_sha256="test")
+        receipts[source] = (meta, body)
+    args = tmp_path, "defillama_daily", "BTC", received.date()
+    verify_raw(*args, Decimal(0), received, receipts)
+    with pytest.raises(ValueError, match="Raw observation"):
+        verify_raw(*args, None, received, receipts)
+    receipts.pop("chains")
+    with pytest.raises(ValueError, match="Invalid DeFiLlama"):
+        verify_raw(*args, Decimal(0), received, receipts)

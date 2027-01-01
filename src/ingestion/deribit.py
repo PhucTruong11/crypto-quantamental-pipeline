@@ -141,8 +141,16 @@ def run(lake, slot):
         return result
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--slot", required=True)
-    args = parser.parse_args()
-    print(run(Path("/data/lake"), datetime.fromisoformat(args.slot)))
+    args = parser.parse_args(argv)
+    result = run(Path("/data/lake"), datetime.fromisoformat(args.slot))
+    print(result)
+    # Preserve last good snapshot, but let the Airflow retry policy see a failed capture.
+    if result == "unavailable":
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

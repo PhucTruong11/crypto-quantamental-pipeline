@@ -203,6 +203,37 @@ def _load_ingestion_watermarks(pg_conn, state_prefix: str) -> dict[tuple[str, st
     }
 
 
+def _validate_market_row(table, row, columns):
+    """Reject impossible values before staging. Missing flow is distinct from zero."""
+    volume = row[columns["quote_asset_volume"]]
+    trades = row[columns["number_of_trades"]]
+    if table == "feature_orderflow_1h":
+        net = row[columns["net_taker_flow_usd"]]
+        sold = row[columns["taker_sell_quote_vol"]]
+        if row[columns["is_missing"]] is True:
+            if any(v is not None for v in (volume, trades, net, sold, row[columns["taker_buy_ratio"]])):
+                raise AuditFailedError(f"{table}: missing candle carries market values")
+            return
+        # abs(Decimal) can round DECIMAL(38,18) at the default context precision.
+        if isinstance(net, Decimal):
+            net = net.copy_abs()
+        elif net is not None:
+            net = abs(net)
+        if volume is not None and ((net is not None and net > volume)
+                                   or (sold is not None and not 0 <= sold <= volume)):
+            raise AuditFailedError(f"{table}: invalid taker volume")
+    else:
+        o, h, low, c, base = (row[columns[k]] for k in ("open", "high", "low", "close", "volume"))
+        if (None in (o, h, low, c, base) or base < 0 or not 0 < low <= min(o, c) <= max(o, c) <= h):
+            raise AuditFailedError(f"{table}: invalid OHLC or base volume")
+    if volume is None or volume < 0 or trades is None or trades < 0:
+        raise AuditFailedError(f"{table}: invalid quote volume or trade count")
+    if "taker_buy_ratio" in columns:
+        ratio = row[columns["taker_buy_ratio"]]
+        if ratio is not None and (volume == 0 or not 0 <= ratio <= 1):
+            raise AuditFailedError(f"{table}: invalid taker buy ratio")
+
+
 def _extract_table(
     duck_conn: duckdb.DuckDBPyConnection,
     spec: ServingTableSpec,
@@ -301,6 +332,9 @@ def _extract_table(
             if key in seen_pks:
                 raise AuditFailedError(f"Duplicate primary key detected in {spec.name}: {key}")
             seen_pks.add(key)
+
+        if spec.name in {"fact_price_1h", "fact_price_daily", "feature_orderflow_1h"}:
+            _validate_market_row(spec.name, norm_row, col_index)
 
         if spec.name == "feature_orderflow_daily":
             profile = norm_row[col_index["net_by_hour"]]
@@ -795,6 +829,13 @@ def prune_releases(pg_conn, scope: str, *, keep_releases: int = 5) -> list[str]:
             ).fetchall()
         ]
         protected.update(recent_other)
+        if scope == "hourly":
+            # ON DELETE SET NULL would otherwise erase the Daily publication context
+            # within hours. Retain references only while their Daily release is kept.
+            protected.update(row[0] for row in pg_conn.execute("""
+                SELECT DISTINCT source_hourly_release_id FROM state.serving_releases
+                WHERE scope = 'daily' AND source_hourly_release_id IS NOT NULL
+            """))
         protected.update(protected_outbox_releases(pg_conn, scope))
 
         candidates = [
