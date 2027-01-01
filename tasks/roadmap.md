@@ -22,18 +22,22 @@ Các mốc P mô tả hạ tầng và các mốc S mô tả công việc nghiên
 
 ### Checklist v0.0.2
 
-**Tiến độ thực tế (`2027-01-01`, `main @ 4652156`, PR #57 đã deploy lên AWS)** · [Runbook](../docs/operations.md) và mã nguồn v0.0.2 đã chạy thật trên Lightsail (`10/10` container, `0` OOM, `0` alert, `186 FRESH`). Đã xác minh trên AWS: `crypto-quant-collector.service` (1 tiến trình duy nhất), Grafana `10/10` panel (`P8.5`), benchmark HTTPS (`P8.6`), Deribit `5` kỳ Hourly liên tiếp, cổng/IAM/S3 (`P8.2` cơ bản) và lineage trên trang System. Còn cần hoàn tất trước khi gắn tag `v0.0.2`: đủ 72h liên tục (`P8.1`), rà Lightsail Console/UFW (`P8.2`), xác minh lịch S3 hằng ngày (`P8.3`), diễn tập khôi phục 3 lượt trực tiếp từ S3 (`P8.4`), diễn tập rollback/duyệt tay (`P8.7`) và kiểm đầy đủ độ phủ lịch sử (`P8.8`). G1–G4, G9–G10 thuộc `v0.0.3`.
+**Mốc trước kiểm thử P8.7–P8.10 (`2027-01-01`, `main @ 4652156`, PR #57 đã deploy lên AWS)** · [Runbook](../docs/operations.md) và mã nguồn v0.0.2 đã chạy thật trên Lightsail (`10/10` container, `0` OOM, `0` alert, `186 FRESH`). Đã xác minh trên AWS: `crypto-quant-collector.service` (1 tiến trình duy nhất), Grafana `10/10` panel (`P8.5`), benchmark HTTPS (`P8.6`), Deribit `5` kỳ Hourly liên tiếp, cổng/IAM/S3 (`P8.2` cơ bản) và lineage trên trang System. Còn cần hoàn tất trước khi gắn tag `v0.0.2`: đủ 72h liên tục (`P8.1`), rà Lightsail Console/UFW (`P8.2`), xác minh lịch S3 hằng ngày (`P8.3`), diễn tập khôi phục 3 lượt trực tiếp từ S3 (`P8.4`), diễn tập rollback/duyệt tay (`P8.7`) và kiểm đầy đủ độ phủ lịch sử (`P8.8`). G1–G4, G9–G10 thuộc `v0.0.3`.
 
 - [ ] [Deribit BTC và ETH](../docs/ingestion_design.md#quyền-chọn-deribit-theo-giờ) · **Đã nghiệm thu 5 kỳ Hourly liên tiếp trên AWS** (`21:05Z`–`01:05Z` ngày 01/01/2027, slot đổi `00:00Z → 01:00Z`, `1.722` hợp đồng `BTC 978 / ETH 744`, task `23,4–25,0 s`, RAM đỉnh máy chủ `58,4%`). Còn tiếp tục theo dõi giờ thiếu và độ phủ tích lũy tới 90 ngày.
 
 - [ ] P8.1 · Theo dõi mỗi kỳ Hourly, Daily, History, Maintenance và Watchdog trong 72 giờ (đến hết 02/01/2027). So watermark, độ mới và release. Ghi CPU burst, RAM toàn máy, đĩa và chi phí.
 - [ ] P8.2 · Đã xác minh trên VM (`01/01/2027`): chỉ mở `22`/`80`/`443`, khóa quản trị `127.0.0.1`, IAM `crypto-quant-s3-backup` bị chặn `ListAllMyBuckets`, S3 ẩn danh trả `403`. Còn kiểm tra hai khuyến nghị Lightsail trên Console và quyết định bật `ufw` host (hiện `inactive`).
-- [ ] P8.3 · Xác minh lịch sao lưu ngoài VM (`/etc/cron.d/crypto-quant-dr-s3`, `02:30 UTC` / `09:30 VN`) bằng thời điểm và checksum của từng gói trên S3 (đã có gói `30/12` và `31/12`, tiếp tục kiểm gói `01/01`). Kiểm khả năng phát hiện một kỳ bị thiếu.
-- [ ] P8.4 · Ba đợt phục hồi trực tiếp từ S3 trên đích cô lập, tắt lịch. Lần 1 tải gói mới nhất về máy trống. Lần 2 dựng lại trên Linux 4 GB, 2 CPU. Lần 3 làm hỏng bản sao để kiểm tra từ chối và tải gói tốt trước đó. Mỗi lần ghi RPO thực tế theo nguồn và RTO tới khi web đọc đúng bản. Mục tiêu ≤ 24 giờ và ≤ 4 giờ. Đối soát manifest, checksum, lake, watermark, con trỏ, khóa và quyền reader.
+- [x] P8.3 · Đã xác minh lịch cron `/etc/cron.d/crypto-quant-dr-s3` (`02:30 UTC` / `09:30 VN`): có đủ 3 gói hằng ngày trên S3 (`30/12`, `31/12`, `01/01` `300 MB`, `SSE=AES256`), gói `01/01` tải về khớp SHA-256 metadata từng byte và vượt qua `verify-backup` (`7.595` tệp).
+- [x] P8.4 · Đã hoàn tất 3 đợt diễn tập phục hồi trực tiếp từ S3 trên đích Docker cô lập (tắt lịch, `01/01/2027`, chi tiết tại [báo cáo P8.7–P8.13](../docs/reports/p87-p810.md)): Lần 1 máy trống (`RTO 65,69 s`, `RPO ~0,5–2,5h`), Lần 2 dựng toàn bộ stack Linux `4 GB / 2 vCPU` (`RTO 232,82 s`, `9/9` container, `0` OOM, `0` lỗi DAG, `0` trùng khóa), Lần 3 làm hỏng `warehouse.dump` bị từ chối và lùi gói `2026-12-31` thành công (`RTO 82,14 s`, `RPO ≤ 24h`). Tất cả đều đạt mục tiêu `RTO ≤ 60 phút` và `RPO ≤ 24 giờ`.
 - [x] P8.5 · Đã xác minh trên AWS (`01/01/2027`): Grafana `v13.4.1` đủ `10/10` panel (thang 5xx `0..1`, RAM máy chủ, đĩa, hợp đồng Deribit), Prometheus `10/10` rule `inactive / health=ok`, `0` alert firing, kiểm HTTPS ngoài VM qua `ops warmup --require-fresh` đạt. (Lược bỏ Alertmanager/Telegram để giữ cụm 4 GB gọn nhẹ.)
 - [x] P8.6 · Đã đo thực tế trên HTTPS AWS (`01/01/2027`, client VN → Mumbai): refresh cache `1.744 ms`, HTTP 200 warm (`n=15`) `p50 487,8 ms` / `p95 946,4 ms`, HTTP 304 ETag (`n=20`) `p50 151,5 ms` / `p95 153,1 ms`; xác nhận web tự đổi ETag và nhận bản `01:00Z` Hourly + Deribit sau chu kỳ cache 60 giây.
-- [ ] P8.7 · CI kiểm test, hợp đồng dữ liệu, migration, lineage, E2E và bí mật; CD đã kiểm SHA, khóa batch, backup tag `previous`, collector và `warmup --require-fresh` trên AWS. Còn diễn tập quay lại tag `previous`/revert, phương án phục hồi schema trước migration và (tùy chọn) duyệt tay GitHub Environment / GHCR digest.
-- [ ] P8.8 · Đã kiểm nhanh `0` trùng khóa trên 4 bảng Serving (`01/01/2027`). Còn thống kê đầy đủ cửa sổ thực tế từng nguồn AWS theo mã (giờ thiếu, ngày snapshot thực thu, bản sửa muộn và tách giới hạn API khỏi độ phủ replay).
+**Cập nhật nhánh phát triển sau `fedabba`** · [Số đo và giới hạn](../docs/reports/p87-p810.md). Các ô mở cần thêm bằng chứng trên môi trường đích.
+
+- [ ] P8.7 · Đã có chặn DDL, kiểm tra heartbeat, import, Grafana và Prometheus. Đã thử phục hồi tag Docker và khôi phục dump PostgreSQL 16 với dữ liệu mẫu. Khi kiểm import trên AWS, processor gặp 2 sự kiện OOM và khởi động lại một lần, sau đó healthy. Đã kiểm lại bằng CLI riêng 512 MiB. Còn diễn tập cả Compose, PR revert và khôi phục trên bản sao production.
+- [ ] P8.8 · Đã kiểm toàn bộ cửa sổ hiện có của Serving bằng reader. Xác minh 182 ngày đầu TAO/OKX, so dấu kiểm sau lần publish khác và đối chiếu Raw khi có sửa muộn.
+- [x] P8.9 · Đã chia payload theo trang, giữ API đầy đủ và CSV. Đã benchmark đối chứng local. Khi phát hành, đo lại HTTPS và tải trùng giờ DAG.
+- [ ] P8.10 / P8.11 · Đã viết đầy đủ CI/CD: full **110/110** Playwright E2E trên fixture cô lập (`P8.11.1`), build once + push GHCR + pull theo digest (`P8.11.2–P8.11.4`), hậu kiểm stack (`P8.11.5`), chặn DDL/deploy trùng/sai SHA (`P8.11.6`), và retention image trên VM + GHCR (`P8.11.7`). Còn push lên GitHub để xác nhận lượt CI/GHCR/CD thật trên AWS và đo lại HTTPS `P8.13` sau deploy.
 
 <a id="governance"></a>
 ### v0.0.3 · Theo dõi ingestion, replay và quản trị dữ liệu
@@ -222,7 +226,7 @@ Năm DAG có lịch và một [DAG kiểm tra thủ công](../infra/dags/crypto_
 
 ## 4. Việc vận hành & mở rộng còn mở
 
-- [ ] Đối chiếu snapshot thực thu từ Daily trên AWS theo P8.8, giữ riêng dữ liệu hồi cứu.
+- [x] Đối chiếu cửa sổ AWS P8.8 gồm 3 ngày snapshot thực thu và 90 ngày hồi cứu. Theo dõi tích lũy snapshot để đủ lịch sử ML.
 - [ ] Ghi kết quả 72 giờ của năm DAG theo lịch trên AWS 4 GB. Đo p95 web, đỉnh RAM, CPU và thời gian từng DAG. Platform Check vẫn là tác vụ thủ công.
 - [x] **Đồng bộ [README.md](../README.md) & Bộ sơ đồ C4:** đã hoàn tất trong PR #39 (`6dfa5c5`).
 - [ ] **Hoàn thiện mục 3 trong [tasks/plan.md](plan.md)** trước khi đánh giá lịch sử theo thời điểm hoặc backtest. Dành phần Copilot cho v0.3.0.

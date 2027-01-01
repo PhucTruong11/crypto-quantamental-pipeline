@@ -12,6 +12,13 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2027-01-01 — P8.7–P8.13, thay đổi local sau fedabba (hoàn thiện Chặng 1 v0.0.2)
+
+- **CI/CD & Retention (`P8.11`):** Bổ sung kiểm tra schema (`schema-ready`), tự động rollback bộ image, quy trình build once → push GHCR → pull bằng digest, hậu kiểm stack (`verify_stack.py`), dọn image cũ giữ `:aws-v1`/`:previous` trên VM + giữ tối đa 5 phiên bản trên GHCR (`P8.11.7`), và nâng cấp `web/backend/tests/preview.py` để GitHub Actions chạy đủ **110/110** Playwright E2E desktop + mobile (`P8.11.1`). Chưa push/chạy CD mới trên AWS.
+- **Diễn tập khôi phục 3 lượt trực tiếp từ S3 (`P8.3`, `P8.4` / `P8.12`):** Xác minh gói cron `2027-01-01 02:31Z` (`300 MB`, `SSE=AES256`, khớp SHA-256 metadata) và diễn tập 3 lượt trên Docker cô lập (tắt scheduler): Lần 1 máy trống (**RTO `65,69 s`**, `7.595` tệp + PG16 + Web), Lần 2 dựng toàn bộ stack Linux `4 GB / 2 vCPU` (**RTO `232,82 s`**, `9/9` container, `0` OOM, `0` lỗi DAG, `0` trùng khóa), Lần 3 làm hỏng `warehouse.dump` bị `verify-backup` từ chối → lùi gói `2026-12-31` thành công (**RTO `82,14 s`**). Tất cả đều đạt **RTO ≤ 60 phút** và **RPO ≤ 24 giờ**.
+- **Độ phủ & hiệu năng (`P8.8`, `P8.9`, `P8.13`):** Đối soát bằng reader cho thấy TAO thiếu 182 ngày đầu so với Binance; snapshot DeFi thực thu có 3 ngày, lịch sử hồi cứu 90 ngày. API `?view=overview` giảm gzip từ `1.780.229` xuống `445.923` byte (`-74,95%`); benchmark tải cô lập trên DB S3 tới **20 kết nối đồng thời** đạt `0` lỗi 5xx, Overview 200 `p95 = 89,65 ms`, 304 `p95 = 22,22 ms`, RAM container `81,48 / 224 MiB` (`OOM=false`).
+- Lệnh kiểm import trực tiếp trong processor AWS gây OOM và một lần restart; đã chuyển kiểm tra sang CLI tách biệt 512 MiB. Heartbeat phục hồi, không có lỗi import. [Bằng chứng, phương pháp và giới hạn](docs/reports/p87-p810.md).
+
 ## 2027-01-01 — Triển khai PR #57 & nghiệm thu vận hành AWS (tiến độ v0.0.2)
 
 - **Phát hành lên AWS Lightsail (`main @ 4652156`, PR #57 · 6 commit):** Đã chạy trọn bộ CI (Python/dbt, PostgreSQL 16 WAP, Web/Playwright E2E, Prometheus rules, `deploy_retry.sh`, Gitleaks) và CD tự động lên `crypto-quant-aws-001` (`13.232.40.43`, `https://quantvision.duckdns.org/`). Cả 3 image (`runtime`, `web`, `airflow`) lên đúng SHA (`last-successful-deploy = 4652156ccd9b3a0b484fb59ef5feb3479fc18144`), `10/10` container `Up`, `0` OOM, `0` restart.
