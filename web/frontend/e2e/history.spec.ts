@@ -26,8 +26,12 @@ test('DeFi history uses daily metrics and keeps captured snapshots separate',asy
   test.skip(!await source.count(),'Requires retrospective DeFi history')
   await source.getByText('Lịch sử DeFi').click()
   const date=page.getByLabel('Ngày lịch sử DeFi')
-  await expect(date.locator('option')).toHaveCount(90)
-  await date.selectOption({index:89})
+  const {defi_history}=await (await page.request.get('/api/dashboard')).json()
+  const days=[...new Set<string>(defi_history.map((row:{day:string})=>row.day))].sort().reverse()
+  expect(days.length).toBeGreaterThan(1)
+  expect(days.length).toBeLessThanOrEqual(90)
+  expect(await date.locator('option').evaluateAll(nodes=>nodes.map(n=>(n as HTMLOptionElement).value))).toEqual(days)
+  await date.selectOption(days.at(-1)!)
   await page.getByRole('button',{name:'Doanh thu ngày'}).click()
   await expect(page.locator('th[aria-sort=descending]')).toContainText('Doanh thu ngày')
   await expect(page.locator('th[aria-sort=descending]')).toBeInViewport({ratio:.95})
@@ -94,4 +98,22 @@ test('closed hourly history supports weekday and timezone analysis',async({page}
   await periods.getByText('7N').click()
   await expect(page.locator('.panel-head').first()).toContainText('/168')
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(1)
+})
+
+test('all 90 DeFi days are selectable in a complete window',async({page})=>{
+  await page.route('**/api/dashboard',async route=>{
+    const body=await (await route.fetch()).json()
+    const end=Date.parse(body.release)
+    body.defi_history=Array.from({length:90},(_,i)=>({
+      symbol:'BTC', day:new Date(end-i*86400000).toISOString().slice(0,10), tvl:900-i,
+      tvl_status:'ok',fees:null,revenue:null,fees_status:'missing',revenue_status:'missing'
+    }))
+    await route.fulfill({json:body})
+  })
+  await page.goto('/#defi')
+  await page.getByLabel('Nguồn DeFi').getByText('Lịch sử DeFi').click()
+  const date=page.getByLabel('Ngày lịch sử DeFi')
+  await expect(date.locator('option')).toHaveCount(90)
+  await date.selectOption({index:89})
+  await expect(page.locator('tbody tr')).toHaveCount(1)
 })

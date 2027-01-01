@@ -11,32 +11,30 @@
 .swatch.glass i::before {background:#a6efff}
 .swatch.noir {background:#020202}
 .swatch.noir i::before {background:#aacbea}
-.swatch.jade {background:linear-gradient(130deg,#092321,#1d6856,#132721)}
-.swatch.jade i::before {background:#72efc8}
-.swatch.amethyst {background:linear-gradient(130deg,#221935,#7447a7,#261a41)}
-.swatch.amethyst i::before {background:#e2bdff}
-
-html[data-theme=amethyst] {
-  --bg:#120e1c; --panel:#201a30; --surface:#342746; --text:#faf5ff;
-  --muted:#c3b6d4; --line:#463757; --gold:#d1aaff;
+.swatch.eclipse {background:radial-gradient(circle at 70% 80%,#030512 38%,#ffddbe 41%,#58559c 46%,#050613 72%)}
+.swatch.eclipse i::before {background:#ffdbba}
+.swatch.seafoam {background:linear-gradient(155deg,#04224a 15%,#067891 48%,#cefff8 55%,#169da4 62%,#06203a)}
+.swatch.seafoam i::before {background:#92fff0}
+html[data-theme=eclipse] {
+  --bg:#020309; --panel:#0b0e1c; --surface:#191e34; --text:#fafaff;
+  --muted:#b0b7ce; --line:#333950; --gold:#ffd3a5; --up:#a7dfff; --down:#ee9dab; --sma7:#94cafa
 }
-html[data-theme=jade] {
-  --bg:#071311; --panel:#0e211e; --surface:#193832; --text:#f2fffb;
-  --muted:#a1beb9; --line:#23463f; --gold:#79e6c3;
+html[data-theme=seafoam] {
+  --bg:#011423; --panel:#051e30; --surface:#12374c; --text:#f2ffff;
+  --muted:#a1c8d6; --line:#255266; --gold:#75f4e0; --up:#7eead5; --down:#ffaaaa
 }
-[data-theme=amethyst] body {background:radial-gradient(ellipse at top,#392557,transparent 56%)}
-[data-theme=jade] .panel,[data-theme=jade] .kpi {border-radius:8px}
-[data-theme=jade] .brand img {filter:hue-rotate(115deg)}
-[data-theme=amethyst] .brand img {filter:hue-rotate(230deg)}
-:is([data-theme=amethyst],[data-theme=jade]) :is(header,.source,.tabs,.popover,.dialog) {background:var(--panel);border-color:var(--line)}
-:is([data-theme=amethyst],[data-theme=jade]) .tabs {background:var(--bg)}
+:is([data-theme=eclipse],[data-theme=seafoam]) :is(.popover,.dialog,.source,.tabs) {background:var(--panel);border-color:var(--line)}
+html:is([data-theme=eclipse],[data-theme=seafoam]) .shader {opacity:1}
+html:is([data-theme=eclipse],[data-theme=seafoam]) .system-tabs {background:color-mix(in srgb,var(--bg) 66%,transparent);border-radius:10px 10px 0 0}
+html[data-theme=eclipse][data-shader=mesh] #root::after {background:radial-gradient(circle at 75% 28%,#03040b 12vw,#e7bca1 12.1vw,#323657 12.5vw,transparent 22vw)}
+html[data-theme=seafoam][data-shader=mesh] #root::after {background:linear-gradient(157deg,#031224 10%,#066677 33%,#69abbc 34%,#04344a 39%,#021323 64%)}
 :root [data-accent=blue],html:root[data-accent=blue] {--gold:#88caff}
 :root [data-accent=mint],html:root[data-accent=mint] {--gold:#79e6c3}
 :root [data-accent=purple],html:root[data-accent=purple] {--gold:#d1aaff}
 :root [data-accent=amber],html:root[data-accent=amber] {--gold:#f8cb7b}
 :root {--sma7:#f5b65e;--sma30:#c2a0ff}
 :root[data-accent=amber],:root[data-accent=auto][data-theme=gold] {--sma7:#71d3fa}
-:root[data-accent=purple],:root[data-accent=auto][data-theme=amethyst] {--sma30:#67e7c9}
+:root[data-accent=purple] {--sma30:#67e7c9}
 html[data-theme] .tabs button:is(.active,[aria-pressed=true]) {
   background:color-mix(in srgb,var(--gold) 14%,transparent);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold) 18%,transparent)

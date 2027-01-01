@@ -169,10 +169,10 @@ test('material and shader persist independently of theme, reflection and scrollb
   }
   await page.getByRole('button',{name:'Cài đặt'}).click()
   await page.getByText('Đặt lại giao diện').click()
-  await expect(page.locator('.shader')).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-shader','mesh')
   await expect(page.locator('html')).toHaveAttribute('data-scrollbars','hidden')
   await expect(page.locator('html')).toHaveAttribute('data-mirror','on')
-  await expect(page.locator('html')).toHaveAttribute('data-material','auto')
+  await expect(page.locator('html')).toHaveAttribute('data-material','glass')
   if(process.env.WEB_SHOTS)await page.getByRole('dialog').screenshot({path:info.outputPath('effects.png')})
 })
 

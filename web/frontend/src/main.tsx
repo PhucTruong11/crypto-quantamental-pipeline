@@ -191,7 +191,7 @@ function stored<T,>(key:string, initial:T, check:(v:T)=>boolean) {
   return initial
 }
 
-const themes = { glass:'Glass', noir:'Noir', gold:'Obsidian Gold', amethyst:'Amethyst', jade:'Jade' }
+const themes = { glass:'Glass', noir:'Noir', gold:'Obsidian Gold', eclipse:'Eclipse', seafoam:'Seafoam' }
 const defaultTheme = 'noir'
 const accents = { auto:'Theo giao diện', blue:'Xanh lam', mint:'Xanh ngọc', purple:'Tím', amber:'Vàng' }
 const backgrounds = {wave:'Sóng động',still:'Sóng tĩnh',plain:'Tối giản'}
@@ -206,11 +206,12 @@ const scrollbars = {hidden:'Ẩn',visible:'Hiện'}
 function preference(key:string, options:Record<string,string>, fallback=Object.keys(options)[0]) {
   return stored(key,fallback,v=>typeof v==='string' && Object.hasOwn(options,v))
 }
+const effects = {material:'glass',shader:'mesh'}
 const initial = {
   theme:preference('theme',themes,defaultTheme), accent:preference('accent',accents),
   density:preference('density',densities), background:preference('background',backgrounds),
   language:preference('language',languages),
-  material:preference('material',materials),shader:preference('shader',shaders),
+  material:preference('material',materials,effects.material),shader:preference('shader',shaders,effects.shader),
   mirror:preference('mirror',switches),scrollbars:preference('scrollbars',scrollbars),
   motion:preference('motion',motions),
   focus:preference('focus',switches,'off'),
@@ -242,7 +243,7 @@ function Appearance({prefs,update,editColors}:{prefs:Preferences;update:(change:
     {choices('language','Ngôn ngữ',languages)}
     <div className="theme-heading"><span>{t('Giao diện')}</span>
       <button className="text-link" onClick={()=>update({theme:defaultTheme,accent:'auto',density:'standard',background:'wave',
-        material:'auto',shader:'off',mirror:'on',scrollbars:'hidden',motion:'auto',focus:'off',dock:'right'})}>
+        ...effects,mirror:'on',scrollbars:'hidden',motion:'auto',focus:'off',dock:'right'})}>
         {t('Đặt lại giao diện')}
       </button>
     </div>
@@ -361,7 +362,7 @@ function App() {
 
   const focused=prefs.focus==='on'
   return <>
-    {!focused && prefs.shader!=='off' && <Shader mode={prefs.shader} accent={theme+accent} animated={prefs.motion!=='off'}/>}
+    {!focused && prefs.shader!=='off' && <Shader mode={prefs.shader} theme={theme} accent={accent} animated={prefs.motion!=='off' && background!=='still'}/>}
     <header><div className="container-wide topbar">
       <Navigation page={page}/>
       <div className="tools">
@@ -374,7 +375,7 @@ function App() {
     </div></header>
     <main className="container-wide">
       <div className="hero">
-        {!focused && background!=='plain' && <Wave animated={background==='wave' && prefs.motion!=='off'} palette={theme+accent}/>}
+        {!focused && background!=='plain' && (prefs.shader==='off'||!['eclipse','seafoam'].includes(theme)) && <Wave animated={background==='wave' && prefs.motion!=='off'} palette={theme+accent}/>}
         <div key={page} className="page-title"><div className="eyebrow kicker">{systemPages.includes(page) ? 'QuantVision · '+t('Hệ thống') : prefs.language==='en' ? 'QuantVision · '+(kicker.startsWith('Quant')?'Quant':'Crypto & DeFi') : kicker}</div><h1>{title}</h1></div>
         <div className="source-tools">
           <a className="source" href="#health" title={t('Nguồn và chất lượng dữ liệu')}>
