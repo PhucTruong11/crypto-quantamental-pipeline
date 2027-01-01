@@ -1,7 +1,7 @@
 -- [Block 1] Cấu hình bảng chỉ báo kỹ thuật ngày (Momentum, Trend, Volatility, Liquidity, Drawdown)
 {{ config(materialized='table', tags=['gold', 'daily']) }}
 
--- [Block 2] Tính các cửa sổ trượt 7d, 30d, 90d từ fact_price_daily theo từng mã
+-- [Block 2] Tính các cửa sổ trượt 7d, 30d, 90d theo đúng khoảng ngày lịch (RANGE INTERVAL, không dùng ROWS)
 with base as (
     select
         symbol, sector, bar_date, close, quote_asset_volume, pct_return_1d,
@@ -9,14 +9,42 @@ with base as (
         lag(close, 7) over (partition by symbol order by bar_date) as close_lag_7,
         lag(bar_date, 30) over (partition by symbol order by bar_date) as bar_date_lag_30,
         lag(close, 30) over (partition by symbol order by bar_date) as close_lag_30,
-        avg(cast(close as double)) over (partition by symbol order by bar_date rows between 6 preceding and current row) as raw_ma_7,
-        count(close) over (partition by symbol order by bar_date rows between 6 preceding and current row) as cnt_7,
-        avg(cast(close as double)) over (partition by symbol order by bar_date rows between 29 preceding and current row) as raw_ma_30,
-        count(close) over (partition by symbol order by bar_date rows between 29 preceding and current row) as cnt_30,
-        stddev_samp(pct_return_1d) over (partition by symbol order by bar_date rows between 29 preceding and current row) as ret_std_30d,
-        count(pct_return_1d) over (partition by symbol order by bar_date rows between 29 preceding and current row) as ret_cnt_30d,
-        avg(cast(quote_asset_volume as double)) over (partition by symbol order by bar_date rows between 29 preceding and current row) as raw_quote_vol_30d_avg,
-        max(cast(close as double)) over (partition by symbol order by bar_date rows between 89 preceding and current row) as max_close_90d,
+        avg(cast(close as double)) over (
+            partition by symbol order by bar_date
+            range between interval '6 days' preceding and current row
+        ) as raw_ma_7,
+        count(close) over (
+            partition by symbol order by bar_date
+            range between interval '6 days' preceding and current row
+        ) as cnt_7,
+        avg(cast(close as double)) over (
+            partition by symbol order by bar_date
+            range between interval '29 days' preceding and current row
+        ) as raw_ma_30,
+        count(close) over (
+            partition by symbol order by bar_date
+            range between interval '29 days' preceding and current row
+        ) as cnt_30,
+        stddev_samp(pct_return_1d) over (
+            partition by symbol order by bar_date
+            range between interval '29 days' preceding and current row
+        ) as ret_std_30d,
+        count(pct_return_1d) over (
+            partition by symbol order by bar_date
+            range between interval '29 days' preceding and current row
+        ) as ret_cnt_30d,
+        avg(cast(quote_asset_volume as double)) over (
+            partition by symbol order by bar_date
+            range between interval '29 days' preceding and current row
+        ) as raw_quote_vol_30d_avg,
+        max(cast(close as double)) over (
+            partition by symbol order by bar_date
+            range between interval '89 days' preceding and current row
+        ) as max_close_90d,
+        count(close) over (
+            partition by symbol order by bar_date
+            range between interval '89 days' preceding and current row
+        ) as cnt_90,
         row_number() over (partition by symbol order by bar_date) as bars_history_count
     from {{ ref('fact_price_daily') }}
 )
