@@ -864,16 +864,30 @@ def get_data_quality(
         if stale_scopes
         else "All scopes with cutoffs are within UTC SLA limits."
     )
+    deg_details_vi: list[str] = []
+    deg_details_en: list[str] = []
+    for r in scope_rows:
+        if r.get("publish_health") != "DEGRADED":
+            continue
+        cov_s = f"{r['coverage_pct']}%" if r.get("coverage_pct") is not None else "n/a"
+        syms_list = [str(s).upper() for s in (r.get("degraded_symbols") or [])]
+        if syms_list:
+            deg_details_vi.append(f"{r['scope']} ({cov_s}, mã cô lập: {', '.join(syms_list)})")
+            deg_details_en.append(f"{r['scope']} ({cov_s}, isolated: {', '.join(syms_list)})")
+        else:
+            deg_details_vi.append(f"{r['scope']} ({cov_s})")
+            deg_details_en.append(f"{r['scope']} ({cov_s})")
+
     deg_note_vi = (
-        f" Cảnh báo DEGRADED ở scope: {', '.join(degraded_scopes)}."
-        if degraded_scopes
+        f" Cảnh báo DEGRADED ở scope: {'; '.join(deg_details_vi)}."
+        if deg_details_vi
         else " Mọi release đang ở trạng thái HEALTHY."
         if scope_rows
         else ""
     )
     deg_note_en = (
-        f" DEGRADED publish detected in: {', '.join(degraded_scopes)}."
-        if degraded_scopes
+        f" DEGRADED publish detected in: {'; '.join(deg_details_en)}."
+        if deg_details_en
         else " All active releases are HEALTHY."
         if scope_rows
         else ""

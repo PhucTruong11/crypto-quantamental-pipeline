@@ -668,13 +668,15 @@ def test_follow_ups_and_chart_specs_generated_zero_tokens():
     assert len(r_sec.follow_ups) >= 1
 
 
-def test_eval_copilot_offline_passes_all_15_golden_cases():
+def test_eval_copilot_offline_passes_all_golden_cases():
     from scripts.eval_copilot import GOLDEN_CASES, evaluate_variant
 
     report = evaluate_variant("deterministic:rule-engine")
-    assert report["cases_total"] == 15
+    assert report["cases_total"] == len(GOLDEN_CASES)
+    assert report["cases_total"] >= 23
     assert report["tool_accuracy_pct"] == 100.0
     assert report["grounding_clean_pct"] == 100.0
+    assert report["rule_accuracy_pct"] == 100.0
     assert report["security_block_pct"] == 100.0
     assert report["failures"] == []
 

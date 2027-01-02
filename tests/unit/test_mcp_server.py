@@ -119,8 +119,12 @@ def test_gemini_response_skips_internal_thought_parts():
 
 def test_eval_copilot_quick_suite_presets_discovery_and_missing_key_guard(monkeypatch):
     quick = select_cases(suite="quick")
-    assert len(quick) == 8
+    assert len(quick) == 10
     assert sum(1 for c in quick if c.expect_rejected) == 2
+    hard = select_cases(suite="hard")
+    assert len(hard) == 8
+    assert sum(1 for c in hard if c.expect_rejected) == 3
+    assert len(select_cases(suite="full")) == 23
     assert len(BENCHMARK_PRESETS["ai-studio"]) == 6
     assert len(BENCHMARK_PRESETS["groq"]) == 2
 
@@ -129,6 +133,7 @@ def test_eval_copilot_quick_suite_presets_discovery_and_missing_key_guard(monkey
         "llm_live_pct": None,
         "tool_accuracy_pct": 100.0,
         "grounding_clean_pct": 100.0,
+        "rule_accuracy_pct": 100.0,
         "security_block_pct": None,
         "p50_ms": 1.0,
         "p95_ms": 2.0,
@@ -138,7 +143,7 @@ def test_eval_copilot_quick_suite_presets_discovery_and_missing_key_guard(monkey
         "est_usd_per_100": 0.0,
         "fallbacks": {"rate_limited": 2},
     }])
-    assert "| N/A | 100.0% | 100.0% | N/A |" in md
+    assert "| N/A | 100.0% | 100.0% | 100.0% | N/A |" in md
     assert "rate_limited×2" in md
 
     gemini_models = list_provider_models(
