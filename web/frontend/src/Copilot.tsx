@@ -344,7 +344,7 @@ function formatCell(val: unknown): string {
 
 function renderInlineMarkdown(text: string): ReactNode[] {
   const parts: ReactNode[] = []
-  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g
+  const re = /(\*\*[^*]+\*\*|`[^`]+`|<br\s*\/?>)/gi
   let last = 0
   let idx = 0
   for (const m of text.matchAll(re)) {
@@ -352,7 +352,8 @@ function renderInlineMarkdown(text: string): ReactNode[] {
     if (pos > last) parts.push(text.slice(last, pos))
     const tok = m[0]
     if (tok.startsWith('**')) parts.push(<strong key={idx++}>{tok.slice(2, -2)}</strong>)
-    else parts.push(<code key={idx++}>{tok.slice(1, -1)}</code>)
+    else if (tok.startsWith('`')) parts.push(<code key={idx++}>{tok.slice(1, -1)}</code>)
+    else parts.push(<br key={idx++}/>)
     last = pos + tok.length
   }
   if (last < text.length) parts.push(text.slice(last))

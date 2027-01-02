@@ -192,11 +192,24 @@ html .dialog:has(.copilot-shell.compare-mode) {
   border: 1px solid var(--line);
 }
 .copilot-md-table {
-  max-height: 220px;
+  max-height: 240px;
   overflow: auto;
   font-size: 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
+}
+.copilot-md-table table {
+  width: 100%;
+  table-layout: auto;
+}
+.copilot-md-table th,
+.copilot-md-table td {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+  padding: 6px 8px;
+  line-height: 1.4;
 }
 .copilot-charts {
   display: grid;
