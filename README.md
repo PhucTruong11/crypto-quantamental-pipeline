@@ -16,7 +16,7 @@ Một máy **Lightsail tại Mumbai** chạy Ubuntu 24.04, 2 vCPU, 4 GB RAM và 
 
 **Mốc so sánh trước tối ưu** · 11 lượt Hourly trên AWS ngày 01/01/2027 từ 13:05 đến 23:05 UTC đều thành công. [Số đo trước khi thay truy vấn](docs/reports/hourly-publish.md) ghi nhận p95 của task publish là 209,4 giây, của DAG là 407,0 giây.
 
-[Sơ đồ Excalidraw](#excalidraw) · [Runbook AWS](infra/aws/README.md) · [Kiểm chứng vận hành v0.0.2](docs/operations.md) · [Lịch 6 DAG](docs/airflow_orchestration_design.md) · [Kết quả nghiệm thu](HISTORY.md)
+[Sơ đồ Excalidraw](#excalidraw) · [Poster AWS](#aws-poster) · [WAP & ERD](#wap-erd) · [Cài đặt local](#cai-dat-local) · [Runbook AWS](infra/aws/README.md) · [Kiểm chứng vận hành v0.0.2](docs/operations.md) · [Lịch 6 DAG](docs/airflow_orchestration_design.md) · [Kết quả nghiệm thu](HISTORY.md)
 
 ## Tiến độ
 
@@ -58,7 +58,7 @@ Danh mục trong [seed](dbt/seeds/dim_asset_universe.csv) gồm Layer1, Layer2, 
 <a id="excalidraw"></a>
 ## Kiến trúc QuantVision · Excalidraw
 
-Chọn ảnh để phóng to. Để mở và chỉnh sửa từng khối hoặc đường nối, tải tệp `.excalidraw` hoặc ảnh PNG gốc tại [bộ 5 sơ đồ Excalidraw](docs/diagrams/excalidraw/README.md). Xem thêm [tuần tự công bố WAP & ERD](docs/diagrams/c4-suite/05-wap-sequence-and-erd.md).
+Chọn ảnh để phóng to. Để mở và chỉnh sửa từng khối hoặc đường nối, tải tệp `.excalidraw` hoặc ảnh PNG gốc tại [bộ 4 sơ đồ Excalidraw](docs/diagrams/excalidraw/README.md). Xem thêm [tuần tự công bố WAP & ERD](docs/diagrams/c4-suite/05-wap-sequence-and-erd.md).
 
 ### 01 · Hệ thống trên AWS Lightsail (Mumbai)
 
@@ -84,11 +84,318 @@ Vòng đời kiểm thử PR 5 job, triển khai SSH chọn lọc không cắt n
 
 [![04 CI/CD chọn lọc, Điều phối Airflow, Tự phục hồi v0.0.5 và S3 DR](docs/diagrams/excalidraw/04-cicd-resilience-preview.png)](docs/diagrams/excalidraw/04-cicd-resilience.png)
 
-### 05 · Kiến trúc chuyên sâu AI Harness v0.3 (`Multi-User BYOK · Grounding · MCP · Eval`)
+<a id="aws-poster"></a>
+## Kiến trúc AWS Lightsail (`v0.0.5 Live`)
 
-Bản đồ white-box chi tiết từng lớp của nhánh **Quant Copilot v0.3**: giao diện 1 ↔ 2–3 cửa sổ so sánh song song, kho key `sessionStorage`, lớp bảo vệ đa người dùng (anti-spoof XFF, `24/phút`, `tabId:slot`, `Semaphore(12)`), 4 cổng an toàn đóng chặt, bộ lập kế hoạch Hybrid + `ReleaseKeyedToolCache`, hậu kiểm số `verify_numeric_grounding`, 5 nhà cung cấp HTTPS chống SSRF, Local MCP `stdio` và bộ 23 ca đánh giá.
+Bản tổng quan hạ tầng chạy thật tại vùng **`ap-south-1` (Mumbai)** (`$24/mo` VM + `~$2/mo` S3 DR): `DuckDNS` + `Lightsail Firewall` + `Caddy Auto-TLS :443` (chặn `/metrics 403`), `GitHub Secrets` + `Selective SSH CD (deploy_remote.sh)`, 6 DAG UTC + Deribit, cổng `WAP` 3 trạng thái, sao lưu S3 `02:30 UTC` + diễn tập khôi phục Docker và cụm giám sát `<= 350 MiB`. Xem [cấu hình vận hành AWS](docs/deployment.md#aws-live).
 
-[![05 Kiến trúc chuyên sâu AI Harness v0.3 Multi-User BYOK](docs/diagrams/excalidraw/05-ai-harness-preview.png)](docs/diagrams/excalidraw/05-ai-harness.png)
+[![Kiến trúc AWS Lightsail v0.0.5](docs/diagrams/c4-suite/06-aws-cloud-hosting-architecture.png)](docs/diagrams/c4-suite/06-aws-cloud-hosting-architecture.svg)
+
+<a id="wap-erd"></a>
+## Công bố WAP, khôi phục & ERD (Mermaid)
+
+[Xem tài liệu chi tiết WAP và ERD](docs/diagrams/c4-suite/05-wap-sequence-and-erd.md)
+
+### Công bố một phiên bản dữ liệu
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant AF as Airflow DAG<br/>(publish_hourly / daily)
+    participant DUCK as DuckDB 2.0 Catalog<br/>(read-only, flock -s)
+    participant WAP as WAP Publisher CLI<br/>(src/load/wap.py · owner.env)
+    participant PG_ST as PostgreSQL · state.*<br/>(private, owner RW)
+    participant PG_SV as PostgreSQL · serving.*<br/>(15 RO views)
+    participant WEB as QuantVision<br/>(reader.env · REPEATABLE READ)
+
+    AF->>WAP: Run container (mode=publish, no /data/lake)
+    WAP->>DUCK: Acquire kernel flock --shared
+    WAP->>PG_ST: pg_try_advisory_lock("crypto_quant:serving_publish")
+    Note over WAP,PG_ST: Chống 2 lượt publish chạy đè nhau
+
+    WAP->>DUCK: Extract Gold + Ops marts (exact Decimal sums + SHA-256)
+    WAP->>PG_ST: SELECT state.p1a50_ingestion_watermark (197 series)
+    WAP->>PG_ST: Check monotonicity & release_id collision
+
+    alt Vi phạm đơn điệu hoặc trùng release_id khác checksum
+        WAP-->>AF: Raise StaleReleaseError / ReleaseCollisionError (exit != 0)
+        Note over PG_SV,WEB: serving_active_release giữ nguyên v1
+    else Hợp lệ -> Giai đoạn WRITE (STAGED)
+        WAP->>PG_ST: INSERT state.serving_releases (status='STAGED')
+        WAP->>PG_ST: COPY rows -> state.serving_* (gắn release_id=v2)
+
+        par Người dùng vẫn đọc bình thường trong lúc đang COPY
+            WEB->>PG_SV: BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY (5s)
+            PG_SV->>PG_ST: JOIN state.serving_active_release (vẫn trỏ v1)
+            PG_SV-->>WEB: 100% dữ liệu nhất quán của v1 (0 dòng STAGED)
+        end
+
+        Note over WAP,PG_ST: Giai đoạn AUDIT (2-way parity & cross-table)
+        WAP->>PG_ST: So khớp row_count, exact Decimal SUM, aligned as_of_dt, no future
+
+        alt Audit thất bại hoặc lỗi kết nối giữa chừng
+            WAP->>PG_ST: UPDATE state.serving_releases SET status='FAILED', error_message=...
+            WAP-->>AF: Raise AuditFailedError (exit != 0)
+            Note over PG_SV,WEB: Reader không thấy lỗi, tiếp tục đọc 100% v1
+        else 100% Audit đạt -> Giai đoạn PUBLISH (1 Transaction)
+            rect rgb(236, 253, 245)
+                WAP->>PG_ST: BEGIN TX
+                WAP->>PG_ST: UPDATE serving_releases SET status='PUBLISHED', published_seq=nextval(...)
+                WAP->>PG_ST: UPSERT serving_active_release (scope -> v2)
+                WAP->>PG_ST: INSERT serving_release_events (action='PUBLISH', v1 -> v2)
+                WAP->>PG_ST: COMMIT TX
+            end
+            WAP->>PG_ST: Prune old releases (--keep-releases 5, ON DELETE CASCADE)
+            WEB->>PG_SV: Request mới -> JOIN serving_active_release (trỏ v2)
+            PG_SV-->>WEB: 100% dữ liệu nhất quán của v2 (0 mixed dates)
+        end
+    end
+
+    WAP->>PG_ST: pg_advisory_unlock("crypto_quant:serving_publish")
+    WAP->>DUCK: Release flock --shared
+```
+
+### Quay lại phiên bản trước
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant OP as Operator CLI<br/>(src.load.cli rollback)
+    participant PG_ST as PostgreSQL · state.*<br/>(owner.env)
+    participant PG_SV as PostgreSQL · serving.*<br/>(15 RO views)
+    participant WEB as QuantVision<br/>(reader.env)
+
+    OP->>PG_ST: pg_try_advisory_lock("crypto_quant:serving_publish")
+    OP->>PG_ST: Tìm bản PUBLISHED gần nhất trước v2 (vd: v1 trong keep-5)
+    OP->>PG_ST: Kiểm tra backing tables của v1 còn nguyên đủ dòng
+
+    rect rgb(255, 245, 245)
+        OP->>PG_ST: BEGIN TX
+        OP->>PG_ST: UPDATE serving_active_release SET release_id=v1
+        OP->>PG_ST: UPDATE serving_releases SET status='ROLLED_BACK' WHERE release_id=v2
+        OP->>PG_ST: INSERT serving_release_events (action='ROLLBACK', v2 -> v1, reason)
+        OP->>PG_ST: COMMIT TX (< 1 giây · 0 re-ingest · 0 dbt rebuild)
+    end
+
+    OP->>PG_ST: pg_advisory_unlock(...)
+    WEB->>PG_SV: Next GET /api/dashboard (sau cache 60s hoặc restart)
+    PG_SV-->>WEB: Quay lại 100% bản v1 sạch
+```
+
+### Các bảng Gold và Ops trên DuckDB
+
+```mermaid
+erDiagram
+    dim_asset {
+        text symbol PK
+        text sector
+        boolean is_active
+        text okx_inst_id
+        text defillama_slug
+        date listing_date_utc
+    }
+
+    dim_time_spine_1h {
+        timestamptz bar_ts PK
+        date bar_date
+        text session_bucket
+    }
+
+    fact_price_1h {
+        text symbol PK,FK
+        timestamptz bar_ts PK,FK
+        decimal close
+        decimal quote_asset_volume
+        double pct_return_1h
+    }
+
+    feature_orderflow_1h {
+        text symbol PK,FK
+        timestamptz bar_ts PK,FK
+        text session_bucket
+        boolean is_missing
+        double taker_buy_ratio
+        decimal net_taker_flow_usd
+        double vol_zscore_24h
+    }
+
+    asset_baseline_7d {
+        text symbol PK,FK
+        timestamptz as_of_bar_ts
+        int bars_available_7d
+        text baseline_status
+        double avg_vol_5m_usd
+        double hourly_ret_std_7d
+    }
+
+    fact_price_daily {
+        text symbol PK,FK
+        date bar_date PK
+        decimal close
+        decimal okx_close
+        double okx_close_diff_pct
+        boolean has_okx_reconciliation
+    }
+
+    feature_technical_daily {
+        text symbol PK,FK
+        date bar_date PK
+        double ret_7d
+        double ret_30d
+        double ma_7
+        double ma_30
+        double vol_30d_ann
+        double drawdown_90d
+    }
+
+    fact_protocol_fundamental {
+        text symbol PK,FK
+        date snapshot_dt PK
+        decimal tvl_usd
+        decimal fees_30d_usd
+        decimal revenue_30d_usd
+        double fee_tvl_ann
+        text fundamental_tier
+    }
+
+    fact_defillama_history {
+        text symbol PK,FK
+        date metric_date PK
+        decimal tvl_usd
+        decimal fees_30d_usd
+        decimal revenue_30d_usd
+        text tvl_status
+    }
+
+    fact_sector_correlation {
+        text symbol PK,FK
+        date as_of_dt PK
+        int pair_days_30d
+        double corr_vs_btc_30d
+        double beta_vs_btc_30d
+        double residual_return_30d
+    }
+
+    screener_score {
+        text symbol PK,FK
+        date as_of_dt PK
+        text sector
+        text ranking_status
+        int sector_rank
+        double composite_score_weighted
+        double data_completeness
+        int fundamental_age_days
+    }
+
+    insight_sector {
+        text sector PK
+        date as_of_dt PK
+        int asset_count
+        int ranked_count
+        decimal total_tvl_usd
+        double avg_ret_30d
+        double asia_avg_taker_buy_7d
+    }
+
+    fact_sector_corr_matrix {
+        text sector_a PK
+        text sector_b PK
+        date as_of_dt PK
+        double sector_corr_30d
+    }
+
+    ops_symbol_freshness {
+        text dataset PK
+        text symbol PK,FK
+        boolean is_configured
+        int lag_hours
+        text freshness_status
+    }
+
+    dim_asset ||--o{ fact_price_1h : "1:N hourly"
+    dim_time_spine_1h ||--o{ fact_price_1h : "aligns UTC"
+    dim_asset ||--o{ feature_orderflow_1h : "1:N flow"
+    dim_time_spine_1h ||--o{ feature_orderflow_1h : "gap spine"
+    dim_asset ||--|| asset_baseline_7d : "latest 168h"
+    dim_asset ||--o{ fact_price_daily : "1:N daily"
+    dim_asset ||--o{ feature_technical_daily : "1:N tech"
+    dim_asset ||--o{ fact_protocol_fundamental : "1:N live snap"
+    dim_asset ||--o{ fact_defillama_history : "1:N 90d hist"
+    dim_asset ||--o{ fact_sector_correlation : "BTC beta"
+    dim_asset ||--o{ screener_score : "6-factor OBT"
+    dim_asset ||--o{ ops_symbol_freshness : "4 datasets x 50"
+    insight_sector ||--o{ screener_score : "sector rollup"
+    insight_sector ||--o{ fact_sector_corr_matrix : "5x5 cross-sector"
+```
+
+### Quản lý phiên bản Serving trên PostgreSQL
+
+```mermaid
+erDiagram
+    state_serving_releases {
+        text release_id PK
+        text scope "hourly | daily | history | ops"
+        timestamptz as_of_utc
+        text status "STAGED | PUBLISHED | FAILED | ROLLED_BACK"
+        text checksum_sha256
+        text source_hourly_release_id FK
+        jsonb row_counts
+        jsonb audit_report
+        bigint published_seq
+    }
+
+    state_serving_active_release {
+        text scope PK "hourly | daily | history | ops"
+        text release_id FK
+        timestamptz updated_at
+    }
+
+    state_serving_release_events {
+        bigserial event_id PK
+        text scope
+        text action "PUBLISH | ROLLBACK"
+        text from_release_id FK
+        text to_release_id FK
+        text reason
+        timestamptz recorded_at
+    }
+
+    state_hourly_backing_3_tables {
+        text release_id PK,FK "ON DELETE CASCADE"
+        text symbol PK
+        timestamptz bar_ts PK "price_1h, orderflow_1h, baseline_7d"
+    }
+
+    state_daily_backing_8_tables {
+        text release_id PK,FK "ON DELETE CASCADE"
+        text symbol_or_sector PK
+        date bar_or_as_of_dt PK "price, tech, fund, corr, screener, sector, flow_daily"
+    }
+
+    state_history_backing {
+        text release_id PK,FK
+        text symbol PK
+        date metric_date PK
+    }
+
+    state_ops_backing_2_tables {
+        text release_id PK,FK "ON DELETE CASCADE"
+        text dataset_and_symbol PK "pipeline_health (200), ops_quality_summary (1)"
+    }
+
+    serving_public_15_views {
+        text view_name "SELECT-only for crypto_quant_reader"
+        text security_model "Owned by crypto_quant_owner -> hides state.*"
+    }
+
+    state_serving_releases ||--o| state_serving_active_release : "active pointer (1 per scope)"
+    state_serving_releases ||--o{ state_serving_release_events : "audit trail"
+    state_serving_releases ||--o{ state_hourly_backing_3_tables : "hourly scope"
+    state_serving_releases ||--o{ state_daily_backing_8_tables : "daily scope"
+    state_serving_releases ||--o{ state_history_backing : "history scope"
+    state_serving_releases ||--o{ state_ops_backing_2_tables : "ops scope"
+    state_serving_active_release ||--o{ serving_public_15_views : "JOIN (scope, release_id)"
+```
 
 ### Trách nhiệm từng lớp
 
@@ -132,13 +439,67 @@ Dùng [hợp đồng dữ liệu chung](docs/ai_ml_harness.md#shared-contract) �
 | Lên kế hoạch triển khai Gold, Freshness & Tests | [Kế hoạch & code mẫu Gold/Freshness](docs/dbt/gold-plan.md) · [Chi tiết Silver](docs/dbt_medallion_design.md) |
 | Kiểm thử hoặc chạy Docker local | [Test và CI](docs/deployment.md#github-và-ci) · [Runbook Docker](docs/docker-local.md) · [Hợp đồng shared platform](AGENTS.md) |
 
-Bộ test offline tự tạo dữ liệu và DuckDB trong thư mục tạm. Từ root repo, sau khi cài [dependencies kiểm thử](requirements-ci.txt) vào môi trường Python 3.13 của project, chạy:
+<a id="cai-dat-local"></a>
+## Cài đặt & chạy bản local
+
+**Yêu cầu môi trường:** Git, **Python 3.13**, **Node.js 24** (nếu chạy giao diện QuantVision), và **Docker** (tùy chọn cho PostgreSQL 16 Serving, Airflow hoặc Redpanda).
+
+### 1. Clone repo và tạo cấu hình môi trường
 
 ```powershell
-.local/ci-venv/Scripts/python.exe -m pytest -q
+git clone https://github.com/PhucTruong11/crypto-quantamental-pipeline.git
+cd crypto-quantamental-pipeline
+Copy-Item .env.example .env
 ```
 
-Để kiểm tra dữ liệu đã công bố, xem [QuantVision Serving](web/README.md#đọc-bản-đã-công-bố). Bản preview phải được xuất riêng. [Mục lục tài liệu](docs/README.md) · [Lịch sử triển khai](HISTORY.md) · [MIT License](LICENSE)
+*(Trên Linux/macOS dùng `cp .env.example .env`.)*
+
+### 2. Cài Python virtualenv và chạy bộ test offline
+
+Bộ test offline tự tạo fixture dữ liệu và DuckDB trong thư mục tạm, không cần Docker hay PostgreSQL:
+
+```powershell
+python -m venv .local/ci-venv
+.\.local\ci-venv\Scripts\python.exe -m pip install -r requirements-ci.txt -r web/backend/requirements.txt
+.\.local\ci-venv\Scripts\python.exe -m pytest -q
+```
+
+*(Trên Linux/macOS thay `.\.local\ci-venv\Scripts\python.exe` bằng `.local/ci-venv/bin/python`.)*
+
+### 3. Chạy QuantVision Web ở chế độ xem thử (`preview`)
+
+Web cần bản sao Parquet tại `.local/dashboard-preview/current`. Nếu đã có file DuckDB Gold, xuất bản preview trước:
+
+```powershell
+.\.local\ci-venv\Scripts\python.exe -m dashboard.preview --duckdb .local/duckdb/crypto_quant_gold.duckdb --out .local/dashboard-preview
+```
+
+Build frontend và mở FastAPI trên cổng `3000`:
+
+```powershell
+npm --prefix web/frontend ci
+npm --prefix web/frontend run build
+$env:DASHBOARD_SOURCE = "preview"
+.\.local\ci-venv\Scripts\python.exe -m uvicorn web.backend.main:app --host 127.0.0.1 --port 3000
+```
+
+Mở trình duyệt tại `http://127.0.0.1:3000`. Khi phát triển frontend, chạy Uvicorn ở cổng `8000` và mở Vite ở terminal thứ hai (`npm --prefix web/frontend run dev` → `http://127.0.0.1:5173`).
+
+### 4. Chạy bằng Docker (Preview, Serving PostgreSQL & Pipeline)
+
+- **Web Preview độc lập (cổng `3000`, giới hạn `384 MiB / 0.5 CPU`):**
+  ```powershell
+  docker compose -f web/compose.yaml up --build -d --wait web
+  # Dừng dịch vụ (không dùng down -v):
+  docker compose -f web/compose.yaml stop web
+  ```
+- **Web Serving đọc PostgreSQL 16 (cổng `3001`, cần mạng Docker `laplaptech-lab` và `.local/reader.env`):**
+  ```powershell
+  docker compose -f web/compose.yaml --profile serving up -d --build --no-deps --wait web-serving
+  ```
+- **Pipeline batch, dbt, Airflow và Kafka P5-D (tùy chọn):** Xem hướng dẫn đầy đủ về role PostgreSQL, bind mount `.local/` và profile trong [Runbook Docker local](docs/docker-local.md) và [QuantVision Web](web/README.md).
+
+[Mục lục tài liệu](docs/README.md) · [Lịch sử triển khai](HISTORY.md) · [MIT License](LICENSE)
 
 ### Hướng dẫn cho agent
 

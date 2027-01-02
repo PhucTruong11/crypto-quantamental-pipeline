@@ -1,8 +1,8 @@
 # System Architecture Diagrams — Crypto & DeFi Quantamental Platform
 
-**[QuantVision · Bộ 5 bản đồ Excalidraw vẽ tay](excalidraw/README.md)** · [01 Hệ thống Lightsail](excalidraw/01-system.png) · [02 Luồng dữ liệu](excalidraw/02-flows.png) · [03 AI Harness & ML](excalidraw/03-ai-ml.png) · [04 CI/CD, Resilience & S3 DR](excalidraw/04-cicd-resilience.png) · [05 AI Harness v0.3 Chuyên sâu](excalidraw/05-ai-harness.png)
+**[QuantVision · Bộ 4 bản đồ Excalidraw vẽ tay](excalidraw/README.md)** · [01 Hệ thống Lightsail](excalidraw/01-system.png) · [02 Luồng dữ liệu](excalidraw/02-flows.png) · [03 AI Harness & ML](excalidraw/03-ai-ml.png) · [04 CI/CD, Resilience & S3 DR](excalidraw/04-cicd-resilience.png)
 
-**[AWS v0.0.1 · Sơ đồ triển khai thực tế](aws-v0.0.1.svg)** · [Giải thích các luồng](../deployment.md#aws-live). Poster C4 `06` phản ánh hiện trạng AWS Lightsail Mumbai `v0.0.5`; kiến trúc **AI Harness v0.3** và **ML Platform v0.2** được trình bày tại [Excalidraw 05 (AI Harness)](excalidraw/05-ai-harness.png) và [Excalidraw 03 (AI + ML)](excalidraw/03-ai-ml.png).
+**[AWS v0.0.1 · Sơ đồ triển khai thực tế](aws-v0.0.1.svg)** · [Giải thích các luồng](../deployment.md#aws-live). Poster C4 `06` phản ánh hiện trạng AWS Lightsail Mumbai `v0.0.5`; kiến trúc **AI Harness v0.3** và **ML Platform v0.2** được trình bày tại [Excalidraw 03 (AI + ML)](excalidraw/03-ai-ml.png).
 
 [![QuantVision trên Lightsail](aws-v0.0.1.svg)](aws-v0.0.1.svg)
 

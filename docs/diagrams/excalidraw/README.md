@@ -1,4 +1,4 @@
-# QuantVision · Bộ 5 bản đồ kiến trúc Excalidraw
+# QuantVision · Bộ 4 bản đồ kiến trúc Excalidraw
 
 [Về dự án](../../../README.md) · [Tổng mục lục sơ đồ](../README.md) · [Bộ C4](../c4-suite/README.md)
 
@@ -60,19 +60,6 @@ Mô tả trọn vẹn vòng đời CI/CD, điều phối runtime, tự phục h�
 [![04 CI/CD chọn lọc, Điều phối Airflow, Tự phục hồi v0.0.5 và S3 DR](04-cicd-resilience-preview.png)](04-cicd-resilience.png)
 
 [Workflow Deploy AWS](../../../.github/workflows/deploy-aws.yml) · [Script Deploy Remote](../../../infra/aws/deploy_remote.sh) · [Vận hành](../../operations.md)
-
-## 05 · Kiến trúc chuyên sâu AI Harness v0.3 (Multi-User BYOK · Grounding · MCP · Eval)
-
-[PNG gốc · 13 485 × 10 124](05-ai-harness.png) · [Tệp Excalidraw](05-ai-harness.excalidraw)
-
-Bản đồ white-box tách riêng hoàn toàn cho nhánh **Quant Copilot v0.3 (`dev-ai-harness` · đã kiểm chứng cục bộ)** với **411 thành phần, 20 biểu tượng công nghệ, 64 luồng đánh mã (`U · S · H · T · L · M · E`)**:
-- **Trái (`Client UI · Caddy Edge · Fail-Closed Safety`):** Chế độ `1 cửa sổ (760px)` ↔ `So sánh 2–3 cửa sổ song song (1340px)` qua `Promise.allSettled`, kho key chỉ nằm ở `sessionStorage` (`X-LLM-Api-Key`), Caddy `:443` + bộ phân giải IP chống giả mạo XFF (`_is_trusted_proxy`), giới hạn `24 req/phút` + `tabId:slot` chống xung đột `409` sau NAT, `BoundedSemaphore(12) → 503` bảo vệ RAM Lightsail 4 GB và **4 cổng an toàn đóng chặt (`safety.py`)**: Unicode NFKC/ZWJ, ẩn secret, chặn SQLi/prompt injection và **cổng chặn mã ngoài danh mục `0 ms / 0 token`**.
-- **Giữa (`Orchestrator · 6 Read-Only Tools · Grounding`):** `HarnessSnapshot` đọc 15 view `serving.*` trong 1 giao dịch `REPEATABLE READ 5s`, bộ lập kế hoạch kết hợp (`Deterministic` + `BYOK Call 1` + **Hybrid Tool Completion `budget<=4`** + Pydantic Allowlist), **6 công cụ Python chỉ đọc** + `ReleaseKeyedToolCache` (tự hủy khi WAP đổi release; `get_data_quality` luôn bỏ qua cache), `TOOL_EVIDENCE` → `Call 2` (bỏ phần `thought`) → máy trạng thái **Graceful Fallback** → hậu kiểm số **`verify_numeric_grounding`** (hiểu số Việt Nam `\$1.600`, `5m`, ngày tháng) → 4 chế độ trả về (`llm_grounded` · `deterministic` · `fallback_det` · `rejected`).
-- **Phải (`5 BYOK APIs · Local MCP · 23-Case Eval`):** Adapter chống SSRF khóa cứng 5 host HTTPS (`Google AI Studio`, `Groq Cloud`, `OpenAI`, `xAI`, `OpenRouter`) kèm ánh xạ lỗi dễ hiểu; **Local Read-Only MCP Server (`scripts/mcp_server.py`)** qua `JSON-RPC 2.0 stdio` tái sử dụng trực tiếp 6 tool; và bộ **23 ca đánh giá (`scripts/eval_copilot.py` — `quick / hard / full`)** + Prometheus `/metrics` nội bộ.
-
-[![05 Kiến trúc chuyên sâu AI Harness v0.3 Multi-User BYOK](05-ai-harness-preview.png)](05-ai-harness.png)
-
-[Thiết kế AI & ML](../../ai_ml_harness.md) · *(mã nguồn nhánh `dev-ai-harness`: `web/backend/harness/{engine,providers,safety,tools}.py`, `scripts/mcp_server.py`, `scripts/eval_copilot.py`)*
 
 ---
 
