@@ -669,7 +669,7 @@ def test_follow_ups_and_chart_specs_generated_zero_tokens():
 
 
 def test_eval_copilot_offline_passes_all_15_golden_cases():
-    from scripts.eval_copilot import evaluate_variant
+    from scripts.eval_copilot import GOLDEN_CASES, evaluate_variant
 
     report = evaluate_variant("deterministic:rule-engine")
     assert report["cases_total"] == 15
@@ -677,3 +677,36 @@ def test_eval_copilot_offline_passes_all_15_golden_cases():
     assert report["grounding_clean_pct"] == 100.0
     assert report["security_block_pct"] == 100.0
     assert report["failures"] == []
+
+    # Regression: verify BYOK LLM path serializes build_eval_snapshot() dates/datetimes cleanly.
+    demo_key = "gsk" + "_evalserialtest123456"
+    calls = [0]
+
+    def fake_transport(url, headers, body, timeout_s):
+        calls[0] += 1
+        if calls[0] % 2 == 1:
+            return 200, json.dumps({
+                "choices": [{
+                    "message": {
+                        "content": None,
+                        "tool_calls": [{"function": {"name": "explain_screener_score", "arguments": '{"symbol":"BTC"}'}}],
+                    },
+                    "finish_reason": "tool_calls",
+                }],
+                "usage": {"prompt_tokens": 500, "completion_tokens": 30},
+            }).encode("utf-8")
+        return 200, json.dumps({
+            "choices": [{"message": {"content": "BTC đủ 6/6 nhân tố (RANKED)."}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 450, "completion_tokens": 25},
+        }).encode("utf-8")
+
+    live_sim = evaluate_variant(
+        "groq:openai/gpt-oss-20b",
+        provider="groq",
+        model="openai/gpt-oss-20b",
+        api_key=demo_key,
+        cases=GOLDEN_CASES[:1],
+        transport=fake_transport,
+    )
+    assert live_sim["tool_accuracy_pct"] == 100.0
+    assert live_sim["total_tokens"] == 1005

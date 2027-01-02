@@ -14,8 +14,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 import os
 import sys
+from time import sleep
 from typing import Any
 
+from dashboard import data as dashboard_data
 from web.backend.harness import CopilotRequest, QuantCopilotEngine, build_snapshot_from_payload
 from web.backend.tests.preview import full_preview_data
 
@@ -73,7 +75,7 @@ GOLDEN_CASES: tuple[GoldenCase, ...] = (
 
 def build_eval_snapshot():
     """Create a deterministic 50-asset fixture enriched with Serving cutoffs & DEGRADED hourly health."""
-    raw = full_preview_data()
+    raw = {key: dashboard_data.records(rows) for key, rows in full_preview_data().items()}
     raw["preview"] = False
     raw["release"] = "2026-12-29"
     raw["cutoffs"] = {
@@ -107,9 +109,12 @@ def evaluate_variant(
     model: str | None = None,
     api_key: str | None = None,
     cases: tuple[GoldenCase, ...] = GOLDEN_CASES,
+    delay_seconds: float = 0.0,
+    verbose: bool = False,
+    transport=None,
 ) -> dict[str, Any]:
     snap = build_eval_snapshot()
-    engine = QuantCopilotEngine()
+    engine = QuantCopilotEngine(transport=transport)
     now_utc = datetime(2026, 12, 29, 23, 30, tzinfo=UTC)
 
     data_cases = [c for c in cases if not c.expect_rejected]
@@ -122,7 +127,7 @@ def evaluate_variant(
     comp_tok = 0
     failures: list[str] = []
 
-    for case in cases:
+    for idx, case in enumerate(cases, start=1):
         req = CopilotRequest(question=case.question, symbol=case.symbol, language=case.language)  # type: ignore[arg-type]
         resp = engine.ask(req, snap, api_key=api_key, provider=provider, model=model, now_utc=now_utc)
         latencies.append(resp.latency_ms)
@@ -145,6 +150,17 @@ def evaluate_variant(
                 grounding_clean += 1
             else:
                 failures.append(f"{case.case_id}: flagged UNGROUNDED_NUMBER_CHECK")
+
+        if verbose:
+            tok = resp.token_usage.get("total_tokens", 0)
+            print(
+                f"[{label}] {idx}/{len(cases)} {case.case_id} mode={resp.mode} "
+                f"tools={[tc.tool_name for tc in resp.tool_calls]} {resp.latency_ms:.0f}ms {tok}tok",
+                file=sys.stderr,
+                flush=True,
+            )
+        if delay_seconds > 0 and api_key and idx < len(cases):
+            sleep(delay_seconds)
 
     latencies.sort()
     p50 = latencies[len(latencies) // 2] if latencies else 0.0
@@ -192,11 +208,24 @@ def main(argv: list[str] | None = None) -> int:
         metavar="PROVIDER:MODEL",
         help="Live BYOK A/B variants, e.g. groq:openai/gpt-oss-20b groq:openai/gpt-oss-120b",
     )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=3.0,
+        help="Pause in seconds between live API cases to stay under free-tier TPM limits (default: 3.0).",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=0,
+        help="Optional cap on number of golden cases to execute (0 = all 15 cases).",
+    )
     args = parser.parse_args(argv)
 
+    selected_cases = GOLDEN_CASES[: args.limit] if args.limit and args.limit > 0 else GOLDEN_CASES
     results: list[dict[str, Any]] = []
     if args.offline or not args.compare:
-        results.append(evaluate_variant("deterministic:rule-engine"))
+        results.append(evaluate_variant("deterministic:rule-engine", cases=selected_cases))
 
     for spec in args.compare or []:
         if ":" not in spec:
@@ -208,7 +237,17 @@ def main(argv: list[str] | None = None) -> int:
         if not key:
             print(f"Skipping {spec}: environment variable {env_var or 'API_KEY'} is not set.", file=sys.stderr)
             continue
-        results.append(evaluate_variant(spec, provider=prov, model=model, api_key=key))
+        results.append(
+            evaluate_variant(
+                spec,
+                provider=prov,
+                model=model,
+                api_key=key,
+                cases=selected_cases,
+                delay_seconds=max(0.0, args.delay),
+                verbose=True,
+            )
+        )
 
     print(format_markdown_report(results))
     failed = [f for r in results for f in r["failures"]]

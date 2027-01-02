@@ -477,7 +477,7 @@ def _compact_evidence_for_llm(evidence: list[ToolOutput]) -> str:
         if out.tool_name in ("explain_screener_score", "get_metric_definition", "get_data_quality") and out.rows:
             item["rows"] = out.rows[:6]
         compact.append(item)
-    return json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(compact, ensure_ascii=False, separators=(",", ":"), default=str)
 
 
 def _deterministic_answer(evidence: list[ToolOutput], language: str) -> str:
