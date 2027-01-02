@@ -97,9 +97,9 @@ export const BYOK_STORAGE_KEY = 'quantvision.copilot.byok'
 
 const DEFAULT_PROVIDERS: CopilotProvider[] = [
   {id: 'gemini', label: 'Google AI Studio (Gemini API)', default_model: 'gemini-2.5-flash-lite',
-    models: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemma-4-31b-it', 'gemma-4-26b-a4b-it', 'gemini-2.0-flash']},
+    models: ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-4-helium', 'gemma-4-26b-a4b-it', 'gemma-4-31b-it']},
   {id: 'groq', label: 'Groq Cloud (OpenAI-compatible)', default_model: 'openai/gpt-oss-20b',
-    models: ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'qwen/qwen3.8-27b', 'moonshotai/kimi-k2-instruct-0905']},
+    models: ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-120b']},
   {id: 'xai', label: 'xAI Grok API', default_model: 'grok-3-mini', models: ['grok-3-mini', 'grok-3']},
   {id: 'openrouter', label: 'OpenRouter', default_model: 'google/gemini-2.5-flash-lite',
     models: ['google/gemini-2.5-flash-lite', 'meta-llama/llama-3.3-70b-instruct:free']},

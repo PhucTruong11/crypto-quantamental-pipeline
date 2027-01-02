@@ -39,16 +39,16 @@ from web.backend.tests.preview import full_preview_data
 EST_PRICE_PER_1M: dict[str, tuple[float, float]] = {
     "openai/gpt-oss-20b": (0.17, 0.36),
     "openai/gpt-oss-120b": (0.33, 0.71),
-    "llama-3.1-8b-instant": (0.05, 0.08),
-    "llama-3.3-70b-versatile": (0.59, 0.79),
     "qwen/qwen3.8-27b": (0.80, 4.00),
-    "moonshotai/kimi-k2-instruct-0905": (1.00, 3.00),
     "gemini-2.5-flash-lite": (0.10, 0.40),
+    "gemini-3.1-flash-lite": (0.10, 0.40),
+    "gemini-3.5-flash-lite": (0.10, 0.40),
     "gemini-2.5-flash": (0.30, 2.50),
-    "gemini-2.5-pro": (1.25, 10.00),
-    "gemini-2.0-flash": (0.10, 0.40),
-    "gemma-4-31b-it": (0.00, 0.00),
+    "gemini-3.5-flash": (0.30, 2.50),
+    "gemini-3.8-flash": (0.30, 2.50),
+    "gemini-4-helium": (0.30, 2.50),
     "gemma-4-26b-a4b-it": (0.00, 0.00),
+    "gemma-4-31b-it": (0.00, 0.00),
     "gpt-4.1-mini": (0.40, 1.60),
     "gpt-4o-mini": (0.15, 0.60),
     "grok-3-mini": (0.30, 0.50),
@@ -67,23 +67,25 @@ MODEL_LIST_ENDPOINTS: dict[str, str] = {
     "groq": "https://api.groq.com/openai/v1/models",
 }
 
+_GEMINI_NON_CHAT_TOKENS = (
+    "embedding", "imagen", "veo", "tts", "aqa", "robotics",
+    "image", "transcribe", "lyria", "nano-banana", "computer-use", "deep-research", "antigravity",
+)
 _GROQ_NON_CHAT_TOKENS = ("whisper", "tts", "orpheus", "guard", "safeguard", "embed")
 
+# Curated light-to-mid models only (excludes heavy frontier Pro/Carbon/Neon & non-chat media models).
 BENCHMARK_PRESETS: dict[str, tuple[str, ...]] = {
     "ai-studio": (
         "gemini:gemini-2.5-flash-lite",
+        "gemini:gemini-3.5-flash-lite",
         "gemini:gemini-2.5-flash",
-        "gemini:gemini-2.5-pro",
-        "gemini:gemma-4-31b-it",
+        "gemini:gemini-3.5-flash",
         "gemini:gemma-4-26b-a4b-it",
+        "gemini:gemma-4-31b-it",
     ),
     "groq": (
         "groq:openai/gpt-oss-20b",
-        "groq:openai/gpt-oss-120b",
-        "groq:llama-3.1-8b-instant",
-        "groq:llama-3.3-70b-versatile",
         "groq:qwen/qwen3.8-27b",
-        "groq:moonshotai/kimi-k2-instruct-0905",
     ),
 }
 BENCHMARK_PRESETS["all"] = BENCHMARK_PRESETS["ai-studio"] + BENCHMARK_PRESETS["groq"]
@@ -173,7 +175,7 @@ def list_provider_models(
                 continue
             raw_name = str(item.get("name") or "")
             model_id = raw_name.removeprefix("models/")
-            if not model_id or any(skip in model_id.lower() for skip in ("embedding", "imagen", "veo", "tts", "aqa", "robotics")):
+            if not model_id or any(skip in model_id.lower() for skip in _GEMINI_NON_CHAT_TOKENS):
                 continue
             specs.append(f"gemini:{model_id}")
     else:

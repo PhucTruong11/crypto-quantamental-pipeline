@@ -27,11 +27,12 @@ ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
         "default_model": "gemini-2.5-flash-lite",
         "models": [
             "gemini-2.5-flash-lite",
+            "gemini-3.5-flash-lite",
             "gemini-2.5-flash",
-            "gemini-2.5-pro",
-            "gemma-4-31b-it",
+            "gemini-3.5-flash",
+            "gemini-4-helium",
             "gemma-4-26b-a4b-it",
-            "gemini-2.0-flash",
+            "gemma-4-31b-it",
         ],
     },
     "groq": {
@@ -41,11 +42,8 @@ ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
         "default_model": "openai/gpt-oss-20b",
         "models": [
             "openai/gpt-oss-20b",
-            "openai/gpt-oss-120b",
-            "llama-3.1-8b-instant",
-            "llama-3.3-70b-versatile",
             "qwen/qwen3.8-27b",
-            "moonshotai/kimi-k2-instruct-0905",
+            "openai/gpt-oss-120b",
         ],
     },
     "xai": {
