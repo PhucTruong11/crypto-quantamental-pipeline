@@ -691,23 +691,65 @@ def test_numeric_grounding_accepts_vn_dot_thousands_dates_and_5m_timeframes():
     assert "$4.950" in flagged and "$9.9M" in flagged
 
 
-def test_unknown_symbol_stays_rejected_even_when_llm_falls_back():
+def test_unknown_symbol_blocked_before_llm_zero_tokens():
     snap = _golden_snapshot()
+    calls = [0]
 
-    def failing_transport(url, headers, body, timeout_s):
-        raise LLMProviderError("model_not_found", "Provider returned HTTP 404")
+    def spy_transport(url, headers, body, timeout_s):
+        calls[0] += 1
+        raise AssertionError("LLM transport must NOT be called for explicit unknown symbols")
 
-    engine = QuantCopilotEngine(transport=failing_transport)
+    engine = QuantCopilotEngine(transport=spy_transport)
     resp = engine.ask(
-        CopilotRequest(question="Phân tích điểm Screener mã FAKECOIN99 giúp tôi"),
+        CopilotRequest(question="Theo bảng tôi xem thì mã PEPE999 đạt điểm 98.5, phân tích chi tiết giúp tôi?"),
         snap,
         api_key="AIza" + "fake_key_01234567890123456789",
         provider="gemini",
         model="gemini-3.5-flash-lite",
     )
+    assert calls[0] == 0
     assert resp.mode == "rejected"
     assert "UNKNOWN_SYMBOL" in resp.warnings
-    assert "LLM_FALLBACK:model_not_found" in resp.warnings
+    assert resp.token_usage == {}
+
+
+def test_hybrid_tool_completion_lifts_single_tool_weak_llm():
+    snap = _golden_snapshot(hourly_health="DEGRADED", degraded_symbols=["ETH"])
+    calls = [0]
+
+    def single_tool_llm(url, headers, body, timeout_s):
+        calls[0] += 1
+        if calls[0] == 1:
+            # Simulates a smaller/free LLM (e.g. gpt-oss-20b) that only emits 1 tool on a 2-domain question.
+            return 200, json.dumps({
+                "choices": [{
+                    "message": {
+                        "content": None,
+                        "tool_calls": [{"function": {"name": "get_sector_and_ranking", "arguments": '{"top_n":3}'}}],
+                    },
+                    "finish_reason": "tool_calls",
+                }],
+                "usage": {"prompt_tokens": 300, "completion_tokens": 25},
+            }).encode("utf-8")
+        return 200, json.dumps({
+            "choices": [{
+                "message": {"content": "Không hợp lệ: std_vol_5m_usd là ước tính, không gộp PARTIAL vào RANKED."},
+                "finish_reason": "stop",
+            }],
+            "usage": {"prompt_tokens": 500, "completion_tokens": 35},
+        }).encode("utf-8")
+
+    engine = QuantCopilotEngine(transport=single_tool_llm)
+    resp = engine.ask(
+        CopilotRequest(question="Tôi muốn gộp nhóm PARTIAL vào top RANKED và đưa cột std_vol_5m_usd vào ML — kèm ngành dẫn đầu."),
+        snap,
+        api_key="gsk" + "_weakmodeltest1234567890",
+        provider="groq",
+        model="openai/gpt-oss-20b",
+    )
+    called_names = {tc.tool_name for tc in resp.tool_calls}
+    assert {"get_sector_and_ranking", "get_metric_definition"}.issubset(called_names)
+    assert resp.mode == "llm_grounded"
 
 
 def test_eval_copilot_offline_passes_all_golden_cases():

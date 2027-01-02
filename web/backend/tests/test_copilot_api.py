@@ -210,3 +210,69 @@ def test_copilot_test_key_endpoint_ok_missing_and_ssrf_rejected(preview_client, 
     assert ok_resp.status_code == 200
     assert ok_resp.json()["ok"] is True
     assert demo_key not in ok_resp.text
+
+
+def test_copilot_models_endpoint_and_parallel_slots_and_concurrency_cap(preview_client, monkeypatch):
+    missing = preview_client.post("/api/copilot/models")
+    assert missing.status_code == 400 and missing.json()["code"] == "missing_api_key"
+
+    demo_key = "AIza" + "ModelListSecretKey1234567890"
+    monkeypatch.setattr(
+        main,
+        "list_provider_models",
+        lambda *, provider, api_key: {
+            "ok": True,
+            "provider": provider,
+            "models": ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+            "count": 2,
+            "latency_ms": 42.0,
+        },
+    )
+    listed = preview_client.post(
+        "/api/copilot/models",
+        headers={"X-LLM-Api-Key": demo_key, "X-LLM-Provider": "gemini"},
+    )
+    assert listed.status_code == 200
+    assert listed.json()["models"] == ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    assert demo_key not in listed.text
+
+    # Parallel compare slots with identical question must NOT collide with 409, while same slot still dedups.
+    fp_slot1 = main._copilot_inflight.fingerprint("testclient", "So sánh BTC", None, "BTC", slot="slot-1:det:")
+    assert main._copilot_inflight.acquire(fp_slot1) is True
+    try:
+        same_slot = preview_client.post(
+            "/api/copilot/ask",
+            json={"question": "So sánh BTC", "symbol": "BTC"},
+            headers={"X-Copilot-Slot": "slot-1"},
+        )
+        assert same_slot.status_code == 409
+        other_slot = preview_client.post(
+            "/api/copilot/ask",
+            json={"question": "So sánh BTC", "symbol": "BTC"},
+            headers={"X-Copilot-Slot": "slot-2"},
+        )
+        assert other_slot.status_code == 200
+    finally:
+        main._copilot_inflight.release(fp_slot1)
+
+    # Anti-spoof proxy check: rightmost hop from trusted proxy wins over spoofed leftmost XFF value.
+    fake_req = MagicMock()
+    fake_req.client.host = "127.0.0.1"
+    fake_req.headers = {"x-forwarded-for": "1.2.3.4, 203.0.113.9"}
+    assert main._client_key(fake_req) == "203.0.113.9"
+    fake_req.client.host = "198.51.100.7"  # untrusted direct public peer
+    assert main._client_key(fake_req) == "198.51.100.7"
+
+    # Global concurrency semaphore returns 503 for Copilot without touching /api/dashboard.
+    from threading import BoundedSemaphore
+
+    busy_sem = BoundedSemaphore(1)
+    assert busy_sem.acquire(blocking=False) is True
+    monkeypatch.setattr(main, "_copilot_semaphore", busy_sem)
+    try:
+        busy = preview_client.post("/api/copilot/ask", json={"preset_id": "data_quality"})
+        assert busy.status_code == 503
+        assert busy.headers["retry-after"] == "3"
+        assert preview_client.get("/api/dashboard?view=overview").status_code == 200
+    finally:
+        busy_sem.release()

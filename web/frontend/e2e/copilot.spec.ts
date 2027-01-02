@@ -32,7 +32,17 @@ test('QuantVision Copilot works with zero API key, expands evidence, isolates BY
   await dialog.getByRole('button', { name: 'Gửi', exact: true }).click()
   await expect(dialog.locator('.copilot-turn').last()).toContainText('write_operation_forbidden')
 
-  // 4. Sector & Ranking preset renders ECharts mini-chart, follow-up chip, and deep-link pill to #sectors
+  // 4. Switch to 2-3 Parallel Compare Windows, enable 3rd window, and run 3 side-by-side windows concurrently
+  await dialog.getByRole('button', { name: 'So sánh 2–3 cửa sổ' }).click()
+  await dialog.getByRole('button', { name: 'Thêm cửa sổ thứ 3' }).click()
+  await expect(dialog.locator('.copilot-slot-card')).toHaveCount(3)
+  await dialog.getByLabel('Hỏi QuantVision Copilot').fill('So sánh dòng tiền BTC và ETH 24h')
+  await dialog.getByRole('button', { name: /Gửi song song \(3\)/ }).click()
+  await expect(dialog.locator('.copilot-window')).toHaveCount(3)
+  await expect(dialog.locator('.copilot-window .copilot-answer-text')).toHaveCount(3)
+
+  // Switch back to Single view and test Sector & Ranking preset + deep-link pill to #sectors
+  await dialog.getByRole('button', { name: '1 cửa sổ' }).click()
   await dialog.getByRole('button', { name: 'Xếp hạng ngành & Top Screener' }).click()
   await expect(dialog.locator('.copilot-turn').last()).toContainText('RANKED')
   await expect(dialog.locator('.copilot-chart-box canvas').last()).toBeVisible()

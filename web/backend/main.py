@@ -1,13 +1,14 @@
 """Serve the dashboard from a validated Serving snapshot or an explicit preview."""
 import gzip
 import hashlib
+import ipaddress
 import json
 import logging
 import os
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from pathlib import Path
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from time import monotonic, perf_counter
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -28,6 +29,7 @@ from web.backend.harness import (
     QuantCopilotEngine,
     SlidingWindowRateLimiter,
     build_snapshot_from_payload,
+    list_provider_models,
     ping_provider_key,
     read_serving_harness_snapshot,
 )
@@ -45,8 +47,14 @@ _seconds = 0.0
 _copilot_requests: dict[tuple[str, int], int] = {}
 _copilot_tool_calls: dict[tuple[str, str], int] = {}
 _copilot_engine = QuantCopilotEngine()
-_copilot_limiter = SlidingWindowRateLimiter(max_requests=15, window_seconds=60.0)
+_copilot_limiter = SlidingWindowRateLimiter(
+    max_requests=max(1, min(120, int(os.getenv("QUANT_COPILOT_RATE_LIMIT", "24")))),
+    window_seconds=60.0,
+)
 _copilot_inflight = InFlightDeduplicator(ttl_seconds=30.0)
+_copilot_semaphore = BoundedSemaphore(
+    max(2, min(64, int(os.getenv("QUANT_COPILOT_MAX_CONCURRENT", "12"))))
+)
 
 
 @dataclass(frozen=True)
@@ -238,11 +246,45 @@ def _copilot_enabled() -> bool:
     return os.getenv("QUANT_COPILOT_ENABLED", "1").strip().lower() not in ("0", "false", "off", "no")
 
 
+_TRUSTED_PROXY_NETS = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+)
+
+
+def _is_trusted_proxy(host: str) -> bool:
+    if host in ("localhost", "testclient"):
+        return True
+    try:
+        addr = ipaddress.ip_address(host)
+        return any(addr in net for net in _TRUSTED_PROXY_NETS)
+    except ValueError:
+        return False
+
+
 def _client_key(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    if forwarded:
-        return forwarded[:64]
-    return request.client.host if request.client else "unknown"
+    peer = request.client.host if request.client else "unknown"
+    if _is_trusted_proxy(peer):
+        # Trust only the rightmost hop appended by our reverse proxy (Caddy), preventing XFF spoofing.
+        xff_parts = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+        if xff_parts:
+            return xff_parts[-1][:64]
+        real_ip = request.headers.get("x-real-ip", "").strip()
+        if real_ip:
+            return real_ip[:64]
+    return peer[:64]
+
+
+def _slot_key(request: Request, provider: str | None, model: str | None) -> str:
+    explicit = (request.headers.get("x-copilot-slot") or "").strip()[:48]
+    if explicit:
+        return f"{explicit}:{provider or 'det'}:{model or ''}"
+    if provider:
+        return f"{provider}:{model or ''}"
+    return ""
 
 
 def _resolve_byok_credentials(request: Request) -> tuple[str | None, str | None, str | None]:
@@ -348,12 +390,58 @@ def copilot_test_key(request: Request):
             status_code=400,
             headers={"Cache-Control": "no-store"},
         )
-    result = ping_provider_key(
-        provider=provider or "gemini",
-        model=model,
-        api_key=api_key,
-        transport=_copilot_engine.transport,
-    )
+    if not _copilot_semaphore.acquire(blocking=False):
+        _record_copilot_metrics("rejected", 503)
+        return JSONResponse(
+            {"ok": False, "code": "server_busy", "message": "Copilot đang có nhiều yêu cầu đồng thời, thử lại sau vài giây."},
+            status_code=503,
+            headers={"Retry-After": "3", "Cache-Control": "no-store"},
+        )
+    try:
+        result = ping_provider_key(
+            provider=provider or "gemini",
+            model=model,
+            api_key=api_key,
+            transport=_copilot_engine.transport,
+        )
+    finally:
+        _copilot_semaphore.release()
+    code = 200 if result.get("ok") else (400 if result.get("code") in ("unsupported_provider", "invalid_model") else 502)
+    return JSONResponse(result, status_code=code, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/copilot/models")
+def copilot_list_models(request: Request):
+    """Fetch live chat-capable models enabled on a user's BYOK key (SSRF-allowlisted, zero storage)."""
+    if not _copilot_enabled():
+        _record_copilot_metrics("error", 503)
+        raise HTTPException(503, "QuantVision Copilot đang tắt theo cấu hình vận hành.")
+    allowed, retry_after = _copilot_limiter.allow(_client_key(request))
+    if not allowed:
+        _record_copilot_metrics("rejected", 429)
+        return JSONResponse(
+            {"detail": "Vượt giới hạn tốc độ tải danh sách model. Vui lòng thử lại sau."},
+            status_code=429,
+            headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"},
+        )
+    api_key, provider, _ = _resolve_byok_credentials(request)
+    if not api_key:
+        return JSONResponse(
+            {"ok": False, "code": "missing_api_key", "message": "Cần dán API key để tải danh sách model từ nhà cung cấp.", "models": []},
+            status_code=400,
+            headers={"Cache-Control": "no-store"},
+        )
+    if not _copilot_semaphore.acquire(blocking=False):
+        _record_copilot_metrics("rejected", 503)
+        return JSONResponse(
+            {"ok": False, "code": "server_busy", "message": "Copilot đang bận, thử lại sau vài giây.", "models": []},
+            status_code=503,
+            headers={"Retry-After": "3", "Cache-Control": "no-store"},
+        )
+    try:
+        result = list_provider_models(provider=provider or "gemini", api_key=api_key)
+    finally:
+        _copilot_semaphore.release()
     code = 200 if result.get("ok") else (400 if result.get("code") in ("unsupported_provider", "invalid_model") else 502)
     return JSONResponse(result, status_code=code, headers={"Cache-Control": "no-store"})
 
@@ -373,13 +461,24 @@ def copilot_ask(payload: CopilotRequest, request: Request):
             status_code=429,
             headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"},
         )
-    fp = _copilot_inflight.fingerprint(client_id, payload.question, payload.preset_id, payload.symbol)
+    api_key, provider, model = _resolve_byok_credentials(request)
+    fp = _copilot_inflight.fingerprint(
+        client_id, payload.question, payload.preset_id, payload.symbol, slot=_slot_key(request, provider, model)
+    )
     if not _copilot_inflight.acquire(fp):
         _record_copilot_metrics("rejected", 409)
         return JSONResponse(
             {"detail": "Câu hỏi này đang được xử lý, vui lòng chờ kết quả."},
             status_code=409,
             headers={"Cache-Control": "no-store"},
+        )
+    if not _copilot_semaphore.acquire(blocking=False):
+        _copilot_inflight.release(fp)
+        _record_copilot_metrics("rejected", 503)
+        return JSONResponse(
+            {"detail": "Copilot đang có nhiều yêu cầu đồng thời, vui lòng thử lại sau vài giây."},
+            status_code=503,
+            headers={"Retry-After": "3", "Cache-Control": "no-store"},
         )
     try:
         try:
@@ -392,12 +491,12 @@ def copilot_ask(payload: CopilotRequest, request: Request):
             _record_copilot_metrics("error", 503)
             raise HTTPException(503, "Chưa đọc được dữ liệu hợp lệ cho Copilot.") from None
 
-        api_key, provider, model = _resolve_byok_credentials(request)
         response = _copilot_engine.ask(payload, snap, api_key=api_key, provider=provider, model=model)
         code = 200 if response.mode != "rejected" else 400
         _record_copilot_metrics(response.mode, code, [tc.model_dump() for tc in response.tool_calls])
         return JSONResponse(response.model_dump(), status_code=code, headers={"Cache-Control": "no-store"})
     finally:
+        _copilot_semaphore.release()
         _copilot_inflight.release(fp)
 
 
@@ -416,7 +515,10 @@ def copilot_stream(payload: CopilotRequest, request: Request):
             status_code=429,
             headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"},
         )
-    fp = _copilot_inflight.fingerprint(client_id, payload.question, payload.preset_id, payload.symbol)
+    api_key, provider, model = _resolve_byok_credentials(request)
+    fp = _copilot_inflight.fingerprint(
+        client_id, payload.question, payload.preset_id, payload.symbol, slot=_slot_key(request, provider, model)
+    )
     if not _copilot_inflight.acquire(fp):
         _record_copilot_metrics("rejected", 409)
         return JSONResponse(
@@ -424,19 +526,27 @@ def copilot_stream(payload: CopilotRequest, request: Request):
             status_code=409,
             headers={"Cache-Control": "no-store"},
         )
+    if not _copilot_semaphore.acquire(blocking=False):
+        _copilot_inflight.release(fp)
+        _record_copilot_metrics("rejected", 503)
+        return JSONResponse(
+            {"detail": "Copilot đang có nhiều yêu cầu đồng thời, vui lòng thử lại sau vài giây."},
+            status_code=503,
+            headers={"Retry-After": "3", "Cache-Control": "no-store"},
+        )
     try:
         snap = _harness_snapshot()
     except HTTPException:
+        _copilot_semaphore.release()
         _copilot_inflight.release(fp)
         _record_copilot_metrics("error", 503)
         raise
     except Exception as exc:
+        _copilot_semaphore.release()
         _copilot_inflight.release(fp)
         logging.getLogger(__name__).warning("Copilot stream snapshot load failed (%s)", type(exc).__name__)
         _record_copilot_metrics("error", 503)
         raise HTTPException(503, "Chưa đọc được dữ liệu hợp lệ cho Copilot.") from None
-
-    api_key, provider, model = _resolve_byok_credentials(request)
 
     def event_generator():
         final_mode = "error"
@@ -455,6 +565,7 @@ def copilot_stream(payload: CopilotRequest, request: Request):
             logging.getLogger(__name__).warning("Copilot stream error (%s)", type(exc).__name__)
             yield f"data: {json.dumps({'type': 'error', 'content': 'Copilot stream failed.'})}\n\n"
         finally:
+            _copilot_semaphore.release()
             _copilot_inflight.release(fp)
             _record_copilot_metrics(final_mode, 200 if final_mode != "rejected" else 400, final_tools)
 

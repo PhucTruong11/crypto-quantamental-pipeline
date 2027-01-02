@@ -125,7 +125,7 @@ def test_eval_copilot_quick_suite_presets_discovery_and_missing_key_guard(monkey
     assert len(hard) == 8
     assert sum(1 for c in hard if c.expect_rejected) == 3
     assert len(select_cases(suite="full")) == 23
-    assert len(BENCHMARK_PRESETS["ai-studio"]) == 5
+    assert len(BENCHMARK_PRESETS["ai-studio"]) == 4
     assert len(BENCHMARK_PRESETS["groq"]) == 2
 
     md = format_markdown_report([{

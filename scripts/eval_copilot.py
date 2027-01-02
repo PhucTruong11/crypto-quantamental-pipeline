@@ -22,16 +22,14 @@ from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
-import ssl
 import sys
 from time import sleep
 from typing import Any, Callable
 import urllib.error
-import urllib.request
 
 from dashboard import data as dashboard_data
 from web.backend.harness import CopilotRequest, QuantCopilotEngine, build_snapshot_from_payload
-from web.backend.harness.providers import DEFAULT_USER_AGENT
+from web.backend.harness.providers import list_provider_models as _harness_list_models
 from web.backend.harness.safety import redact_secrets, verify_numeric_grounding
 from web.backend.tests.preview import full_preview_data
 
@@ -60,25 +58,13 @@ PROVIDER_ENV_KEYS: dict[str, tuple[str, ...]] = {
     "openrouter": ("OPENROUTER_API_KEY",),
 }
 
-MODEL_LIST_ENDPOINTS: dict[str, str] = {
-    "gemini": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
-    "groq": "https://api.groq.com/openai/v1/models",
-}
-
-_GEMINI_NON_CHAT_TOKENS = (
-    "embedding", "imagen", "veo", "tts", "aqa", "robotics",
-    "image", "transcribe", "lyria", "nano-banana", "computer-use", "deep-research", "antigravity",
-)
-_GROQ_NON_CHAT_TOKENS = ("whisper", "tts", "orpheus", "guard", "safeguard", "embed")
-
-# Curated live light-to-mid models only (excludes retired 2.5 404s, slow 31B timeouts, and heavy frontier Pro/Carbon/Neon).
+# Curated live light-to-mid models only (excludes retired 2.5 404s, slow timeouts, and heavy frontier Pro/Carbon/Neon).
 BENCHMARK_PRESETS: dict[str, tuple[str, ...]] = {
     "ai-studio": (
         "gemini:gemini-3.5-flash-lite",
         "gemini:gemini-3.1-flash-lite",
         "gemini:gemini-flash-lite-latest",
         "gemini:gemini-3.8-flash",
-        "gemini:gemini-4-helium",
     ),
     "groq": (
         "groq:openai/gpt-oss-20b",
@@ -222,13 +208,6 @@ def resolve_env_key(provider: str) -> tuple[str, str]:
     return "", (env_vars[0] if env_vars else "API_KEY")
 
 
-def _default_get_json(url: str, headers: dict[str, str], timeout_s: float = 15.0) -> dict[str, Any]:
-    req = urllib.request.Request(url, headers=headers, method="GET")
-    ctx = ssl.create_default_context()
-    with urllib.request.urlopen(req, timeout=timeout_s, context=ctx) as resp:
-        return json.loads(resp.read(524_288).decode("utf-8"))
-
-
 def list_provider_models(
     provider: str,
     api_key: str,
@@ -236,41 +215,11 @@ def list_provider_models(
     getter: Callable[[str, dict[str, str], float], dict[str, Any]] | None = None,
 ) -> list[str]:
     """Fetch live chat-capable model specs (`provider:model`) from allowlisted provider endpoints."""
-    prov = provider.lower()
-    if prov not in MODEL_LIST_ENDPOINTS:
-        raise ValueError(f"Unsupported discovery provider: {provider}")
-    url = MODEL_LIST_ENDPOINTS[prov]
-    headers = {"Accept": "application/json", "User-Agent": DEFAULT_USER_AGENT}
-    if prov == "gemini":
-        headers["x-goog-api-key"] = api_key.strip()
-    else:
-        headers["Authorization"] = f"Bearer {api_key.strip()}"
-
-    fetch = getter or _default_get_json
-    data = fetch(url, headers, 15.0)
-    specs: list[str] = []
-    if prov == "gemini":
-        for item in data.get("models") or []:
-            if not isinstance(item, dict):
-                continue
-            methods = item.get("supportedGenerationMethods") or []
-            if "generateContent" not in methods:
-                continue
-            raw_name = str(item.get("name") or "")
-            model_id = raw_name.removeprefix("models/")
-            if not model_id or any(skip in model_id.lower() for skip in _GEMINI_NON_CHAT_TOKENS):
-                continue
-            specs.append(f"gemini:{model_id}")
-    else:
-        for item in data.get("data") or []:
-            if not isinstance(item, dict):
-                continue
-            model_id = str(item.get("id") or "")
-            low = model_id.lower()
-            if not model_id or any(tok in low for tok in _GROQ_NON_CHAT_TOKENS):
-                continue
-            specs.append(f"groq:{model_id}")
-    return sorted(set(specs))
+    res = _harness_list_models(provider=provider, api_key=api_key, getter=getter)
+    if not res.get("ok"):
+        raise ValueError(str(res.get("message") or res.get("code") or "list_models_failed"))
+    prov = str(res["provider"])
+    return [f"{prov}:{m}" for m in res.get("models", [])]
 
 
 def build_eval_snapshot():

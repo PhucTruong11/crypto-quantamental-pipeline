@@ -97,6 +97,8 @@ def plan_deterministic_tools(
     req: CopilotRequest,
     clean_question: str,
     snapshot: HarnessSnapshot,
+    *,
+    include_default_fallback: bool = True,
 ) -> list[tuple[str, dict[str, Any]]]:
     """Deterministic zero-LLM planner for presets, No-Key instant queries, and safe fallback."""
     default_sym = sanitize_symbol(req.symbol) or ("BTC" if "BTC" in snapshot.symbols else next(iter(sorted(snapshot.symbols)), "BTC"))
@@ -163,14 +165,14 @@ def plan_deterministic_tools(
             args_flow["compare_symbol"] = secondary
         planned.append(("get_market_orderflow", args_flow))
 
-    if not planned:
+    if not planned and include_default_fallback:
         # Sensible default: explain Screener score + 24h orderflow for the target symbol.
         planned = [
             ("explain_screener_score", {"symbol": primary}),
             ("get_market_orderflow", {"symbol": primary, "hours": hours}),
         ]
 
-    # Deduplicate while preserving order and enforce budget <= 3.
+    # Deduplicate while preserving order and enforce budget <= 4.
     seen: set[str] = set()
     unique: list[tuple[str, dict[str, Any]]] = []
     for name, args in planned:
@@ -178,7 +180,7 @@ def plan_deterministic_tools(
         if key not in seen:
             seen.add(key)
             unique.append((name, args))
-    return unique[:3]
+    return unique[:4]
 
 
 def _build_version_context(
@@ -623,6 +625,18 @@ class QuantCopilotEngine:
         prompt_tokens = 0
         completion_tokens = 0
 
+        # Fail-closed early unknown-symbol gate: never burn a user's BYOK quota on out-of-universe tickers.
+        early_unknown = None
+        if not req.preset_id:
+            early_unknown = _detect_explicit_unknown_symbol(clean_q, snapshot)
+            if not early_unknown and req.symbol:
+                clean_req_sym = sanitize_symbol(req.symbol)
+                if not clean_req_sym or clean_req_sym not in snapshot.symbols:
+                    early_unknown = req.symbol
+        if early_unknown:
+            use_llm = False
+            planned = [("explain_screener_score", {"symbol": early_unknown})]
+
         if use_llm:
             yield {
                 "type": "status",
@@ -661,6 +675,19 @@ class QuantCopilotEngine:
                 fallback_reason = exc.code
                 extra_warnings.append(f"LLM_FALLBACK:{exc.code}")
                 use_llm = False
+
+            # Model-agnostic Hybrid Tool Completion: fill explicitly requested domain tools missed by weaker models.
+            if planned and len(planned) < req_ctx.tool_call_budget:
+                det_required = plan_deterministic_tools(
+                    req, clean_q, snapshot, include_default_fallback=False
+                )
+                chosen_names = {name for name, _ in planned}
+                for det_name, det_args in det_required:
+                    if len(planned) >= req_ctx.tool_call_budget:
+                        break
+                    if det_name not in chosen_names:
+                        planned.append((det_name, det_args))
+                        chosen_names.add(det_name)
 
         if not planned:
             yield {

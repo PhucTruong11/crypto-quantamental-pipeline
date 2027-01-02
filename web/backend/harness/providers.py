@@ -10,11 +10,21 @@ from typing import Any, Callable, Mapping
 import urllib.error
 import urllib.request
 
+from web.backend.harness.contracts import ALLOWED_PROVIDERS
 from web.backend.harness.safety import ProviderPolicyError, redact_secrets, validate_provider_and_model
 
 MAX_RESPONSE_BYTES = 131_072
+MAX_MODEL_LIST_BYTES = 2_097_152
 DEFAULT_USER_AGENT = "QuantVision-Copilot/0.3 (HTTPS API Client)"
 MAX_RETRY_AFTER_WAIT_SECONDS = 3.0
+_GEMINI_NON_CHAT_TOKENS = (
+    "embedding", "imagen", "veo", "tts", "aqa", "robotics",
+    "image", "transcribe", "lyria", "nano-banana", "computer-use", "deep-research", "antigravity",
+)
+_OPENAI_NON_CHAT_TOKENS = (
+    "whisper", "tts", "orpheus", "guard", "safeguard", "embed", "dall-e",
+    "moderation", "transcribe", "audio", "realtime", "sora", "babbage", "davinci",
+)
 
 
 @dataclass(frozen=True)
@@ -343,5 +353,105 @@ def ping_provider_key(
             "ok": False,
             "code": exc.code,
             "message": redact_secrets(str(exc)),
+            "latency_ms": round((perf_counter() - start) * 1000, 1),
+        }
+
+
+GetJsonFn = Callable[[str, dict[str, str], float], dict[str, Any]]
+
+
+def _default_get_json(url: str, headers: dict[str, str], timeout_s: float) -> dict[str, Any]:
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    ctx = ssl.create_default_context()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s, context=ctx) as resp:
+            raw = resp.read(MAX_MODEL_LIST_BYTES + 1)
+            if len(raw) > MAX_MODEL_LIST_BYTES:
+                raw = raw[:MAX_MODEL_LIST_BYTES]
+            return json.loads(raw.decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        code_map = {401: "auth_error", 403: "auth_error", 429: "rate_limited"}
+        err_code = code_map.get(exc.code, "upstream_http_error")
+        raise LLMProviderError(err_code, f"Provider returned HTTP {exc.code}.") from None
+    except TimeoutError:
+        raise LLMProviderError("timeout", "Provider model list request timed out.") from None
+    except (urllib.error.URLError, json.JSONDecodeError):
+        raise LLMProviderError("network_error", "Could not fetch model list from provider.") from None
+
+
+def list_provider_models(
+    *,
+    provider: str,
+    api_key: str,
+    timeout_s: float = 12.0,
+    getter: GetJsonFn | None = None,
+) -> dict[str, Any]:
+    """Fetch live chat-capable models enabled on the user's BYOK key (SSRF-allowlisted)."""
+    start = perf_counter()
+    try:
+        prov_key, api_style, _, _ = validate_provider_and_model(provider, None)
+        clean_key = (api_key or "").strip()
+        if not clean_key:
+            raise LLMProviderError("missing_api_key", "API key is empty.")
+        spec = ALLOWED_PROVIDERS[prov_key]
+        url = str(spec.get("models_endpoint") or "")
+        if not url.startswith("https://"):
+            raise ProviderPolicyError("insecure_endpoint", "Models endpoint must use HTTPS.")
+
+        headers = {"Accept": "application/json", "User-Agent": DEFAULT_USER_AGENT}
+        if api_style == "gemini":
+            headers["x-goog-api-key"] = clean_key
+        else:
+            headers["Authorization"] = f"Bearer {clean_key}"
+            if prov_key == "openrouter":
+                headers["HTTP-Referer"] = "https://quantvision.duckdns.org"
+                headers["X-Title"] = "QuantVision Copilot"
+
+        fetch = getter or _default_get_json
+        data = fetch(url, headers, timeout_s)
+        models: list[str] = []
+        if api_style == "gemini":
+            for item in data.get("models") or []:
+                if not isinstance(item, dict):
+                    continue
+                methods = item.get("supportedGenerationMethods") or []
+                if "generateContent" not in methods:
+                    continue
+                model_id = str(item.get("name") or "").removeprefix("models/")
+                if not model_id or any(tok in model_id.lower() for tok in _GEMINI_NON_CHAT_TOKENS):
+                    continue
+                models.append(model_id)
+        else:
+            for item in data.get("data") or []:
+                if not isinstance(item, dict):
+                    continue
+                model_id = str(item.get("id") or "")
+                low = model_id.lower()
+                if not model_id or any(tok in low for tok in _OPENAI_NON_CHAT_TOKENS):
+                    continue
+                models.append(model_id)
+
+        unique_models = sorted(set(models))[:120]
+        return {
+            "ok": True,
+            "provider": prov_key,
+            "models": unique_models,
+            "count": len(unique_models),
+            "latency_ms": round((perf_counter() - start) * 1000, 1),
+        }
+    except ProviderPolicyError as exc:
+        return {
+            "ok": False,
+            "code": exc.code,
+            "message": redact_secrets(str(exc)),
+            "models": [],
+            "latency_ms": round((perf_counter() - start) * 1000, 1),
+        }
+    except LLMProviderError as exc:
+        return {
+            "ok": False,
+            "code": exc.code,
+            "message": redact_secrets(str(exc)),
+            "models": [],
             "latency_ms": round((perf_counter() - start) * 1000, 1),
         }

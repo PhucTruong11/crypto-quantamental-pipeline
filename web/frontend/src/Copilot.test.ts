@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { BYOK_STORAGE_KEY, buildMiniChartOption, loadByokConfig, parseSseEvents, saveByokConfig } from './Copilot'
+import {
+  BYOK_SLOTS_STORAGE_KEY,
+  BYOK_STORAGE_KEY,
+  buildMiniChartOption,
+  fallbackHintText,
+  loadByokConfig,
+  loadCompareSlots,
+  parseSseEvents,
+  saveByokConfig,
+  saveCompareSlots,
+} from './Copilot'
 
 function memoryStorage() {
   const store = new Map<string, string>()
@@ -45,5 +55,32 @@ describe('Copilot BYOK storage & SSE helpers', () => {
     const series = (opt.series as {data: {value: number; itemStyle: {color: string}}[]}[])[0]
     expect(series.data[0].itemStyle.color).toBe('#e07a5f')
     expect(series.data[1].itemStyle.color).toBe('#4ecdc4')
+  })
+
+  it('persists up to 3 parallel BYOK compare slots in sessionStorage and clears when empty', () => {
+    const s = memoryStorage()
+    const defaults = loadCompareSlots(s)
+    expect(defaults).toHaveLength(3)
+    expect(defaults[0].enabled).toBe(true)
+    expect(defaults[1].enabled).toBe(true)
+    expect(defaults[2].enabled).toBe(false)
+
+    const k1 = 'AIza' + 'slot1demo01234567890'
+    const k2 = 'gsk' + '_slot2demo01234567890'
+    const next = [
+      {...defaults[0], apiKey: k1},
+      {...defaults[1], apiKey: k2},
+      {...defaults[2], enabled: true, provider: 'openrouter', model: 'google/gemini-2.5-flash-lite', apiKey: ''},
+    ]
+    saveCompareSlots(next, s)
+    const loaded = loadCompareSlots(s)
+    expect(loaded[0].apiKey).toBe(k1)
+    expect(loaded[1].apiKey).toBe(k2)
+    expect(loaded[2].enabled).toBe(true)
+
+    saveCompareSlots(defaults, s)
+    expect(s.getItem(BYOK_SLOTS_STORAGE_KEY)).toBeNull()
+    expect(fallbackHintText('model_not_found')).toContain('Tải model')
+    expect(fallbackHintText('timeout')).toContain('20s')
   })
 })

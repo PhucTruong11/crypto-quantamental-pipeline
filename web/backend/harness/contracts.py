@@ -24,6 +24,7 @@ ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
         "label": "Google AI Studio (Gemini API)",
         "api_style": "gemini",
         "endpoint_template": "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        "models_endpoint": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
         "default_model": "gemini-3.5-flash-lite",
         "models": [
             "gemini-3.5-flash-lite",
@@ -31,7 +32,6 @@ ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
             "gemini-flash-lite-latest",
             "gemini-3.5-flash",
             "gemini-3.8-flash",
-            "gemini-4-helium",
             "gemma-4-26b-a4b-it",
         ],
     },
@@ -39,6 +39,7 @@ ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
         "label": "Groq Cloud (OpenAI-compatible)",
         "api_style": "openai",
         "endpoint_template": "https://api.groq.com/openai/v1/chat/completions",
+        "models_endpoint": "https://api.groq.com/openai/v1/models",
         "default_model": "openai/gpt-oss-20b",
         "models": [
             "openai/gpt-oss-20b",
@@ -50,6 +51,7 @@ ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
         "label": "xAI Grok API",
         "api_style": "openai",
         "endpoint_template": "https://api.x.ai/v1/chat/completions",
+        "models_endpoint": "https://api.x.ai/v1/models",
         "default_model": "grok-3-mini",
         "models": ["grok-3-mini", "grok-3"],
     },
@@ -57,6 +59,7 @@ ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
         "label": "OpenRouter",
         "api_style": "openai",
         "endpoint_template": "https://openrouter.ai/api/v1/chat/completions",
+        "models_endpoint": "https://openrouter.ai/api/v1/models",
         "default_model": "google/gemini-2.5-flash-lite",
         "models": ["google/gemini-2.5-flash-lite", "meta-llama/llama-3.3-70b-instruct:free"],
     },
@@ -64,6 +67,7 @@ ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
         "label": "OpenAI API",
         "api_style": "openai",
         "endpoint_template": "https://api.openai.com/v1/chat/completions",
+        "models_endpoint": "https://api.openai.com/v1/models",
         "default_model": "gpt-4.1-mini",
         "models": ["gpt-4.1-mini", "gpt-4o-mini"],
     },
@@ -139,7 +143,7 @@ class RequestContext(BaseModel):
 
     request_id: str = Field(default_factory=lambda: uuid4().hex[:16])
     timeout_ms: int = Field(default=20_000, ge=1_000, le=60_000)
-    tool_call_budget: int = Field(default=3, ge=1, le=3)
+    tool_call_budget: int = Field(default=4, ge=1, le=4)
 
 
 class VersionContext(BaseModel):

@@ -759,7 +759,23 @@ const english: Record<string, string> = {
   "API key đang hết hạn mức (429)": "API key rate-limited / quota exhausted (429)",
   "Không thể kết nối tới máy chủ kiểm tra key.": "Could not reach key verification endpoint.",
   "Màn hình liên quan": "Related views",
-  "Gợi ý hỏi tiếp": "Suggested follow-ups"
+  "Gợi ý hỏi tiếp": "Suggested follow-ups",
+  "1 cửa sổ": "Single view",
+  "So sánh 2–3 cửa sổ": "Compare 2–3 windows",
+  "Cửa sổ": "Window",
+  "Thêm cửa sổ thứ 3": "Enable 3rd window",
+  "Ẩn cửa sổ thứ 3": "Hide 3rd window",
+  "Tải model": "Fetch models",
+  "Đang tải danh sách model…": "Fetching live models…",
+  "Đã tải": "Loaded",
+  "Không cần key (Rule-Engine)": "No key (Rule-Engine)",
+  "Gửi song song": "Run parallel",
+  "Cấu hình 2–3 key/model song song (BYOK)": "Configure 2–3 parallel keys/models (BYOK)",
+  "So sánh song song": "Parallel compare",
+  "Model không khả dụng trên key này — bấm Tải model để chọn model đang mở.": "Model unavailable on this key — click Fetch models to pick an active model.",
+  "API key cá nhân đang chạm giới hạn tốc độ (429) — đã tự hạ cấp sang dữ liệu chuẩn.": "Personal API key hit rate limit (429) — gracefully fell back to grounded rule-engine.",
+  "Model phản hồi quá 20s (thường do bật thinking nặng) — nên chọn model nhẹ như flash-lite hoặc gpt-oss-20b.": "Model timed out (>20s, often heavy thinking) — try a lighter model like flash-lite or gpt-oss-20b.",
+  "API key không hợp lệ (401/403) — kiểm tra lại khóa hoặc chọn chế độ không cần key.": "Invalid API key (401/403) — verify your key or switch to No-Key mode."
 }
 
 export function t(label:string) {

@@ -2,6 +2,10 @@ html .dialog:has(.copilot-shell) {
   width: min(95vw, 760px);
   top: 50%;
   max-height: 92dvh;
+  transition: width 160ms ease;
+}
+html .dialog:has(.copilot-shell.compare-mode) {
+  width: min(96vw, 1340px);
 }
 .copilot-shell {
   display: flex;
@@ -317,6 +321,153 @@ html .dialog:has(.copilot-shell) {
   gap: 6px;
   white-space: nowrap;
 }
-@media (max-width: 560px) {
-  .copilot-byok-grid { grid-template-columns: 1fr; }
+.copilot-mode-switch {
+  display: inline-flex;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  padding: 2px;
+  gap: 2px;
+}
+.copilot-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.copilot-mode-btn.active {
+  background: color-mix(in srgb, var(--gold) 18%, var(--panel));
+  color: var(--text);
+}
+.copilot-model-row {
+  display: flex;
+  gap: 6px;
+}
+.copilot-model-row input {
+  flex: 1;
+  min-width: 0;
+}
+.copilot-btn-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.copilot-slots-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.copilot-slots-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.copilot-slots-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.copilot-slot-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 65%, var(--bg));
+}
+.copilot-slot-card label {
+  display: grid;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.copilot-slot-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.copilot-slot-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 6px;
+  background: var(--muted);
+}
+.copilot-slot-dot.ready { background: #5fd39f; }
+.copilot-compare-turn {
+  display: grid;
+  gap: 8px;
+}
+.copilot-compare-grid {
+  display: grid;
+  gap: 10px;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.copilot-compare-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.copilot-window {
+  display: grid;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  min-width: 0;
+}
+.copilot-window-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.copilot-window-head b {
+  color: var(--text);
+  font-weight: 600;
+}
+.copilot-fallback-hint {
+  font-size: 11.5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #d99b4355;
+  background: #d99b4314;
+  color: #e8b86d;
+  line-height: 1.45;
+}
+.copilot-shell.compare-mode .copilot-feed {
+  max-height: 52dvh;
+}
+@media (max-width: 980px) {
+  .copilot-slots-grid.cols-3,
+  .copilot-compare-grid.cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .copilot-byok-grid,
+  .copilot-slots-grid,
+  .copilot-slots-grid.cols-3,
+  .copilot-compare-grid,
+  .copilot-compare-grid.cols-3 {
+    grid-template-columns: 1fr;
+  }
 }

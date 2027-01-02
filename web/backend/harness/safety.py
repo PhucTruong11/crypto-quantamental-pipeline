@@ -199,8 +199,15 @@ class InFlightDeduplicator:
         self._active: dict[str, float] = {}
 
     @staticmethod
-    def fingerprint(client_key: str, question: str, preset_id: str | None, symbol: str | None) -> str:
-        raw = f"{client_key}\0{canonicalize_text(question).lower()}\0{preset_id or ''}\0{(symbol or '').upper()}"
+    def fingerprint(
+        client_key: str,
+        question: str,
+        preset_id: str | None,
+        symbol: str | None,
+        slot: str = "",
+    ) -> str:
+        base = f"{client_key}\0{canonicalize_text(question).lower()}\0{preset_id or ''}\0{(symbol or '').upper()}"
+        raw = f"{base}\0{slot}" if slot else base
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
     def acquire(self, key: str, *, now: float | None = None) -> bool:
