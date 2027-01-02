@@ -245,7 +245,8 @@ def plan_deterministic_tools(
         planned.append(("get_data_quality", {"symbol": syms[0]} if syms else {}))
     if not wants_filter and any(k in q_low for k in ("defi", "tvl", "fees", "phí", "doanh thu", "revenue", "option", "quyền chọn", "deribit", "iv", "open interest")):
         planned.append(("get_defi_and_options", {"symbol": primary}))
-    if not wants_filter and any(k in q_low for k in ("flow", "dòng tiền", "orderflow", "taker", "mua chủ động", "bán chủ động", "volume", "giá", "price", "so sánh", "compare")):
+    q_flow_scrubbed = re.sub(r"(?:chênh\s+lệch\s+giá|lệch\s+giá|dự\s+báo\s+giá|đánh\s+giá)", " ", q_low)
+    if not wants_filter and any(k in q_flow_scrubbed for k in ("flow", "dòng tiền", "orderflow", "taker", "mua chủ động", "bán chủ động", "volume", "giá", "price", "so sánh", "compare")):
         args_flow: dict[str, Any] = {"symbol": primary, "hours": hours}
         if secondary and secondary != primary:
             args_flow["compare_symbol"] = secondary
@@ -846,11 +847,15 @@ class QuantCopilotEngine:
                 )
                 prompt_tokens += int(call1.usage.get("prompt_tokens", 0))
                 completion_tokens += int(call1.usage.get("completion_tokens", 0))
+                seen_llm_calls: set[str] = set()
                 for tc in call1.tool_calls[: req_ctx.tool_call_budget]:
                     name = str(tc.get("name", ""))
                     args = tc.get("arguments") if isinstance(tc.get("arguments"), dict) else {}
                     if name in ALLOWED_TOOLS:
-                        planned.append((name, args))
+                        call_key = f"{name}:{json.dumps(args, sort_keys=True, default=str)}"
+                        if call_key not in seen_llm_calls:
+                            seen_llm_calls.add(call_key)
+                            planned.append((name, args))
                     else:
                         extra_warnings.append(f"REJECTED_LLM_TOOL:{name}")
             except LLMProviderError as exc:

@@ -24,6 +24,7 @@ _DATE_OR_TIME_RE = re.compile(
     r"|\bngày\s+\d{1,2}(?:\s+tháng\s+\d{1,2}(?:\s+năm\s+\d{4})?)?\b"
     r"|\b\d{1,2}\s+tháng\s+\d{1,2}(?:\s+năm\s+\d{4})?\b"
     r"|\btháng\s+\d{1,2}(?:\s*/\s*\d{4}|\s+năm\s+\d{4})?\b"
+    r"|\b(?:c?var|es|expected\s+shortfall)\s*(?:95|99)\s*%"
     r"|\b\d{2}:\d{2}\b",
     re.IGNORECASE,
 )

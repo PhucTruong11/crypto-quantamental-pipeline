@@ -682,13 +682,13 @@ def test_numeric_grounding_accepts_vn_dot_thousands_dates_and_5m_timeframes():
     # Real live LLM phrasings from Gemini 3.5 Flash-Lite, GPT-OSS-20B, Qwen 3.8 27B:
     valid_vn = (
         "Ngày 29 tháng 12 năm 2026 (29/12): ETH giá $3.200, doanh thu $1.600.000, "
-        "OI đạt 2.200, dòng tiền 118.463 USD. Khung 5m (12 m mỗi giờ) chỉ là ước tính."
+        "OI đạt 2.200, dòng tiền 118.463 USD. VaR 95% và CVaR 95% ổn định; khung 5m (12 m mỗi giờ) chỉ là ước tính."
     )
     assert verify_numeric_grounding(valid_vn, evidence) == []
-    # Genuine fabricated numbers must STILL be caught immediately:
-    hallucinated = "Dự đoán ETH ngày mai đạt $4.950 và TVL đạt $9.9M."
+    # Genuine fabricated numbers (including standalone 95% outside VaR/CVaR label) must STILL be caught:
+    hallucinated = "Dự đoán ETH ngày mai đạt $4.950, xác suất tăng 95% và TVL đạt $9.9M."
     flagged = verify_numeric_grounding(hallucinated, evidence)
-    assert "$4.950" in flagged and "$9.9M" in flagged
+    assert "$4.950" in flagged and "95%" in flagged and "$9.9M" in flagged
 
 
 def test_unknown_symbol_blocked_before_llm_zero_tokens():
