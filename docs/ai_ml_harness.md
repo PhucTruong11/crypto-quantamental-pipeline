@@ -4,7 +4,7 @@
 
 [Lộ trình S3–S7](../tasks/roadmap.md) · [Hệ thống hiện tại](architecture.md) · [Hợp đồng Serving](../src/load/tables.py) · [Replay theo thời điểm](../tasks/plan.md) · [Chọn máy chủ](deployment.md)
 
-**ML và AI Harness chưa triển khai trên AWS.** Sau v0.0.3, [v0.0.4 local](reports/v004-btc-readiness.md) đã chuẩn bị 1.094 mẫu hồi cứu BTC. [Thứ tự tiếp theo](../tasks/roadmap.md#versions) là Quant Research v0.1.0 → ML Platform v0.2.0 → vận hành mô hình v0.2.1 → AI Harness v0.3.0. Bắt đầu bằng CPU trên máy nghiên cứu.
+**ML và AI Harness chưa triển khai trên AWS.** Sau v0.0.3, [v0.0.4 local](reports/v004-btc-readiness.md) đã chuẩn bị 1.094 mẫu hồi cứu BTC và v0.0.5.2–v0.0.6 đã hoàn thiện cơ chế `DEGRADED` isolation và tối ưu công bố Hourly. Để tận dụng ngay dữ liệu Serving đã ổn định trong khi AWS tiếp tục tích lũy lịch sử snapshot sạch cho ML, nhánh local `dev-ai-harness` triển khai trước **AI Harness v0.3.0-core** theo [Kế hoạch & Kiến trúc AI Harness](../plan/ai_harness.md) (API-first + BYOK không lưu key + No-Key deterministic fallback, chừa sẵn slot cho ML khi v0.2.0 vượt baseline). Bắt đầu nghiên cứu ML bằng CPU trên máy nghiên cứu.
 
 <a id="shared-contract"></a>
 ## P9.0 · Hợp đồng dùng chung cho Quant, ML và AI

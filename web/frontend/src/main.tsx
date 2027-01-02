@@ -27,6 +27,7 @@ import { SearchList } from './SearchList'
 import { SectionTabs } from './SectionTabs'
 import { ChartColorProvider, ChartColors } from './ChartColors'
 import { ToolDock, Notes, Converter, type DialogName } from './ToolDock'
+import { Copilot } from './Copilot'
 import { CsvExport } from './CsvExport'
 import { Wave } from './Wave'
 import { motionAllowed, useSlidingMarker } from './motion'
@@ -336,7 +337,7 @@ function App() {
   const [heading,kicker,,View] = pages[page]
   const section = sections.find(([,ids])=>ids.includes(page))
   const titles={settings:'Cài đặt',watch:'Danh sách theo dõi',search:'Tìm tài sản hoặc trang',colors:'Màu biểu đồ',
-    notes:'Ghi chú nhanh',csv:'Xuất dữ liệu CSV',convert:'Quy đổi nhanh'}
+    notes:'Ghi chú nhanh',csv:'Xuất dữ liệu CSV',convert:'Quy đổi nhanh',copilot:'QuantVision Copilot'}
   const title = t(heading)
   useEffect(()=>{
     document.title = title+' · QuantVision'
@@ -424,7 +425,9 @@ function App() {
       rotate={()=>update({dock:prefs.dock==='right'?'bottom':'right'})}/>
     </div>
     <Modal visible={visible} title={t(titles[modal])} close={()=>open(null)}>
-      {modal==='csv' ? <CsvExport data={data} watchlist={watchlist} close={()=>open(null)}/> :
+      {modal==='copilot' ? <Copilot symbol={symbol} symbols={data.assets.map(a=>a.symbol)} activeView={page}
+        onNavigate={(hash,sym)=>{if(sym) setChosen(sym); open(null); location.hash=hash}}/> :
+        modal==='csv' ? <CsvExport data={data} watchlist={watchlist} close={()=>open(null)}/> :
         modal==='convert' ? <Converter data={data} symbol={symbol}/> :
         modal==='colors' ? <ChartColors/> : modal==='notes' ? <Notes/> : modal==='settings' ? <>
         <Appearance prefs={prefs} update={update} editColors={()=>open('colors')}/>
