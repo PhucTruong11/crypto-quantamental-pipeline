@@ -1,6 +1,6 @@
 # Tài liệu Crypto & DeFi Lakehouse
 
-[**Xem bộ 5 sơ đồ Excalidraw QuantVision**](#excalidraw) · [Chú giải luồng và mã nguồn](diagrams/excalidraw/README.md)
+[**Xem bộ 4 sơ đồ Excalidraw QuantVision**](#excalidraw) · [Chú giải luồng và mã nguồn](diagrams/excalidraw/README.md)
 
 [v0.0.5.2 local · R29–R36](../tasks/roadmap.md#reliability) · [Cách phục hồi nến](ingestion_design.md#gap-repair) · [Diễn tập phát hành](operations.md#r36)
 
@@ -42,12 +42,6 @@
 [![CI/CD chọn lọc, Điều phối Airflow, Tự phục hồi v0.0.5 và S3 DR](diagrams/excalidraw/04-cicd-resilience-preview.png)](diagrams/excalidraw/04-cicd-resilience.png)
 
 [Xem ảnh gốc](diagrams/excalidraw/04-cicd-resilience.png) · [Tải bản Excalidraw](diagrams/excalidraw/04-cicd-resilience.excalidraw)
-
-### 05 · Kiến trúc chuyên sâu AI Harness v0.3
-
-[![Kiến trúc chuyên sâu AI Harness v0.3 Multi-User BYOK](diagrams/excalidraw/05-ai-harness-preview.png)](diagrams/excalidraw/05-ai-harness.png)
-
-[Xem ảnh gốc](diagrams/excalidraw/05-ai-harness.png) · [Tải bản Excalidraw](diagrams/excalidraw/05-ai-harness.excalidraw)
 
 ## Hai cách đọc cùng một hệ thống
 
