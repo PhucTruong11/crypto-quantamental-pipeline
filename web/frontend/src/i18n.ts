@@ -751,7 +751,14 @@ const english: Record<string, string> = {
   "Không thể kết nối tới QuantVision Copilot.": "Could not connect to QuantVision Copilot.",
   "Hỏi QuantVision Copilot": "Ask QuantVision Copilot",
   "Ví dụ: Tại sao BTC bị PARTIAL? So sánh dòng tiền BTC và ETH 24h…": "e.g., Why is BTC PARTIAL? Compare BTC and ETH 24h orderflow…",
-  "Gửi": "Send"
+  "Gửi": "Send",
+  "Kiểm tra key": "Test key",
+  "Đang kiểm tra kết nối API…": "Testing API connection…",
+  "Kết nối thành công": "Connected",
+  "Sai API key hoặc không đủ quyền (401/403)": "Invalid API key or insufficient permission (401/403)",
+  "API key đang hết hạn mức (429)": "API key rate-limited / quota exhausted (429)",
+  "Không thể kết nối tới máy chủ kiểm tra key.": "Could not reach key verification endpoint.",
+  "Màn hình liên quan": "Related views"
 }
 
 export function t(label:string) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, KeyRound, RotateCcw, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, CheckCircle2, ChevronDown, ChevronRight, KeyRound, RotateCcw, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import { t } from './i18n'
 import './copilot.css'
 
@@ -37,6 +37,13 @@ export interface ToolOutputItem {
   sources: string[]
 }
 
+export interface RelatedLink {
+  hash: string
+  label_vi: string
+  label_en: string
+  symbol?: string
+}
+
 export interface CopilotResult {
   request_id: string
   mode: 'deterministic' | 'llm_grounded' | 'fallback_deterministic' | 'rejected'
@@ -45,6 +52,7 @@ export interface CopilotResult {
   evidence: ToolOutputItem[]
   tool_calls: {tool_name: string; status: string; cached: boolean; duration_ms: number}[]
   citations: {source: string; scope?: string | null; release_id?: string | null; as_of_utc?: string | null; publish_health?: string | null}[]
+  related_links?: RelatedLink[]
   versions: {
     harness_version: string
     source: string
@@ -82,6 +90,7 @@ const DEFAULT_PRESETS: CopilotPreset[] = [
   {id: 'market_orderflow', label_vi: 'Dòng tiền & Orderflow 24h', label_en: '24h Market & Orderflow', tool: 'get_market_orderflow'},
   {id: 'defi_options', label_vi: 'Chỉ số DeFi & Quyền chọn Deribit', label_en: 'DeFi fundamentals & Deribit options', tool: 'get_defi_and_options'},
   {id: 'data_quality', label_vi: 'Độ mới dữ liệu & sức khỏe release', label_en: 'Data freshness & release health', tool: 'get_data_quality'},
+  {id: 'sector_ranking', label_vi: 'Xếp hạng ngành & Top Screener', label_en: 'Sector strength & Top Screener', tool: 'get_sector_and_ranking'},
   {id: 'metric_glossary', label_vi: 'Định nghĩa chỉ số & quy tắc tính', label_en: 'Metric definitions & scoring rules', tool: 'get_metric_definition'},
 ]
 
@@ -144,7 +153,11 @@ function formatCell(val: unknown): string {
   return String(val)
 }
 
-export function Copilot({symbol, symbols}: {symbol: string; symbols: string[]}) {
+export function Copilot({symbol, symbols, onNavigate}: {
+  symbol: string
+  symbols: string[]
+  onNavigate?: (hash: string, sym?: string) => void
+}) {
   const lang = typeof document !== 'undefined' && document.documentElement.lang === 'en' ? 'en' : 'vi'
   const [meta, setMeta] = useState<CopilotMeta>({
     enabled: true,
@@ -157,6 +170,7 @@ export function Copilot({symbol, symbols}: {symbol: string; symbols: string[]}) 
   })
   const [byok, setByok] = useState<ByokConfig>(() => loadByokConfig())
   const [showByok, setShowByok] = useState(false)
+  const [keyCheck, setKeyCheck] = useState<{state: 'idle' | 'testing' | 'ok' | 'err'; text: string}>({state: 'idle', text: ''})
   const [targetSymbol, setTargetSymbol] = useState(symbol)
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
@@ -192,12 +206,43 @@ export function Copilot({symbol, symbols}: {symbol: string; symbols: string[]}) 
     const next = {...byok, ...patch}
     setByok(next)
     saveByokConfig(next)
+    setKeyCheck({state: 'idle', text: ''})
   }
 
   function clearKey() {
     const next = {...byok, apiKey: ''}
     setByok(next)
     saveByokConfig(next)
+    setKeyCheck({state: 'idle', text: ''})
+  }
+
+  async function testKeyConnection() {
+    if (!hasKey && !meta.server_key_configured) return
+    setKeyCheck({state: 'testing', text: t('Đang kiểm tra kết nối API…')})
+    const headers: Record<string, string> = {
+      'X-LLM-Provider': activeProvider.id,
+      'X-LLM-Model': effectiveModel,
+    }
+    if (hasKey) headers['X-LLM-Api-Key'] = byok.apiKey.trim()
+    try {
+      const resp = await fetch('/api/copilot/test-key', {method: 'POST', headers})
+      const data = await resp.json().catch(() => ({ok: false, code: `http_${resp.status}`, message: `HTTP ${resp.status}`}))
+      if (resp.ok && data.ok) {
+        setKeyCheck({
+          state: 'ok',
+          text: `${t('Kết nối thành công')} · ${data.provider}:${data.model} (${data.latency_ms} ms)`,
+        })
+      } else {
+        const codeLabel = data.code === 'auth_error'
+          ? t('Sai API key hoặc không đủ quyền (401/403)')
+          : data.code === 'rate_limited'
+            ? t('API key đang hết hạn mức (429)')
+            : (data.message || data.detail || `HTTP ${resp.status}`)
+        setKeyCheck({state: 'err', text: String(codeLabel)})
+      }
+    } catch {
+      setKeyCheck({state: 'err', text: t('Không thể kết nối tới máy chủ kiểm tra key.')})
+    }
   }
 
   async function runQuery(promptText: string, presetId?: string) {
@@ -331,12 +376,23 @@ export function Copilot({symbol, symbols}: {symbol: string; symbols: string[]}) 
               value={byok.apiKey}
               onChange={e => updateByok({apiKey: e.target.value})}
             />
+            <button
+              type="button"
+              className="btn"
+              disabled={keyCheck.state === 'testing' || (!hasKey && !meta.server_key_configured)}
+              onClick={testKeyConnection}
+            >
+              <CheckCircle2 size={14}/>{t('Kiểm tra key')}
+            </button>
             {hasKey && (
               <button type="button" className="btn" aria-label={t('Xóa key')} onClick={clearKey}>
                 <Trash2 size={14}/>{t('Xóa key')}
               </button>
             )}
           </div>
+          {keyCheck.state !== 'idle' && (
+            <div role="status" className={`copilot-key-status ${keyCheck.state}`}>{keyCheck.text}</div>
+          )}
         </label>
       </div>
       <small>{t('Khóa chỉ lưu tạm trong tab này (sessionStorage) và gửi qua HTTPS header; không lưu vào DB hay log. Để trống vẫn dùng được đầy đủ câu hỏi mẫu.')}</small>
@@ -379,6 +435,24 @@ export function Copilot({symbol, symbols}: {symbol: string; symbols: string[]}) 
               </div>
             )}
             <p className="copilot-answer-text">{res.answer}</p>
+            {res.related_links && res.related_links.length > 0 && (
+              <div className="copilot-links" role="group" aria-label={t('Màn hình liên quan')}>
+                {res.related_links.map(link => (
+                  <button
+                    key={`${link.hash}-${link.symbol ?? ''}`}
+                    type="button"
+                    className="copilot-link-pill"
+                    onClick={() => {
+                      if (onNavigate) onNavigate(link.hash, link.symbol)
+                      else location.hash = link.hash
+                    }}
+                  >
+                    <span>{lang === 'en' ? link.label_en : link.label_vi}</span>
+                    <ArrowUpRight size={13}/>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="copilot-meta-line">
               <span className="copilot-badge">{res.mode}</span>
               <span className="copilot-badge">{res.versions.source}</span>

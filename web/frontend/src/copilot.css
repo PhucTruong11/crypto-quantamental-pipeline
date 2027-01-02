@@ -74,9 +74,39 @@ html .dialog:has(.copilot-shell) {
 .copilot-key-field { grid-column: 1 / -1; }
 .copilot-key-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
-.copilot-key-row input { flex: 1; min-width: 0; }
+.copilot-key-row input { flex: 1; min-width: 180px; }
+.copilot-key-status {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.copilot-key-status.ok { color: #5fd39f; }
+.copilot-key-status.err { color: #e89b72; }
+.copilot-key-status.testing { color: var(--gold); }
+.copilot-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.copilot-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--gold) 32%, var(--line));
+  background: color-mix(in srgb, var(--gold) 7%, transparent);
+  color: var(--gold);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.copilot-link-pill:hover {
+  background: color-mix(in srgb, var(--gold) 16%, transparent);
+}
 .copilot-presets {
   display: flex;
   flex-wrap: wrap;
