@@ -69,7 +69,6 @@ def test_ai_harness_reads_real_pg16_serving_with_six_factor_ranks_and_degraded_h
             scope="daily",
             as_of_utc=datetime(2026, 12, 29, 0, 0, tzinfo=UTC),
             release_id="daily-20261229T000000Z-harnesspg",
-            source_hourly_release_id="hourly-20261229T040000Z-harnesspg",
         )
         # Simulate an isolated DEGRADED hourly publish in state.serving_releases (49/50, ETH degraded).
         with owner.transaction():
@@ -112,3 +111,8 @@ def test_ai_harness_reads_real_pg16_serving_with_six_factor_ranks_and_degraded_h
         r_sec = engine.ask(CopilotRequest(preset_id="sector_ranking"), snap)
         assert r_sec.evidence[0].metrics["cohorts_separated"] is True
         assert any(link["hash"] == "sectors" for link in r_sec.related_links)
+
+        # 4. Parameterized multi-filter works directly over real PG16 Serving views.
+        r_flt = engine.ask(CopilotRequest(preset_id="asset_filter"), snap)
+        assert r_flt.tool_calls[0].tool_name == "screen_assets_by_filter"
+        assert r_flt.evidence[0].metrics["universe_size"] >= 1

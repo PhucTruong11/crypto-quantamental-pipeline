@@ -175,7 +175,7 @@ def ready():
     if source == "preview":
         try:
             folder = _preview_folder()
-            if not folder.is_dir() or not (folder / "screener.parquet").is_file():
+            if not folder.is_dir() or not (folder / "assets.parquet").is_file():
                 raise ValueError("Preview fixture incomplete")
             return {"status": "ready", "source": "preview"}
         except Exception as exc:

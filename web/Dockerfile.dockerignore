@@ -3,6 +3,9 @@
 !infra/runtime/db.py
 !web/backend/main.py
 !web/backend/requirements.txt
+!web/backend/harness/
+!web/backend/harness/**
+web/backend/harness/**/__pycache__/
 !web/frontend/package.json
 !web/frontend/package-lock.json
 !web/frontend/index.html
