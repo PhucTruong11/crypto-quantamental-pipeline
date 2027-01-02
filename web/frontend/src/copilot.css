@@ -194,6 +194,43 @@ html .dialog:has(.copilot-shell) {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+.copilot-charts {
+  display: grid;
+  gap: 8px;
+}
+.copilot-chart-box {
+  padding: 8px 10px 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 65%, transparent);
+}
+.copilot-chart-title {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.copilot-followups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.copilot-followup-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px dashed var(--line);
+  background: transparent;
+  color: var(--text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.copilot-followup-chip:hover:enabled {
+  border-color: var(--gold);
+  color: var(--gold);
+}
 .copilot-warnings,
 .copilot-meta-line,
 .copilot-citations {

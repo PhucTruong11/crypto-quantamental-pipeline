@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowUpRight, CheckCircle2, ChevronDown, ChevronRight, KeyRound, RotateCcw, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, CheckCircle2, ChevronDown, ChevronRight, CornerDownRight, KeyRound, RotateCcw, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import type { EChartsOption } from 'echarts'
+import { Chart } from './Chart'
 import { t } from './i18n'
 import './copilot.css'
 
@@ -44,6 +46,22 @@ export interface RelatedLink {
   symbol?: string
 }
 
+export interface FollowUpItem {
+  label_vi: string
+  label_en: string
+  question_vi: string
+  question_en: string
+}
+
+export interface CopilotChartSpec {
+  kind: 'bar'
+  title_vi: string
+  title_en: string
+  unit: string
+  categories: string[]
+  values: number[]
+}
+
 export interface CopilotResult {
   request_id: string
   mode: 'deterministic' | 'llm_grounded' | 'fallback_deterministic' | 'rejected'
@@ -53,6 +71,8 @@ export interface CopilotResult {
   tool_calls: {tool_name: string; status: string; cached: boolean; duration_ms: number}[]
   citations: {source: string; scope?: string | null; release_id?: string | null; as_of_utc?: string | null; publish_health?: string | null}[]
   related_links?: RelatedLink[]
+  follow_ups?: FollowUpItem[]
+  chart_specs?: CopilotChartSpec[]
   token_usage?: {prompt_tokens?: number; completion_tokens?: number; total_tokens?: number}
   versions: {
     harness_version: string
@@ -142,6 +162,57 @@ interface Entry {
   id: string
   prompt: string
   result: CopilotResult
+}
+
+export function buildMiniChartOption(spec: CopilotChartSpec): EChartsOption {
+  const unit = spec.unit
+  return {
+    animation: false,
+    grid: {left: 8, right: 12, top: 10, bottom: 24, containLabel: true},
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: {type: 'shadow'},
+      valueFormatter: value => {
+        const num = Number(value)
+        if (!Number.isFinite(num)) return '—'
+        const formatted = Math.abs(num) >= 1000
+          ? num.toLocaleString('en-US', {maximumFractionDigits: 1})
+          : String(Math.round(num * 100) / 100)
+        return unit === '%' ? `${formatted}%` : `${formatted} ${unit}`
+      },
+    },
+    xAxis: {
+      type: 'category',
+      data: spec.categories,
+      axisLine: {lineStyle: {color: '#6b728055'}},
+      axisTick: {show: false},
+      axisLabel: {color: '#9ca3af', fontSize: 11},
+    },
+    yAxis: {
+      type: 'value',
+      splitLine: {lineStyle: {color: '#6b728024'}},
+      axisLabel: {
+        color: '#9ca3af',
+        fontSize: 10,
+        formatter: (val: number) => {
+          if (Math.abs(val) >= 1e6) return `${(val / 1e6).toFixed(1)}M`
+          if (Math.abs(val) >= 1e3) return `${(val / 1e3).toFixed(0)}K`
+          return unit === '%' ? `${val}%` : String(val)
+        },
+      },
+    },
+    series: [{
+      type: 'bar',
+      barMaxWidth: 34,
+      data: spec.values.map(v => ({
+        value: v,
+        itemStyle: {
+          color: v < 0 ? '#e07a5f' : '#4ecdc4',
+          borderRadius: v < 0 ? [0, 0, 4, 4] : [4, 4, 0, 0],
+        },
+      })),
+    }],
+  }
 }
 
 function formatCell(val: unknown): string {
@@ -525,6 +596,35 @@ export function Copilot({symbol, symbols, onNavigate}: {
               </div>
             )}
             <FormattedAnswer text={res.answer}/>
+            {res.chart_specs && res.chart_specs.length > 0 && (
+              <div className="copilot-charts">
+                {res.chart_specs.map((spec, ci) => {
+                  const chartTitle = lang === 'en' ? spec.title_en : spec.title_vi
+                  return (
+                    <div key={`${entry.id}-chart-${ci}`} className="copilot-chart-box">
+                      <div className="copilot-chart-title">{chartTitle}</div>
+                      <Chart option={buildMiniChartOption(spec)} height={155} label={chartTitle}/>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+            {res.follow_ups && res.follow_ups.length > 0 && (
+              <div className="copilot-followups" role="group" aria-label={t('Gợi ý hỏi tiếp')}>
+                {res.follow_ups.map((item, fi) => (
+                  <button
+                    key={`${entry.id}-fu-${fi}`}
+                    type="button"
+                    disabled={busy}
+                    className="copilot-followup-chip"
+                    onClick={() => runQuery(lang === 'en' ? item.question_en : item.question_vi)}
+                  >
+                    <CornerDownRight size={12}/>
+                    <span>{lang === 'en' ? item.label_en : item.label_vi}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             {res.related_links && res.related_links.length > 0 && (
               <div className="copilot-links" role="group" aria-label={t('Màn hình liên quan')}>
                 {res.related_links.map(link => (

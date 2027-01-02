@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
+import hashlib
 import re
 from threading import Lock
 from time import monotonic
@@ -182,6 +183,44 @@ class SlidingWindowRateLimiter:
     def reset(self) -> None:
         with self._lock:
             self._buckets.clear()
+
+
+class InFlightDeduplicator:
+    """Reject identical concurrent in-flight requests per client (prevents double-click quota burn)."""
+
+    def __init__(self, *, ttl_seconds: float = 30.0, max_entries: int = 512) -> None:
+        self.ttl_seconds = ttl_seconds
+        self.max_entries = max_entries
+        self._lock = Lock()
+        self._active: dict[str, float] = {}
+
+    @staticmethod
+    def fingerprint(client_key: str, question: str, preset_id: str | None, symbol: str | None) -> str:
+        raw = f"{client_key}\0{canonicalize_text(question).lower()}\0{preset_id or ''}\0{(symbol or '').upper()}"
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+    def acquire(self, key: str, *, now: float | None = None) -> bool:
+        ts = monotonic() if now is None else now
+        cutoff = ts - self.ttl_seconds
+        with self._lock:
+            stale = [k for k, started in self._active.items() if started <= cutoff]
+            for k in stale:
+                del self._active[k]
+            if key in self._active:
+                return False
+            if len(self._active) >= self.max_entries:
+                oldest = min(self._active, key=lambda k: self._active[k])
+                del self._active[oldest]
+            self._active[key] = ts
+            return True
+
+    def release(self, key: str) -> None:
+        with self._lock:
+            self._active.pop(key, None)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._active.clear()
 
 
 def _collect_evidence_numbers(obj: object, out: list[float]) -> None:

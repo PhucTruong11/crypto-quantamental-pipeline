@@ -135,7 +135,7 @@ Mọi công cụ nhận tham số đã kiểm Pydantic, giới hạn số dòng 
 | 6 | `get_metric_definition(query)` | `web/backend/harness/catalog.json` (từ `scripts/lineage.py`) | Tra cứu `0 ms` trong RAM: grain, đơn vị, nguồn dbt, ảnh hưởng hạ nguồn (`downstream_impact`), SLA, công thức 6 nhân tố Screener và cảnh báo cột chỉ hiển thị (`avg_vol_5m_usd`, `std_vol_5m_usd` không dùng cho ML). |
 | *(7)* | *`get_ml_prediction` (Dự phòng · OFF)* | *(Chờ `v0.2.0` vượt M6/M7)* | *Tắt mặc định (`ml_tool_enabled=false`). Không tự suy đoán hay bịa dự báo giá.* |
 
-Ngoài `/api/copilot/meta`, `/api/copilot/ask` và `/api/copilot/stream` (SSE), backend cung cấp thêm **`POST /api/copilot/test-key`** cho phép người dùng kiểm tra trực tiếp kết nối BYOK (`200 OK` + latency hoặc mã lỗi `auth_error` / `rate_limited` / `unsupported_provider`) mà không lưu hay phản hồi lại API key.
+Ngoài `/api/copilot/meta`, `/api/copilot/ask` và `/api/copilot/stream` (SSE), backend cung cấp thêm **`POST /api/copilot/test-key`** cho phép người dùng kiểm tra trực tiếp kết nối BYOK (`200 OK` + latency hoặc mã lỗi `auth_error` / `rate_limited` / `unsupported_provider`) mà không lưu hay phản hồi lại API key, kèm cơ chế **auto-retry `429 Retry-After` có jitter (≤ 3s)**, **chặn trùng lặp request đang chạy (`HTTP 409`)**, **gợi ý hỏi tiếp không tốn token (`follow_ups`)**, **biểu đồ mini ECharts có kiểu cứng (`chart_specs`, không chạy `exec`)**, và công cụ đánh giá A/B [scripts/eval_copilot.py](../scripts/eval_copilot.py).
 
 ---
 

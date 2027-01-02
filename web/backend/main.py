@@ -24,6 +24,7 @@ from web.backend.harness import (
     TOOL_DECLARATIONS,
     CopilotRequest,
     HarnessSnapshot,
+    InFlightDeduplicator,
     QuantCopilotEngine,
     SlidingWindowRateLimiter,
     build_snapshot_from_payload,
@@ -45,6 +46,7 @@ _copilot_requests: dict[tuple[str, int], int] = {}
 _copilot_tool_calls: dict[tuple[str, str], int] = {}
 _copilot_engine = QuantCopilotEngine()
 _copilot_limiter = SlidingWindowRateLimiter(max_requests=15, window_seconds=60.0)
+_copilot_inflight = InFlightDeduplicator(ttl_seconds=30.0)
 
 
 @dataclass(frozen=True)
@@ -362,7 +364,8 @@ def copilot_ask(payload: CopilotRequest, request: Request):
     if not _copilot_enabled():
         _record_copilot_metrics("error", 503)
         raise HTTPException(503, "QuantVision Copilot đang tắt theo cấu hình vận hành.")
-    allowed, retry_after = _copilot_limiter.allow(_client_key(request))
+    client_id = _client_key(request)
+    allowed, retry_after = _copilot_limiter.allow(client_id)
     if not allowed:
         _record_copilot_metrics("rejected", 429)
         return JSONResponse(
@@ -370,21 +373,32 @@ def copilot_ask(payload: CopilotRequest, request: Request):
             status_code=429,
             headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"},
         )
+    fp = _copilot_inflight.fingerprint(client_id, payload.question, payload.preset_id, payload.symbol)
+    if not _copilot_inflight.acquire(fp):
+        _record_copilot_metrics("rejected", 409)
+        return JSONResponse(
+            {"detail": "Câu hỏi này đang được xử lý, vui lòng chờ kết quả."},
+            status_code=409,
+            headers={"Cache-Control": "no-store"},
+        )
     try:
-        snap = _harness_snapshot()
-    except HTTPException:
-        _record_copilot_metrics("error", 503)
-        raise
-    except Exception as exc:
-        logging.getLogger(__name__).warning("Copilot snapshot load failed (%s)", type(exc).__name__)
-        _record_copilot_metrics("error", 503)
-        raise HTTPException(503, "Chưa đọc được dữ liệu hợp lệ cho Copilot.") from None
+        try:
+            snap = _harness_snapshot()
+        except HTTPException:
+            _record_copilot_metrics("error", 503)
+            raise
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Copilot snapshot load failed (%s)", type(exc).__name__)
+            _record_copilot_metrics("error", 503)
+            raise HTTPException(503, "Chưa đọc được dữ liệu hợp lệ cho Copilot.") from None
 
-    api_key, provider, model = _resolve_byok_credentials(request)
-    response = _copilot_engine.ask(payload, snap, api_key=api_key, provider=provider, model=model)
-    code = 200 if response.mode != "rejected" else 400
-    _record_copilot_metrics(response.mode, code, [tc.model_dump() for tc in response.tool_calls])
-    return JSONResponse(response.model_dump(), status_code=code, headers={"Cache-Control": "no-store"})
+        api_key, provider, model = _resolve_byok_credentials(request)
+        response = _copilot_engine.ask(payload, snap, api_key=api_key, provider=provider, model=model)
+        code = 200 if response.mode != "rejected" else 400
+        _record_copilot_metrics(response.mode, code, [tc.model_dump() for tc in response.tool_calls])
+        return JSONResponse(response.model_dump(), status_code=code, headers={"Cache-Control": "no-store"})
+    finally:
+        _copilot_inflight.release(fp)
 
 
 @app.post("/api/copilot/stream")
@@ -393,7 +407,8 @@ def copilot_stream(payload: CopilotRequest, request: Request):
     if not _copilot_enabled():
         _record_copilot_metrics("error", 503)
         raise HTTPException(503, "QuantVision Copilot đang tắt theo cấu hình vận hành.")
-    allowed, retry_after = _copilot_limiter.allow(_client_key(request))
+    client_id = _client_key(request)
+    allowed, retry_after = _copilot_limiter.allow(client_id)
     if not allowed:
         _record_copilot_metrics("rejected", 429)
         return JSONResponse(
@@ -401,12 +416,22 @@ def copilot_stream(payload: CopilotRequest, request: Request):
             status_code=429,
             headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"},
         )
+    fp = _copilot_inflight.fingerprint(client_id, payload.question, payload.preset_id, payload.symbol)
+    if not _copilot_inflight.acquire(fp):
+        _record_copilot_metrics("rejected", 409)
+        return JSONResponse(
+            {"detail": "Câu hỏi này đang được xử lý, vui lòng chờ kết quả."},
+            status_code=409,
+            headers={"Cache-Control": "no-store"},
+        )
     try:
         snap = _harness_snapshot()
     except HTTPException:
+        _copilot_inflight.release(fp)
         _record_copilot_metrics("error", 503)
         raise
     except Exception as exc:
+        _copilot_inflight.release(fp)
         logging.getLogger(__name__).warning("Copilot stream snapshot load failed (%s)", type(exc).__name__)
         _record_copilot_metrics("error", 503)
         raise HTTPException(503, "Chưa đọc được dữ liệu hợp lệ cho Copilot.") from None
@@ -430,6 +455,7 @@ def copilot_stream(payload: CopilotRequest, request: Request):
             logging.getLogger(__name__).warning("Copilot stream error (%s)", type(exc).__name__)
             yield f"data: {json.dumps({'type': 'error', 'content': 'Copilot stream failed.'})}\n\n"
         finally:
+            _copilot_inflight.release(fp)
             _record_copilot_metrics(final_mode, 200 if final_mode != "rejected" else 400, final_tools)
 
     return StreamingResponse(

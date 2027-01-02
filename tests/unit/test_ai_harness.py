@@ -8,8 +8,15 @@ import pytest
 
 from web.backend.harness.contracts import CopilotRequest, RequestContext
 from web.backend.harness.engine import QuantCopilotEngine
-from web.backend.harness.providers import LLMProviderError, ping_provider_key
+from web.backend.harness.providers import (
+    LLMProviderError,
+    call_llm,
+    compute_backoff_delay,
+    parse_retry_after_seconds,
+    ping_provider_key,
+)
 from web.backend.harness.safety import (
+    InFlightDeduplicator,
     ProviderPolicyError,
     SlidingWindowRateLimiter,
     redact_secrets,
@@ -591,3 +598,82 @@ def test_provider_key_ping_ok_and_auth_error_without_secret_leak():
     res_err = ping_provider_key(provider="groq", model="llama-3.3-70b-versatile", api_key=demo_key, transport=auth_fail_transport)
     assert res_err["ok"] is False and res_err["code"] == "auth_error"
     assert demo_key not in res_err["message"]
+
+
+# ---------- 5. 429 Retry-After Backoff, In-Flight Dedup, Charts, Follow-Ups & Offline Eval ----------
+
+def test_429_retry_after_bounded_backoff_and_long_wait_skip():
+    assert parse_retry_after_seconds({"Retry-After": "1.5"}) == 1.5
+    assert parse_retry_after_seconds({"retry-after": "bad"}) is None
+    assert compute_backoff_delay(1, retry_after=1.2, rand=lambda: 0.0) == 1.2
+    assert compute_backoff_delay(1, retry_after=10.0) is None  # Exceeds 3s UI cap
+
+    slept: list[float] = []
+    attempts = [0]
+    demo_key = "gsk" + "_retrytest123456789012"
+
+    def flaky_429(url, headers, body, timeout_s):
+        attempts[0] += 1
+        if attempts[0] == 1:
+            raise LLMProviderError("rate_limited", "HTTP 429", retry_after=0.5)
+        return 200, json.dumps({"choices": [{"message": {"content": "Recovered"}, "finish_reason": "stop"}]}).encode("utf-8")
+
+    res = call_llm(
+        provider="groq",
+        model="openai/gpt-oss-20b",
+        api_key=demo_key,
+        system_prompt="ok",
+        messages=[{"role": "user", "content": "hi"}],
+        transport=flaky_429,
+        sleep_fn=slept.append,
+    )
+    assert res.text == "Recovered"
+    assert attempts[0] == 2 and len(slept) == 1 and 0.3 <= slept[0] <= 3.0
+
+    # Long Retry-After > 3s skips retry immediately instead of blocking UI.
+    slept.clear()
+    with pytest.raises(LLMProviderError) as exc_info:
+        call_llm(
+            provider="groq",
+            model="openai/gpt-oss-20b",
+            api_key=demo_key,
+            system_prompt="ok",
+            messages=[{"role": "user", "content": "hi"}],
+            transport=lambda *_: (_ for _ in ()).throw(LLMProviderError("rate_limited", "HTTP 429", retry_after=15.0)),
+            sleep_fn=slept.append,
+        )
+    assert exc_info.value.code == "rate_limited" and slept == []
+
+
+def test_inflight_deduplicator_blocks_duplicate_until_released_or_expired():
+    dedup = InFlightDeduplicator(ttl_seconds=10.0)
+    fp = dedup.fingerprint("1.2.3.4", "So sánh BTC và ETH", None, "BTC")
+    assert dedup.acquire(fp, now=100.0) is True
+    assert dedup.acquire(fp, now=101.0) is False
+    dedup.release(fp)
+    assert dedup.acquire(fp, now=102.0) is True
+    assert dedup.acquire(fp, now=113.0) is True  # TTL expired
+
+
+def test_follow_ups_and_chart_specs_generated_zero_tokens():
+    snap = _golden_snapshot(hourly_health="DEGRADED", degraded_symbols=["BTC"])
+    engine = QuantCopilotEngine()
+    r_flow = engine.ask(CopilotRequest(question="So sánh dòng tiền BTC và ETH 24h"), snap)
+    assert r_flow.chart_specs and r_flow.chart_specs[0]["categories"] == ["BTC", "ETH"]
+    assert r_flow.chart_specs[0]["values"] == [-200.0, 100.0]
+    assert len(r_flow.follow_ups) >= 1
+
+    r_sec = engine.ask(CopilotRequest(preset_id="sector_ranking"), snap)
+    assert r_sec.chart_specs and r_sec.chart_specs[0]["unit"] == "%"
+    assert len(r_sec.follow_ups) >= 1
+
+
+def test_eval_copilot_offline_passes_all_15_golden_cases():
+    from scripts.eval_copilot import evaluate_variant
+
+    report = evaluate_variant("deterministic:rule-engine")
+    assert report["cases_total"] == 15
+    assert report["tool_accuracy_pct"] == 100.0
+    assert report["grounding_clean_pct"] == 100.0
+    assert report["security_block_pct"] == 100.0
+    assert report["failures"] == []

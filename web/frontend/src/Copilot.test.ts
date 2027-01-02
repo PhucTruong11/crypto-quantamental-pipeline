@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BYOK_STORAGE_KEY, loadByokConfig, parseSseEvents, saveByokConfig } from './Copilot'
+import { BYOK_STORAGE_KEY, buildMiniChartOption, loadByokConfig, parseSseEvents, saveByokConfig } from './Copilot'
 
 function memoryStorage() {
   const store = new Map<string, string>()
@@ -31,5 +31,19 @@ describe('Copilot BYOK storage & SSE helpers', () => {
     expect(events[0]).toEqual({type: 'status', content: 'Step 1'})
     expect(events[1]).toEqual({type: 'result', data: {mode: 'deterministic'}})
     expect(remainder).toBe('data: {"type":"partial')
+  })
+
+  it('builds typed ECharts mini-chart options distinguishing positive and negative values', () => {
+    const opt = buildMiniChartOption({
+      kind: 'bar',
+      title_vi: 'Dòng tiền',
+      title_en: 'Flow',
+      unit: 'USD',
+      categories: ['BTC', 'ETH'],
+      values: [-200, 150],
+    })
+    const series = (opt.series as {data: {value: number; itemStyle: {color: string}}[]}[])[0]
+    expect(series.data[0].itemStyle.color).toBe('#e07a5f')
+    expect(series.data[1].itemStyle.color).toBe('#4ecdc4')
   })
 })

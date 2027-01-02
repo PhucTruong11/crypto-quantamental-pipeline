@@ -32,9 +32,11 @@ test('QuantVision Copilot works with zero API key, expands evidence, isolates BY
   await dialog.getByRole('button', { name: 'Gửi', exact: true }).click()
   await expect(dialog.locator('.copilot-turn').last()).toContainText('write_operation_forbidden')
 
-  // 4. Sector & Ranking preset returns grounded leaderboard and deep-link pill navigates to #sectors
+  // 4. Sector & Ranking preset renders ECharts mini-chart, follow-up chip, and deep-link pill to #sectors
   await dialog.getByRole('button', { name: 'Xếp hạng ngành & Top Screener' }).click()
   await expect(dialog.locator('.copilot-turn').last()).toContainText('RANKED')
+  await expect(dialog.locator('.copilot-chart-box canvas').last()).toBeVisible()
+  await expect(dialog.locator('.copilot-followup-chip').first()).toBeVisible()
   await dialog.getByRole('button', { name: 'Mở Phân tích ngành' }).last().click()
   await expect(dialog).toHaveCount(0)
   await expect(page).toHaveURL(/#sectors$/)

@@ -185,6 +185,8 @@ class CopilotResponse(BaseModel):
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
     citations: list[dict[str, Any]] = Field(default_factory=list)
     related_links: list[dict[str, Any]] = Field(default_factory=list)
+    follow_ups: list[dict[str, str]] = Field(default_factory=list)
+    chart_specs: list[dict[str, Any]] = Field(default_factory=list)
     versions: VersionContext
     token_usage: dict[str, int] = Field(default_factory=dict)
     latency_ms: float = 0.0

@@ -31,6 +31,7 @@ def preview_client(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "_cache", None)
     monkeypatch.setattr(main, "_harness_cache", None)
     main._copilot_limiter.reset()
+    main._copilot_inflight.clear()
     main._copilot_engine.cache.clear()
     with TestClient(main.app) as client:
         yield client
@@ -172,6 +173,18 @@ def test_copilot_sector_ranking_preset_and_related_links(preview_client):
     assert body["tool_calls"][0]["tool_name"] == "get_sector_and_ranking"
     assert body["evidence"][0]["metrics"]["cohorts_separated"] is True
     assert any(link["hash"] == "sectors" for link in body["related_links"])
+    assert len(body["follow_ups"]) >= 1
+    assert len(body["chart_specs"]) == 1 and body["chart_specs"][0]["kind"] == "bar"
+
+
+def test_copilot_inflight_duplicate_returns_409(preview_client):
+    fp = main._copilot_inflight.fingerprint("testclient", "Test dup", None, "BTC")
+    assert main._copilot_inflight.acquire(fp) is True
+    try:
+        dup = preview_client.post("/api/copilot/ask", json={"question": "Test dup", "symbol": "BTC"})
+        assert dup.status_code == 409
+    finally:
+        main._copilot_inflight.release(fp)
 
 
 def test_copilot_test_key_endpoint_ok_missing_and_ssrf_rejected(preview_client, monkeypatch):

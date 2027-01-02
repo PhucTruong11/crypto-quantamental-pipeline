@@ -14,7 +14,7 @@ from web.backend.harness.contracts import (
 )
 from web.backend.harness.engine import QuantCopilotEngine
 from web.backend.harness.providers import ping_provider_key
-from web.backend.harness.safety import SlidingWindowRateLimiter
+from web.backend.harness.safety import InFlightDeduplicator, SlidingWindowRateLimiter
 from web.backend.harness.snapshot_reader import (
     HarnessSnapshot,
     ReleaseKeyedToolCache,
@@ -30,6 +30,7 @@ __all__ = [
     "CopilotResponse",
     "HARNESS_VERSION",
     "HarnessSnapshot",
+    "InFlightDeduplicator",
     "PRESETS",
     "PROMPT_REVISION",
     "QuantCopilotEngine",

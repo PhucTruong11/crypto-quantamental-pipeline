@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import json
+import random
 import ssl
-from time import perf_counter
-from typing import Any, Callable
+from time import perf_counter, sleep
+from typing import Any, Callable, Mapping
 import urllib.error
 import urllib.request
 
@@ -13,6 +14,7 @@ from web.backend.harness.safety import ProviderPolicyError, redact_secrets, vali
 
 MAX_RESPONSE_BYTES = 131_072
 DEFAULT_USER_AGENT = "QuantVision-Copilot/0.3 (HTTPS API Client)"
+MAX_RETRY_AFTER_WAIT_SECONDS = 3.0
 
 
 @dataclass(frozen=True)
@@ -26,9 +28,47 @@ class LLMCallResult:
 class LLMProviderError(RuntimeError):
     """Safe, credential-free error from an upstream BYOK provider."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, *, retry_after: float | None = None) -> None:
         super().__init__(redact_secrets(message))
         self.code = code
+        self.retry_after = retry_after
+
+
+def parse_retry_after_seconds(headers: Mapping[str, str] | None) -> float | None:
+    """Parse numeric Retry-After header (delta-seconds only); returns None if absent or invalid."""
+    if not headers:
+        return None
+    raw = None
+    for k, v in headers.items():
+        if k.lower() == "retry-after":
+            raw = v
+            break
+    if raw is None:
+        return None
+    try:
+        secs = float(str(raw).strip())
+    except ValueError:
+        return None
+    if secs != secs or secs < 0:
+        return None
+    return secs
+
+
+def compute_backoff_delay(
+    attempt: int,
+    *,
+    base_seconds: float = 0.6,
+    max_seconds: float = MAX_RETRY_AFTER_WAIT_SECONDS,
+    retry_after: float | None = None,
+    rand: Callable[[], float] = random.random,
+) -> float | None:
+    """Compute equal-jitter backoff delay for HTTP 429; returns None when Retry-After exceeds cap."""
+    if retry_after is not None and retry_after > max_seconds:
+        return None
+    step = min(base_seconds * (2 ** max(0, attempt - 1)), max_seconds) * (0.5 + 0.5 * rand())
+    if retry_after is not None:
+        step = max(step, retry_after)
+    return min(step, max_seconds)
 
 
 TransportFn = Callable[[str, dict[str, str], bytes, float], tuple[int, bytes]]
@@ -61,7 +101,12 @@ def _default_https_transport(
                     detail = f": {err_obj['message'][:180]}"
         except Exception:
             detail = ""
-        raise LLMProviderError(err_code, f"Provider returned HTTP {exc.code}{detail}") from None
+        retry_after = parse_retry_after_seconds(exc.headers) if exc.code == 429 else None
+        raise LLMProviderError(
+            err_code,
+            f"Provider returned HTTP {exc.code}{detail}",
+            retry_after=retry_after,
+        ) from None
     except TimeoutError:
         raise LLMProviderError("timeout", "Provider request timed out.") from None
     except urllib.error.URLError:
@@ -196,8 +241,14 @@ def call_llm(
     tools: list[dict[str, Any]] | None = None,
     timeout_s: float = 20.0,
     transport: TransportFn | None = None,
+    max_rate_limit_retries: int = 1,
+    sleep_fn: Callable[[float], None] = sleep,
 ) -> LLMCallResult:
-    """Invoke an allowlisted BYOK LLM endpoint using HTTPS headers (key never in URL)."""
+    """Invoke an allowlisted BYOK LLM endpoint using HTTPS headers (key never in URL).
+
+    Automatically performs up to ``max_rate_limit_retries`` bounded jittered retry on HTTP 429
+    when ``Retry-After`` is absent or <= ``MAX_RETRY_AFTER_WAIT_SECONDS`` (3s).
+    """
     prov_key, api_style, resolved_model, url = validate_provider_and_model(provider, model)
     clean_key = (api_key or "").strip()
     if not clean_key:
@@ -225,7 +276,21 @@ def call_llm(
 
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     send = transport or _default_https_transport
-    status, raw = send(url, headers, body, timeout_s)
+
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            status, raw = send(url, headers, body, timeout_s)
+            break
+        except LLMProviderError as exc:
+            if exc.code == "rate_limited" and attempt <= max_rate_limit_retries:
+                delay = compute_backoff_delay(attempt, retry_after=exc.retry_after)
+                if delay is not None:
+                    sleep_fn(delay)
+                    continue
+            raise
+
     if status < 200 or status >= 300:
         raise LLMProviderError("upstream_http_error", f"Provider returned HTTP {status}.")
     try:

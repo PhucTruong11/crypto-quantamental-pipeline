@@ -758,7 +758,8 @@ const english: Record<string, string> = {
   "Sai API key hoặc không đủ quyền (401/403)": "Invalid API key or insufficient permission (401/403)",
   "API key đang hết hạn mức (429)": "API key rate-limited / quota exhausted (429)",
   "Không thể kết nối tới máy chủ kiểm tra key.": "Could not reach key verification endpoint.",
-  "Màn hình liên quan": "Related views"
+  "Màn hình liên quan": "Related views",
+  "Gợi ý hỏi tiếp": "Suggested follow-ups"
 }
 
 export function t(label:string) {

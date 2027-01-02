@@ -134,7 +134,10 @@ def plan_deterministic_tools(
 
     planned: list[tuple[str, dict[str, Any]]] = []
 
-    if any(k in q_low for k in ("định nghĩa", "công thức", "formula", "definition", "glossary", "std_vol_5m", "5m", "grain", "null vs 0")):
+    if any(k in q_low for k in (
+        "định nghĩa", "công thức", "quy tắc", "ý nghĩa", "phân biệt", "khác biệt",
+        "formula", "definition", "glossary", "rule", "std_vol_5m", "5m", "grain", "null vs 0",
+    )):
         planned.append(("get_metric_definition", {"query": clean_question}))
     if any(k in q_low for k in ("ngành", "sector", "top ", "leaderboard", "tương quan", "correlation", "bảng xếp hạng", "mạnh nhất", "yếu nhất", "dẫn đầu")):
         sec_arg: dict[str, Any] = {"ranking_status": "ALL", "top_n": 5}
@@ -275,6 +278,181 @@ def _build_related_links(evidence: list[ToolOutput]) -> list[dict[str, Any]]:
         elif out.tool_name == "get_metric_definition":
             _add("pipeline", "Mở Luồng dữ liệu & Catalog", "Open Data Flow & Catalog")
     return links[:4]
+
+
+def _build_follow_ups(evidence: list[ToolOutput]) -> list[dict[str, str]]:
+    """Generate 2-3 zero-token deterministic deep-dive follow-up prompts from verified evidence."""
+    items: list[dict[str, str]] = []
+    seen: set[str] = set()
+
+    def _add(label_vi: str, label_en: str, q_vi: str, q_en: str) -> None:
+        if q_vi not in seen:
+            seen.add(q_vi)
+            items.append({"label_vi": label_vi, "label_en": label_en, "question_vi": q_vi, "question_en": q_en})
+
+    for out in evidence:
+        if out.status == "rejected":
+            continue
+        if out.tool_name == "explain_screener_score":
+            sym = str(out.metrics.get("symbol") or "BTC")
+            sector = str(out.metrics.get("sector") or "")
+            if out.metrics.get("ranking_status") == "PARTIAL":
+                _add(
+                    f"Kiểm tra DeFi của {sym}",
+                    f"Check {sym} DeFi snapshot",
+                    f"Phân tích chỉ số DeFi thực thu và lịch sử 90 ngày của {sym}",
+                    f"Analyze {sym} live DeFi snapshot vs 90-day history",
+                )
+            if sector:
+                _add(
+                    f"So với Top ngành {sector}",
+                    f"Compare vs Top {sector}",
+                    f"Top 3 mã RANKED và Top 3 mã PARTIAL của ngành {sector}",
+                    f"Top 3 RANKED and Top 3 PARTIAL assets in {sector}",
+                )
+            _add(
+                f"Xem dòng tiền 24h của {sym}",
+                f"Inspect {sym} 24h orderflow",
+                f"Phân tích dòng tiền 24h và phân bổ phiên của {sym}",
+                f"Analyze 24h orderflow and session breakdown for {sym}",
+            )
+        elif out.tool_name == "get_market_orderflow":
+            prim = out.metrics.get("primary") if isinstance(out.metrics.get("primary"), dict) else {}
+            sym = str(prim.get("symbol") or "BTC")
+            _add(
+                f"Giải thích điểm Screener {sym}",
+                f"Explain {sym} Screener score",
+                f"Giải thích điểm Screener 6 nhân tố và trạng thái xếp hạng của {sym}",
+                f"Explain 6-factor Screener score and ranking status for {sym}",
+            )
+            if any(w.startswith(("DEGRADED_", "MISSING_HOURLY_BARS")) for w in out.warnings):
+                _add(
+                    f"Kiểm tra chất lượng & gap của {sym}",
+                    f"Inspect {sym} data quality & gaps",
+                    f"Kiểm tra độ mới dữ liệu và cảnh báo DEGRADED của {sym}",
+                    f"Check data freshness and DEGRADED alerts for {sym}",
+                )
+        elif out.tool_name == "get_defi_and_options":
+            sym = str(out.metrics.get("symbol") or "ETH")
+            _add(
+                f"Dòng tiền 24h của {sym}",
+                f"{sym} 24h orderflow",
+                f"Phân tích dòng tiền 24h của {sym}",
+                f"Analyze 24h spot orderflow for {sym}",
+            )
+            _add(
+                "Quy tắc snapshot vs lịch sử 90N",
+                "Snapshot vs 90D history rule",
+                "Giải thích sự khác biệt giữa DeFi snapshot thực thu và lịch sử 90 ngày",
+                "Explain live DeFi snapshots vs 90-day reconstructed history",
+            )
+        elif out.tool_name == "get_sector_and_ranking":
+            top_ranked = out.metrics.get("top_ranked") or []
+            if isinstance(top_ranked, list) and top_ranked and top_ranked[0].get("symbol"):
+                lead_sym = str(top_ranked[0]["symbol"])
+                _add(
+                    f"Chi tiết 6 nhân tố của {lead_sym}",
+                    f"6-factor breakdown for {lead_sym}",
+                    f"Giải thích điểm Screener 6 nhân tố của {lead_sym}",
+                    f"Explain 6-factor Screener score for {lead_sym}",
+                )
+            _add(
+                "Kiểm tra sức khỏe dữ liệu",
+                "Check Serving data health",
+                "Kiểm tra độ mới dữ liệu và sức khỏe release hiện tại",
+                "Check current data freshness and release health",
+            )
+        elif out.tool_name == "get_data_quality":
+            deg_sym = None
+            for row in out.rows:
+                syms = row.get("degraded_symbols")
+                if isinstance(syms, list) and syms:
+                    deg_sym = str(syms[0])
+                    break
+            if deg_sym:
+                _add(
+                    f"Xem dòng tiền & giờ thiếu của {deg_sym}",
+                    f"Inspect {deg_sym} flow & missing hours",
+                    f"Phân tích dòng tiền 24h và giờ thiếu của {deg_sym}",
+                    f"Analyze 24h flow and missing hours for {deg_sym}",
+                )
+            _add(
+                "Ngành mạnh nhất 30 ngày qua",
+                "Strongest sectors (30D)",
+                "Ngành nào mạnh nhất 30 ngày qua và top 3 mã RANKED?",
+                "Which sector leads over 30D and what are the top 3 RANKED assets?",
+            )
+    return items[:3]
+
+
+def _build_chart_specs(evidence: list[ToolOutput]) -> list[dict[str, Any]]:
+    """Build strictly typed, non-executable ECharts data specs directly from verified ToolOutputs."""
+    specs: list[dict[str, Any]] = []
+    for out in evidence:
+        if out.status == "rejected":
+            continue
+        if out.tool_name == "get_market_orderflow":
+            prim = out.metrics.get("primary") if isinstance(out.metrics.get("primary"), dict) else None
+            comp = out.metrics.get("comparison") if isinstance(out.metrics.get("comparison"), dict) else None
+            if prim and comp:
+                specs.append({
+                    "kind": "bar",
+                    "title_vi": f"Dòng tiền ròng {prim.get('window_hours_requested', 24)}h (USD)",
+                    "title_en": f"{prim.get('window_hours_requested', 24)}H Net Taker Flow (USD)",
+                    "unit": "USD",
+                    "categories": [str(prim.get("symbol")), str(comp.get("symbol"))],
+                    "values": [
+                        round(float(prim.get("total_net_flow_usd") or 0.0), 2),
+                        round(float(comp.get("total_net_flow_usd") or 0.0), 2),
+                    ],
+                })
+            elif prim and isinstance(prim.get("sessions"), dict) and prim["sessions"]:
+                ordered = [s for s in ("Asia", "Europe", "US") if s in prim["sessions"]]
+                if ordered:
+                    specs.append({
+                        "kind": "bar",
+                        "title_vi": f"Dòng tiền ròng theo phiên · {prim.get('symbol')} (USD)",
+                        "title_en": f"Net Taker Flow by Session · {prim.get('symbol')} (USD)",
+                        "unit": "USD",
+                        "categories": ordered,
+                        "values": [round(float(prim["sessions"][s].get("net_flow_usd") or 0.0), 2) for s in ordered],
+                    })
+        elif out.tool_name == "get_sector_and_ranking":
+            sectors = out.metrics.get("sectors") or []
+            if isinstance(sectors, list) and len(sectors) >= 2:
+                valid = [s for s in sectors if s.get("sector") and s.get("avg_ret_30d") is not None][:8]
+                if valid:
+                    specs.append({
+                        "kind": "bar",
+                        "title_vi": "Lợi suất trung bình 30 ngày theo ngành (%)",
+                        "title_en": "30D Average Return by Sector (%)",
+                        "unit": "%",
+                        "categories": [str(s["sector"]) for s in valid],
+                        "values": [round(float(s["avg_ret_30d"]) * 100.0, 2) for s in valid],
+                    })
+        elif out.tool_name == "explain_screener_score" and out.metrics.get("detail_level") == "full_percentiles":
+            pts = [r for r in out.rows if r.get("percentile") is not None]
+            if pts:
+                specs.append({
+                    "kind": "bar",
+                    "title_vi": f"Phân vị nhân tố Screener · {out.metrics.get('symbol')} (%)",
+                    "title_en": f"Screener Factor Percentiles · {out.metrics.get('symbol')} (%)",
+                    "unit": "%",
+                    "categories": [str(r["factor"]).split(" (")[0] for r in pts],
+                    "values": [round(float(r["percentile"]) * 100.0, 1) for r in pts],
+                })
+        elif out.tool_name == "get_defi_and_options" and isinstance(out.metrics.get("deribit_options"), dict):
+            opt = out.metrics["deribit_options"]
+            if opt.get("call_oi") is not None and opt.get("put_oi") is not None:
+                specs.append({
+                    "kind": "bar",
+                    "title_vi": f"Vị thế mở Deribit · {opt.get('currency')} (OI)",
+                    "title_en": f"Deribit Open Interest · {opt.get('currency')} (OI)",
+                    "unit": "OI",
+                    "categories": ["Call OI", "Put OI"],
+                    "values": [round(float(opt["call_oi"]), 2), round(float(opt["put_oi"]), 2)],
+                })
+    return specs[:2]
 
 
 def _merge_warnings(evidence: list[ToolOutput], extra: list[str] | None = None) -> list[str]:
@@ -570,6 +748,8 @@ class QuantCopilotEngine:
         warnings = _merge_warnings(evidence, extra_warnings)
         citations = _build_citations(evidence, snapshot)
         related_links = _build_related_links(evidence)
+        follow_ups = _build_follow_ups(evidence)
+        chart_specs = _build_chart_specs(evidence)
         versions = _build_version_context(
             snapshot,
             provider=resolved_provider if mode == "llm_grounded" else "deterministic",
@@ -593,6 +773,8 @@ class QuantCopilotEngine:
             tool_calls=records,
             citations=citations,
             related_links=related_links,
+            follow_ups=follow_ups,
+            chart_specs=chart_specs,
             versions=versions,
             token_usage=token_usage,
             latency_ms=round((perf_counter() - t0) * 1000, 2),
