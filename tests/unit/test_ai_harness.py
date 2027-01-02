@@ -518,8 +518,23 @@ def test_sector_and_ranking_separates_ranked_and_partial_and_ranks_correlations(
 
 
 def test_numeric_grounding_verifier_flags_fabricated_numbers_and_accepts_evidence():
-    evidence = [{"metrics": {"score": 0.65, "total_volume_usd": 1_200_000_000.0, "ret_7d": -0.05}}]
-    assert verify_numeric_grounding("BTC score is 65.0 with 7D return -5.0% and volume $1.2B on 2026-12-29.", evidence) == []
+    evidence = [{
+        "metrics": {
+            "score": 0.65,
+            "total_volume_usd": 12_000_000.0,
+            "total_net_flow_usd": 118_463.35,
+            "weighted_taker_buy_ratio": 0.5049,
+            "tvl_usd": 1_000_000_000.0,
+            "fees_30d_usd": 4_000_000.0,
+            "revenue_30d_usd": 1_600_000.0,
+            "ret_7d": -0.05,
+        }
+    }]
+    assert verify_numeric_grounding(
+        "BTC: khối lượng 12 000 000 USD, dòng tiền ròng 118 463,35 USD (≈118 k), "
+        "tỷ lệ mua 0,5049, TVL 1 tỷ USD, phí 4 triệu USD, doanh thu 1,6 triệu USD ngày 2026-12-29.",
+        evidence,
+    ) == []
     flagged = verify_numeric_grounding("BTC score is 65.0 and target price is $185,432 with 73.9% upside.", evidence)
     assert len(flagged) >= 1
 

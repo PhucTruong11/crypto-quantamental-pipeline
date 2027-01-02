@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, ArrowUpRight, CheckCircle2, ChevronDown, ChevronRight, KeyRound, RotateCcw, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
 import { t } from './i18n'
 import './copilot.css'
@@ -53,6 +53,7 @@ export interface CopilotResult {
   tool_calls: {tool_name: string; status: string; cached: boolean; duration_ms: number}[]
   citations: {source: string; scope?: string | null; release_id?: string | null; as_of_utc?: string | null; publish_health?: string | null}[]
   related_links?: RelatedLink[]
+  token_usage?: {prompt_tokens?: number; completion_tokens?: number; total_tokens?: number}
   versions: {
     harness_version: string
     source: string
@@ -77,8 +78,8 @@ export const BYOK_STORAGE_KEY = 'quantvision.copilot.byok'
 const DEFAULT_PROVIDERS: CopilotProvider[] = [
   {id: 'gemini', label: 'Google Gemini API', default_model: 'gemini-2.5-flash-lite',
     models: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemma-4-31b-it']},
-  {id: 'groq', label: 'Groq Cloud (OpenAI-compatible)', default_model: 'openai/gpt-oss-120b',
-    models: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3.8-27b']},
+  {id: 'groq', label: 'Groq Cloud (OpenAI-compatible)', default_model: 'openai/gpt-oss-20b',
+    models: ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'qwen/qwen3.8-27b']},
   {id: 'xai', label: 'xAI Grok API', default_model: 'grok-3-mini', models: ['grok-3-mini', 'grok-3']},
   {id: 'openrouter', label: 'OpenRouter', default_model: 'google/gemini-2.5-flash-lite',
     models: ['google/gemini-2.5-flash-lite', 'meta-llama/llama-3.3-70b-instruct:free']},
@@ -151,6 +152,87 @@ function formatCell(val: unknown): string {
   }
   if (Array.isArray(val)) return val.join(', ') || '—'
   return String(val)
+}
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const parts: ReactNode[] = []
+  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g
+  let last = 0
+  let idx = 0
+  for (const m of text.matchAll(re)) {
+    const pos = m.index ?? 0
+    if (pos > last) parts.push(text.slice(last, pos))
+    const tok = m[0]
+    if (tok.startsWith('**')) parts.push(<strong key={idx++}>{tok.slice(2, -2)}</strong>)
+    else parts.push(<code key={idx++}>{tok.slice(1, -1)}</code>)
+    last = pos + tok.length
+  }
+  if (last < text.length) parts.push(text.slice(last))
+  return parts
+}
+
+function FormattedAnswer({text}: {text: string}) {
+  const lines = text.split('\n')
+  const blocks: ReactNode[] = []
+  let i = 0
+  let key = 0
+
+  while (i < lines.length) {
+    const trimmed = lines[i].trim()
+    if (!trimmed) { i++; continue }
+
+    // Markdown table block
+    if (trimmed.startsWith('|') && i + 1 < lines.length && /^\|[\s:|-]+\|?$/.test(lines[i + 1].trim())) {
+      const parseRow = (row: string) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
+      const headers = parseRow(lines[i])
+      i += 2
+      const bodyRows: string[][] = []
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        bodyRows.push(parseRow(lines[i]))
+        i++
+      }
+      blocks.push(
+        <div key={key++} className="table-wrap copilot-md-table">
+          <table>
+            <thead><tr>{headers.map((h, hi) => <th key={hi}>{renderInlineMarkdown(h)}</th>)}</tr></thead>
+            <tbody>
+              {bodyRows.map((row, ri) => (
+                <tr key={ri}>{headers.map((_, ci) => <td key={ci}>{renderInlineMarkdown(row[ci] ?? '')}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      )
+      continue
+    }
+
+    // Bullet or numbered list block
+    if (/^(?:[-*]|\d+\.)\s+/.test(trimmed)) {
+      const items: string[] = []
+      while (i < lines.length && /^(?:[-*]|\d+\.)\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^(?:[-*]|\d+\.)\s+/, ''))
+        i++
+      }
+      blocks.push(
+        <ul key={key++} className="copilot-md-list">
+          {items.map((it, li) => <li key={li}>{renderInlineMarkdown(it)}</li>)}
+        </ul>,
+      )
+      continue
+    }
+
+    // Heading or plain paragraph
+    const cleanLine = trimmed.replace(/^#{1,4}\s+/, '')
+    const isHeading = /^#{1,4}\s+/.test(trimmed)
+    blocks.push(
+      isHeading
+        ? <div key={key++} className="copilot-md-heading">{renderInlineMarkdown(cleanLine)}</div>
+        : <p key={key++} className="copilot-md-p">{renderInlineMarkdown(cleanLine)}</p>,
+    )
+    i++
+  }
+
+  return <div className="copilot-answer-text">{blocks}</div>
 }
 
 export function Copilot({symbol, symbols, onNavigate}: {
@@ -442,7 +524,7 @@ export function Copilot({symbol, symbols, onNavigate}: {
                 ))}
               </div>
             )}
-            <p className="copilot-answer-text">{res.answer}</p>
+            <FormattedAnswer text={res.answer}/>
             {res.related_links && res.related_links.length > 0 && (
               <div className="copilot-links" role="group" aria-label={t('Màn hình liên quan')}>
                 {res.related_links.map(link => (
@@ -466,6 +548,11 @@ export function Copilot({symbol, symbols, onNavigate}: {
               <span className="copilot-badge">{res.versions.source}</span>
               <span className="copilot-badge">{res.versions.provider}:{res.versions.model}</span>
               <span>{res.latency_ms} ms</span>
+              {res.token_usage && (res.token_usage.total_tokens ?? 0) > 0 && (
+                <span className="copilot-badge" title="Prompt / Completion tokens">
+                  {res.token_usage.total_tokens} tok ({res.token_usage.prompt_tokens}/{res.token_usage.completion_tokens})
+                </span>
+              )}
               {res.evidence.length > 0 && (
                 <button
                   type="button"

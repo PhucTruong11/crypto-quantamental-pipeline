@@ -38,23 +38,20 @@ _STOPWORDS = frozenset({
 })
 
 TOOL_SELECTOR_SYSTEM_PROMPT = (
-    "You are QuantVision Copilot, a strictly read-only quantitative crypto analytics assistant. "
-    "NEVER invent numbers, prices, rankings, or timestamps. "
-    "Select 1 to 3 approved read-only tools that best answer the user question. "
-    "If the user asks to compare two symbols, pass compare_symbol to get_market_orderflow."
+    "You are QuantVision Copilot (read-only). Never invent numbers. "
+    "Pick 1-3 tools matching ALL parts of the user question (e.g., if asked about both orderflow AND PARTIAL/RANKED, "
+    "call both get_market_orderflow and explain_screener_score)."
 )
 
 SYNTHESIS_SYSTEM_PROMPT_VI = (
-    "Bạn là QuantVision Copilot. CHỈ sử dụng đúng số liệu, trạng thái và cảnh báo có trong TOOL_EVIDENCE. "
-    "Cấm bịa số, cấm tự suy đoán dự báo giá tương lai, giữ nguyên phân biệt NULL với 0, RANKED với PARTIAL, "
-    "snapshot DeFi thực thu với lịch sử hồi cứu 90 ngày. Nếu có cờ DEGRADED hoặc STALE, phải nêu rõ ngay đầu câu trả lời. "
-    "Trả lời ngắn gọn, rõ ràng bằng tiếng Việt."
+    "QuantVision Copilot: CHỈ dùng số liệu và cảnh báo trong TOOL_EVIDENCE, không bịa số hay dự báo giá. "
+    "Giữ phân biệt NULL/0, RANKED/PARTIAL, snapshot DeFi/lịch sử 90N. Nêu DEGRADED/STALE lên đầu nếu có. "
+    "Trả lời ngắn gọn bằng tiếng Việt (Markdown rõ ràng)."
 )
 
 SYNTHESIS_SYSTEM_PROMPT_EN = (
-    "You are QuantVision Copilot. Use ONLY numbers, statuses, and warnings present in TOOL_EVIDENCE. "
-    "Never invent figures or price forecasts. Preserve NULL vs 0, RANKED vs PARTIAL, and live DeFi snapshots "
-    "vs 90-day reconstructed history. State DEGRADED or STALE warnings clearly up front. Be concise."
+    "QuantVision Copilot: use ONLY TOOL_EVIDENCE figures/warnings; never invent numbers or price forecasts. "
+    "Preserve NULL vs 0, RANKED vs PARTIAL, live DeFi vs 90D history. Lead with DEGRADED/STALE if present. Be concise."
 )
 
 
@@ -286,6 +283,23 @@ def _merge_warnings(evidence: list[ToolOutput], extra: list[str] | None = None) 
     return merged
 
 
+def _compact_evidence_for_llm(evidence: list[ToolOutput]) -> str:
+    """Serialize compact evidence without duplicating metrics & rows to cut synthesis tokens by ~55%."""
+    compact: list[dict[str, Any]] = []
+    for out in evidence:
+        item: dict[str, Any] = {
+            "tool": out.tool_name,
+            "status": out.status,
+            "metrics": out.metrics,
+        }
+        if out.warnings:
+            item["warnings"] = out.warnings
+        if out.tool_name in ("explain_screener_score", "get_metric_definition", "get_data_quality") and out.rows:
+            item["rows"] = out.rows[:6]
+        compact.append(item)
+    return json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+
+
 def _deterministic_answer(evidence: list[ToolOutput], language: str) -> str:
     parts = [
         (out.summary_en if language == "en" else out.summary_vi).strip()
@@ -426,6 +440,8 @@ class QuantCopilotEngine:
         planned: list[tuple[str, dict[str, Any]]] = []
         fallback_reason: str | None = None
         extra_warnings: list[str] = []
+        prompt_tokens = 0
+        completion_tokens = 0
 
         if use_llm:
             yield {
@@ -437,7 +453,7 @@ class QuantCopilotEngine:
                     else f"Selecting Serving tools via {resolved_provider} ({resolved_model})…"
                 ),
             }
-            compact_history = [{"role": t.role, "content": t.content} for t in req.history[-4:]]
+            compact_history = [{"role": t.role, "content": t.content[:240]} for t in req.history[-2:]]
             user_prompt = clean_q
             if req.symbol:
                 user_prompt = f"[Active UI symbol: {req.symbol}] {clean_q}"
@@ -452,6 +468,8 @@ class QuantCopilotEngine:
                     timeout_s=req_ctx.timeout_ms / 1000.0,
                     transport=self.transport,
                 )
+                prompt_tokens += int(call1.usage.get("prompt_tokens", 0))
+                completion_tokens += int(call1.usage.get("completion_tokens", 0))
                 for tc in call1.tool_calls[: req_ctx.tool_call_budget]:
                     name = str(tc.get("name", ""))
                     args = tc.get("arguments") if isinstance(tc.get("arguments"), dict) else {}
@@ -505,15 +523,8 @@ class QuantCopilotEngine:
                     else "Synthesizing grounded answer from verified evidence…"
                 ),
             }
-            evidence_json = json.dumps(
-                [out.model_dump(exclude={"summary_vi", "summary_en"}) for out in evidence],
-                ensure_ascii=False,
-            )
-            synth_prompt = (
-                f"Question: {clean_q}\n\n"
-                f"TOOL_EVIDENCE (verified server read-only output):\n{evidence_json}\n\n"
-                "Answer concisely using only TOOL_EVIDENCE."
-            )
+            evidence_json = _compact_evidence_for_llm(evidence)
+            synth_prompt = f"Q: {clean_q}\nTOOL_EVIDENCE: {evidence_json}"
             try:
                 call2 = call_llm(
                     provider=resolved_provider,
@@ -527,6 +538,8 @@ class QuantCopilotEngine:
                     timeout_s=req_ctx.timeout_ms / 1000.0,
                     transport=self.transport,
                 )
+                prompt_tokens += int(call2.usage.get("prompt_tokens", 0))
+                completion_tokens += int(call2.usage.get("completion_tokens", 0))
                 if call2.text:
                     answer = redact_secrets(call2.text)
                     mode = "llm_grounded"
@@ -560,6 +573,15 @@ class QuantCopilotEngine:
             provider=resolved_provider if mode == "llm_grounded" else "deterministic",
             model=resolved_model if mode == "llm_grounded" else "rule-engine",
         )
+        token_usage = (
+            {
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": prompt_tokens + completion_tokens,
+            }
+            if (prompt_tokens or completion_tokens)
+            else {}
+        )
         resp = CopilotResponse(
             request_id=req_ctx.request_id,
             mode=mode,  # type: ignore[arg-type]
@@ -570,6 +592,7 @@ class QuantCopilotEngine:
             citations=citations,
             related_links=related_links,
             versions=versions,
+            token_usage=token_usage,
             latency_ms=round((perf_counter() - t0) * 1000, 2),
             fallback_reason=fallback_reason,
         )

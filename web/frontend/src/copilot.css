@@ -168,9 +168,31 @@ html .dialog:has(.copilot-shell) {
   background: var(--bg);
 }
 .copilot-answer-text {
-  white-space: pre-wrap;
+  display: grid;
+  gap: 6px;
   line-height: 1.55;
+}
+.copilot-md-p { margin: 0; }
+.copilot-md-heading { font-weight: 600; color: var(--text); margin-top: 4px; }
+.copilot-md-list {
   margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 3px;
+}
+.copilot-answer-text code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  border: 1px solid var(--line);
+}
+.copilot-md-table {
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 .copilot-warnings,
 .copilot-meta-line,

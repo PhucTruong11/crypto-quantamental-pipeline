@@ -99,115 +99,63 @@ BUSINESS_RULES: dict[str, dict[str, str]] = {
 TOOL_DECLARATIONS: list[dict[str, Any]] = [
     {
         "name": "explain_screener_score",
-        "description": (
-            "Explain a crypto asset's QuantVision Screener score, 6-factor percentiles/weights, "
-            "sector rank, and exact reason for RANKED, PARTIAL, or NOT_RANKABLE status."
-        ),
+        "description": "6-factor Screener score, sector rank, and RANKED/PARTIAL reason for one symbol.",
         "parameters": {
             "type": "object",
-            "properties": {
-                "symbol": {
-                    "type": "string",
-                    "description": "Canonical ticker symbol in the 50-asset universe (e.g. BTC, ETH, SOL).",
-                }
-            },
+            "properties": {"symbol": {"type": "string", "description": "Ticker (e.g. BTC, ETH)."}},
             "required": ["symbol"],
         },
     },
     {
         "name": "get_market_orderflow",
-        "description": (
-            "Fetch daily price performance, OKX spread, and closed 1H Binance Spot orderflow "
-            "(net taker flow, buy share, missing hours, Asia/Europe/US sessions) for a symbol, "
-            "optionally comparing with a second symbol."
-        ),
+        "description": "Daily price and 1H Binance Spot orderflow/taker flow (optional compare_symbol).",
         "parameters": {
             "type": "object",
             "properties": {
-                "symbol": {"type": "string", "description": "Primary asset ticker (e.g. BTC, ETH)."},
-                "hours": {
-                    "type": "integer",
-                    "description": "Trailing hourly window in hours (1 to 168, default 24).",
-                },
-                "compare_symbol": {
-                    "type": "string",
-                    "description": "Optional second asset ticker for side-by-side comparison.",
-                },
+                "symbol": {"type": "string", "description": "Primary ticker."},
+                "hours": {"type": "integer", "description": "Window 1-168h (default 24)."},
+                "compare_symbol": {"type": "string", "description": "Optional second ticker."},
             },
             "required": ["symbol"],
         },
     },
     {
         "name": "get_defi_and_options",
-        "description": (
-            "Fetch DeFi fundamentals separating live captured snapshots from 90-day reconstructed history "
-            "(preserving NULL vs 0), plus Deribit options chain summary (Call/Put OI, ATM IV) for BTC/ETH."
-        ),
+        "description": "Live DeFi snapshot vs 90D reconstructed history, plus Deribit BTC/ETH options.",
         "parameters": {
             "type": "object",
-            "properties": {
-                "symbol": {"type": "string", "description": "Asset ticker (e.g. ETH, AAVE, BTC)."},
-            },
+            "properties": {"symbol": {"type": "string", "description": "Asset ticker."}},
             "required": ["symbol"],
         },
     },
     {
         "name": "get_data_quality",
-        "description": (
-            "Inspect live UTC data freshness vs SLA per scope, Serving release_health "
-            "(HEALTHY/DEGRADED, coverage %, degraded symbols), Ops freshness counts, and Binance/OKX >1% spreads."
-        ),
+        "description": "UTC freshness vs SLA, release_health (HEALTHY/DEGRADED), ops status, OKX >1% spreads.",
         "parameters": {
             "type": "object",
-            "properties": {
-                "symbol": {
-                    "type": "string",
-                    "description": "Optional asset ticker to filter freshness and OKX spread anomalies.",
-                },
-            },
+            "properties": {"symbol": {"type": "string", "description": "Optional ticker filter."}},
             "required": [],
         },
     },
     {
         "name": "get_sector_and_ranking",
-        "description": (
-            "Rank sectors by 30D/7D return and taker buy share, find top correlated sector pairs, "
-            "and list top-N Screener assets strictly separating RANKED (6/6) from PARTIAL (3-5/6) cohorts."
-        ),
+        "description": "Sector 30D/7D strength, sector correlations, and top RANKED vs PARTIAL Screener assets.",
         "parameters": {
             "type": "object",
             "properties": {
-                "sector": {
-                    "type": "string",
-                    "description": "Optional sector name filter (e.g. Layer1, DeFi, Layer2, Infrastructure, AI).",
-                },
-                "ranking_status": {
-                    "type": "string",
-                    "enum": ["ALL", "RANKED", "PARTIAL"],
-                    "description": "Cohort filter: ALL (returned separately), RANKED (6/6 only), or PARTIAL.",
-                },
-                "top_n": {
-                    "type": "integer",
-                    "description": "Number of top assets per cohort (1 to 15, default 5).",
-                },
+                "sector": {"type": "string", "description": "Optional sector filter."},
+                "ranking_status": {"type": "string", "enum": ["ALL", "RANKED", "PARTIAL"]},
+                "top_n": {"type": "integer", "description": "Top assets per cohort (1-15, default 5)."},
             },
             "required": [],
         },
     },
     {
         "name": "get_metric_definition",
-        "description": (
-            "Look up official QuantVision view grains, column units, dbt lineage, SLA hours, "
-            "and business rules (6-factor Screener, PARTIAL vs RANKED, NULL vs 0, 5m ML exclusion)."
-        ),
+        "description": "View grain, column units, dbt lineage, Screener weights, and 5m ML exclusion rules.",
         "parameters": {
             "type": "object",
-            "properties": {
-                "query": {
-                    "type": "string",
-                    "description": "Metric, column, view name, or business rule keyword.",
-                },
-            },
+            "properties": {"query": {"type": "string", "description": "Column, view, or rule keyword."}},
             "required": ["query"],
         },
     },

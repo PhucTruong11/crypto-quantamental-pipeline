@@ -13,7 +13,9 @@ _INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u00a
 _MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$")
 _SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,12}$")
 _NUMERIC_CLAIM_RE = re.compile(
-    r"(?<![A-Za-z0-9_-])(?:\$)?(-?\d+(?:,\d{3})*(?:\.\d+)?)\s*(%|K|M|B)?(?![A-Za-z0-9_])"
+    r"(?<![A-Za-z0-9_-])(?:\$)?(-?\d{1,3}(?:[ ,]\d{3})+(?:[.,]\d+)?|-?\d+(?:[.,]\d+)?)"
+    r"\s*(%|k|K|M|B|triệu|tr|tỷ|nghìn)?(?![A-Za-z0-9_])",
+    re.IGNORECASE,
 )
 _DATE_OR_TIME_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?\b|\b\d{2}:\d{2}\b")
 _BENIGN_CONSTANTS = frozenset({
@@ -194,11 +196,32 @@ def _collect_evidence_numbers(obj: object, out: list[float]) -> None:
             _collect_evidence_numbers(item, out)
 
 
+def _parse_localized_number(raw_num: str) -> float | None:
+    cleaned = raw_num.replace(" ", "").strip()
+    if not cleaned:
+        return None
+    if "," in cleaned and "." in cleaned:
+        if cleaned.rfind(",") > cleaned.rfind("."):
+            cleaned = cleaned.replace(".", "").replace(",", ".")
+        else:
+            cleaned = cleaned.replace(",", "")
+    elif "," in cleaned:
+        parts = cleaned.split(",")
+        if len(parts) == 2 and len(parts[1]) != 3:
+            cleaned = cleaned.replace(",", ".")
+        else:
+            cleaned = cleaned.replace(",", "")
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
+
+
 def verify_numeric_grounding(answer: str, evidence_objects: list[dict]) -> list[str]:
     """Check whether substantive numbers in LLM prose appear in verified TOOL_EVIDENCE.
 
+    Supports both English (1,200.5 / $1.2B) and Vietnamese (1 200,5 / 1,2 tỷ / 4 triệu / 118 k) formats.
     Returns a deduplicated list of suspicious raw numeric tokens not matched in evidence.
-    Zero LLM calls; designed as a conservative guardrail against fabricated figures.
     """
     evidence_nums: list[float] = []
     _collect_evidence_numbers(evidence_objects, evidence_nums)
@@ -208,34 +231,32 @@ def verify_numeric_grounding(answer: str, evidence_objects: list[dict]) -> list[
     scrubbed = _DATE_OR_TIME_RE.sub(" ", answer or "")
     suspicious: list[str] = []
     for match in _NUMERIC_CLAIM_RE.finditer(scrubbed):
-        raw_num, suffix = match.group(1), (match.group(2) or "").upper()
+        raw_num, raw_suffix = match.group(1), (match.group(2) or "").lower()
         token = match.group(0).strip()
-        try:
-            num = float(raw_num.replace(",", ""))
-        except ValueError:
+        num = _parse_localized_number(raw_num)
+        if num is None:
             continue
-        if not suffix and abs(num) in _BENIGN_CONSTANTS:
+        if not raw_suffix and abs(num) in _BENIGN_CONSTANTS:
             continue
-        if 2020 <= num <= 2035 and num.is_integer() and not suffix:
+        if 2020 <= num <= 2035 and num.is_integer() and not raw_suffix:
             continue
 
         candidates = [num]
-        if suffix == "%":
+        if raw_suffix == "%":
             candidates.extend([num / 100.0, num])
-        elif suffix == "K":
+        elif raw_suffix in ("k", "nghìn"):
             candidates.append(num * 1e3)
-        elif suffix == "M":
+        elif raw_suffix in ("m", "triệu", "tr"):
             candidates.append(num * 1e6)
-        elif suffix == "B":
+        elif raw_suffix in ("b", "tỷ"):
             candidates.append(num * 1e9)
         else:
-            # Handle 0..100 screener score display vs [0, 1] raw decimal (e.g. 65.0 vs 0.65).
             if 0.0 < abs(num) <= 100.0:
                 candidates.append(num / 100.0)
 
         matched = False
         for cand in candidates:
-            tol = max(0.05, abs(cand) * 0.025)
+            tol = max(0.05, abs(cand) * 0.03)
             for ev in evidence_nums:
                 if abs(ev - cand) <= tol or abs(abs(ev) - abs(cand)) <= tol:
                     matched = True

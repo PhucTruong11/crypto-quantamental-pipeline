@@ -31,12 +31,12 @@ ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
         "label": "Groq Cloud (OpenAI-compatible)",
         "api_style": "openai",
         "endpoint_template": "https://api.groq.com/openai/v1/chat/completions",
-        "default_model": "openai/gpt-oss-120b",
+        "default_model": "openai/gpt-oss-20b",
         "models": [
-            "openai/gpt-oss-120b",
             "openai/gpt-oss-20b",
-            "llama-3.3-70b-versatile",
+            "openai/gpt-oss-120b",
             "llama-3.1-8b-instant",
+            "llama-3.3-70b-versatile",
             "qwen/qwen3.8-27b",
         ],
     },
@@ -186,5 +186,6 @@ class CopilotResponse(BaseModel):
     citations: list[dict[str, Any]] = Field(default_factory=list)
     related_links: list[dict[str, Any]] = Field(default_factory=list)
     versions: VersionContext
+    token_usage: dict[str, int] = Field(default_factory=dict)
     latency_ms: float = 0.0
     fallback_reason: str | None = None
