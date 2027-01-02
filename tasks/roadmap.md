@@ -16,6 +16,7 @@ Các mốc P mô tả hạ tầng và các mốc S mô tả công việc nghiên
 | **v0.0.3 · Quản trị dữ liệu** | Theo dõi từng task, replay có giới hạn, catalog, lineage và kiểm định | [G1–G10](#governance) tái hiện lỗi, phục hồi và truy vết từ dashboard về nguồn |
 | **v0.0.4 · Local** | [R1–R10](#btc-readiness) · Replay tới Serving, kiểm chất lượng, bằng chứng thời điểm, backfill BTC | [1.094 mẫu hồi cứu](../docs/reports/v004-btc-readiness.md) đạt. Chưa có lịch sử công bố thực tại T cho tập ba năm |
 | **v0.0.5–v0.0.5.2 · Local** | [Độ tin cậy R11–R36](#reliability) | Mất nến riêng lẻ vẫn có thể công bố phần đạt. Phục hồi có bằng chứng từ Bronze tới Serving và diễn tập rollback |
+| **v0.0.6 · Đang kiểm chứng** | [Hiệu năng công bố Hourly](#hourly-publish) | p95 task dưới 60 giây, p95 cả DAG dưới 300 giây, giữ nguyên kiểm tra từng khóa và rollback |
 | **v0.1.0 · Quant Research** | Backtest, phân tích nhân tố, tối ưu danh mục, rủi ro và phân loại trạng thái thị trường | Đánh giá walk-forward có phí và trượt giá, so với BTC và danh mục đều trọng số. Dữ liệu đến sau không thay kết quả quá khứ |
 | **v0.2.0 · ML Platform** | Đặc trưng theo thời điểm, dự báo 24 giờ, MLflow tracking và registry | Tái lập dự báo và so ngoài mẫu. Lưu báo cáo cả khi chưa vượt đối chứng |
 | **v0.2.1 · Vận hành mô hình** | Dự báo thử theo lô, giám sát, rollback và ML Insights | Chỉ xuất kết quả đã duyệt. Tắt model không ảnh hưởng dashboard |
@@ -263,6 +264,14 @@ Năm DAG có lịch và một [DAG kiểm tra thủ công](../infra/dags/crypto_
 - [x] Kiểm D với release thật + giả lập, dừng broker/relay, phát trùng, crash trước commit offset, rollback vô hiệu kết quả cũ, DLQ chặn riêng scope lỗi và phục hồi `replay` khi broker hoạt động lại ([kafka_streaming_design.md](../docs/kafka_streaming_design.md)).
 
 ---
+
+<a id="hourly-publish"></a>
+## Hiệu năng công bố Hourly · v0.0.6
+
+- [x] Tái hiện với thống kê PostgreSQL chưa có ID mới. Đo số dòng đọc trong các vòng lặp bằng `EXPLAIN ANALYZE` trên fixture.
+- [x] Tra order flow theo khóa đầy đủ của release đang kiểm. Giữ nguyên phép so sánh chính xác, xác nhận gap, kiểm revision và giao dịch đổi phiên bản.
+- [x] [Đối chứng ở local](../docs/reports/hourly-publish.md) trên cửa sổ 233 và 336 giờ. Tách lần đầu, thêm giờ mới, sửa nến cũ, replay và rollback.
+- [ ] Khi được triển khai, [nghiệm thu Airflow](../docs/operations.md#hourly-publish) theo đúng phiên bản. Đo riêng p95 task và DAG, thời gian đến lúc người đọc thấy bản mới, retry và lỗi audit. Không dùng thời gian hàm Python thay cho thời gian Airflow.
 
 ## 4. Việc vận hành & mở rộng còn mở
 

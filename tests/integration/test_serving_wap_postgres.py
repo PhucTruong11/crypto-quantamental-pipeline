@@ -923,6 +923,108 @@ def test_batch_without_broker_retains_only_requested_versions(clean_serving_db, 
         assert owner.execute("SELECT status, scope_seq FROM state.serving_outbox").fetchone() == ("PENDING", 1)
 
 
+def test_hourly_flow_lookup_is_bounded_and_release_specific(clean_serving_db, monkeypatch, tmp_path):
+    import duckdb
+
+    from src.load.wap import _HOURLY_FLOW_MISMATCHES
+
+    gold = tmp_path / "flow.duckdb"
+    seed_fixture_gold_duckdb(gold)
+    with duckdb.connect(str(gold)) as db:
+        # 50 symbols, including the explicit is_missing row for ZK and zero net flow for BTC.
+        for table in ("fact_price_1h", "feature_orderflow_1h", "asset_baseline_7d"):
+            db.execute(f"""
+                INSERT INTO main_gold.{table}
+                SELECT t.* REPLACE ('S' || i AS symbol)
+                FROM main_gold.{table} t CROSS JOIN range(48) r(i) WHERE symbol='BTC'
+            """)
+    with _open_role(monkeypatch, "owner") as owner, _open_role(monkeypatch, "reader") as reader:
+        def publish(rid):
+            return publish_scope(owner, gold, "hourly", release_id=rid, state_prefix="wap_test_")
+
+        publish("previous")
+        for table in ("fact_price_1h", "feature_orderflow_1h"):
+            owner.execute(f"ANALYZE state.serving_{table}")
+        # The new ID isn't in the table statistics when the audit runs. Bound work
+        # across all loops, without depending on a specific plan name or wall clock.
+        publish("candidate")
+        plan = owner.execute(
+            "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) " + _HOURLY_FLOW_MISMATCHES,
+            ("candidate",),
+        ).fetchone()[0][0]["Plan"]
+        assert plan["Actual Rows"] == 0
+        nodes = [plan]
+        while nodes:
+            node = nodes.pop()
+            assert node["Actual Rows"] * node["Actual Loops"] <= 10 * 50 * 24
+            nodes.extend(node.get("Plans", []))
+
+        # Offset two quotes by one unit of precision. Totals still match, keys do not.
+        with duckdb.connect(str(gold)) as db:
+            db.execute("""
+                UPDATE main_gold.feature_orderflow_1h
+                SET quote_asset_volume = CASE WHEN symbol='BTC' THEN 1000.000000000000000001
+                                              ELSE 999.999999999999999999 END
+                WHERE symbol IN ('BTC','S0') AND bar_ts=TIMESTAMPTZ '2026-12-24 09:00:00+00'
+            """)
+        with pytest.raises(AuditFailedError, match="2 missing slot"):
+            publish("bad-flow")
+        with duckdb.connect(str(gold)) as db:
+            db.execute("UPDATE main_gold.feature_orderflow_1h SET quote_asset_volume=1000 WHERE NOT is_missing")
+            db.execute("""
+                DELETE FROM main_gold.feature_orderflow_1h
+                WHERE symbol='BTC' AND bar_ts=TIMESTAMPTZ '2026-12-24 09:00:00+00'
+            """)
+        # A matching row in another release must never mask an absent row.
+        with pytest.raises(AuditFailedError, match="1 missing slot"):
+            publish("absent-flow")
+        assert reader.execute(
+            "SELECT release_id FROM serving.serving_releases WHERE scope='hourly' AND is_current"
+        ).fetchone() == ("candidate",)
+        assert reader.execute("SELECT count(*) FROM serving.feature_orderflow_1h").fetchone() == (1200,)
+
+
+def test_hourly_failure_during_pointer_swap_is_atomic(clean_serving_db, monkeypatch, tmp_path):
+    from src.load import wap
+
+    monkeypatch.setenv("SERVING_OUTBOX_ENABLED", "1")
+    gold = tmp_path / "atomic.duckdb"
+    seed_fixture_gold_duckdb(gold)
+    with _open_role(monkeypatch, "owner") as owner, _open_role(monkeypatch, "reader") as reader:
+        def active():
+            return dict(reader.execute("SELECT scope, release_id FROM serving.serving_releases WHERE is_current"))
+
+        def publish():
+            return publish_scope(owner, gold, "hourly", state_prefix="wap_test_")
+
+        publish()
+        before = active()
+        assert set(before) == {"hourly", "ops"}
+        seed_fixture_gold_duckdb(
+            gold, btc_close=Decimal("99000"), ops_evaluated_at=datetime(2026, 12, 25, 1, tzinfo=UTC)
+        )
+        enqueue = wap.enqueue_outbox_event
+
+        def fail_after_hourly(conn, **kwargs):
+            enqueue(conn, **kwargs)
+            assert kwargs["scope"] == "hourly"
+            assert active() == before
+            raise RuntimeError("interrupted pointer swap")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(wap, "enqueue_outbox_event", fail_after_hourly)
+            with pytest.raises(RuntimeError, match="interrupted pointer swap"):
+                publish()
+        assert active() == before
+        assert owner.execute("SELECT count(*) FROM state.serving_outbox").fetchone() == (2,)
+        assert publish()["status"] == "published"
+        after = active()
+        assert all(after[scope] != rid for scope, rid in before.items())
+        assert publish()["status"] == "already_published"
+        assert active() == after
+        assert owner.execute("SELECT count(*) FROM state.serving_outbox").fetchone() == (4,)
+
+
 def test_btc_revisions_and_blocked_gap(clean_serving_db, monkeypatch, tmp_path):
     import duckdb
 

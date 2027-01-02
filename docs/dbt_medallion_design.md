@@ -182,6 +182,8 @@ flowchart LR
 4. **Công bố.** Các nhóm mới của cùng lần gọi đổi con trỏ `state.serving_active_release` trong một giao dịch. Khi chạy Hourly, Daily hoặc all và có cả hai bảng Ops, publisher mặc định xét thêm Ops theo mốc đánh giá riêng. Bỏ qua Ops đi kèm khi cũ hơn bản đang dùng. Hai lần gọi Hourly và Daily là hai giao dịch khác nhau.
 5. **Phục hồi.** Lỗi ghi hoặc audit giữ nguyên bản đang đọc. Sau khi sửa nguyên nhân, có thể tạo lại dữ liệu ứng viên cho lần thử lỗi. Khi cần quay về bản đã công bố, `rollback_scope` kiểm bản đích rồi chuyển con trỏ của nhóm được chọn. Thao tác này không hoàn tác Raw, Bronze, DuckDB hoặc watermark.
 
+**Kiểm giá và dòng tiền Hourly.** Từ bản thử v0.0.6, mỗi nến giá tìm dòng order flow trong staging theo đúng `(release_id, symbol, bar_ts)`. Khóa chính bảo đảm tối đa một dòng. Thiếu dòng hoặc lệch `quote_asset_volume` khi có dữ liệu đều chặn công bố, kể cả khi tổng vẫn khớp. Dòng có cờ `is_missing` phải qua kiểm tra trường trống riêng. [Kết quả đo và giới hạn](reports/hourly-publish.md).
+
 Xem [DDL và quyền đọc](../sql/serving/), [kiểm thử cô lập PostgreSQL](../tests/integration/test_serving_wap_postgres.py) và [cách kiểm phiên bản bằng reader](docker-local.md#kiểm-tra-bản-đã-công-bố).
 
 
