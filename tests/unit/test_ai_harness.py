@@ -668,6 +668,48 @@ def test_follow_ups_and_chart_specs_generated_zero_tokens():
     assert len(r_sec.follow_ups) >= 1
 
 
+def test_numeric_grounding_accepts_vn_dot_thousands_dates_and_5m_timeframes():
+    from web.backend.harness.safety import verify_numeric_grounding
+
+    evidence = [{
+        "metrics": {
+            "close_usdt": 3200.0,
+            "revenue_30d": 1_600_000.0,
+            "call_oi": 2200.0,
+            "net_flow": 118_463.0,
+        }
+    }]
+    # Real live LLM phrasings from Gemini 3.5 Flash-Lite, GPT-OSS-20B, Qwen 3.8 27B:
+    valid_vn = (
+        "Ngày 29 tháng 12 năm 2026 (29/12): ETH giá $3.200, doanh thu $1.600.000, "
+        "OI đạt 2.200, dòng tiền 118.463 USD. Khung 5m (12 m mỗi giờ) chỉ là ước tính."
+    )
+    assert verify_numeric_grounding(valid_vn, evidence) == []
+    # Genuine fabricated numbers must STILL be caught immediately:
+    hallucinated = "Dự đoán ETH ngày mai đạt $4.950 và TVL đạt $9.9M."
+    flagged = verify_numeric_grounding(hallucinated, evidence)
+    assert "$4.950" in flagged and "$9.9M" in flagged
+
+
+def test_unknown_symbol_stays_rejected_even_when_llm_falls_back():
+    snap = _golden_snapshot()
+
+    def failing_transport(url, headers, body, timeout_s):
+        raise LLMProviderError("model_not_found", "Provider returned HTTP 404")
+
+    engine = QuantCopilotEngine(transport=failing_transport)
+    resp = engine.ask(
+        CopilotRequest(question="Phân tích điểm Screener mã FAKECOIN99 giúp tôi"),
+        snap,
+        api_key="AIza" + "fake_key_01234567890123456789",
+        provider="gemini",
+        model="gemini-3.5-flash-lite",
+    )
+    assert resp.mode == "rejected"
+    assert "UNKNOWN_SYMBOL" in resp.warnings
+    assert "LLM_FALLBACK:model_not_found" in resp.warnings
+
+
 def test_eval_copilot_offline_passes_all_golden_cases():
     from scripts.eval_copilot import GOLDEN_CASES, evaluate_variant
 

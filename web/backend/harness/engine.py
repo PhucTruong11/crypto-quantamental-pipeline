@@ -738,10 +738,10 @@ class QuantCopilotEngine:
 
         if not answer:
             answer = _deterministic_answer(evidence, req.language)
-            if fallback_reason:
-                mode = "fallback_deterministic"
-            elif all_rejected:
+            if all_rejected:
                 mode = "rejected"
+            elif fallback_reason:
+                mode = "fallback_deterministic"
             else:
                 mode = "deterministic"
 

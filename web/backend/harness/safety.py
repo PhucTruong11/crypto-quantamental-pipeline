@@ -14,14 +14,18 @@ _INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u00a
 _MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$")
 _SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,12}$")
 _NUMERIC_CLAIM_RE = re.compile(
-    r"(?<![A-Za-z0-9_-])(?:\$)?(-?\d{1,3}(?:[ ,]\d{3})+(?:[.,]\d+)?|-?\d+(?:[.,]\d+)?)"
-    r"\s*(%|k|K|M|B|triệu|tr|tỷ|nghìn)?(?![A-Za-z0-9_])",
-    re.IGNORECASE,
+    r"(?<![A-Za-z0-9_-])(?:\$)?"
+    r"(-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d{1,3}(?:[ ,]\d{3})+(?:[.,]\d+)?|-?\d+(?:[.,]\d+)?)"
+    r"\s*(%|k|K|M|B|m|triệu|tr|tỷ|nghìn)?(?![A-Za-z0-9_])"
 )
 _DATE_OR_TIME_RE = re.compile(
     r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?\b"
-    r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b"
-    r"|\b\d{2}:\d{2}\b"
+    r"|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b"
+    r"|\bngày\s+\d{1,2}(?:\s+tháng\s+\d{1,2}(?:\s+năm\s+\d{4})?)?\b"
+    r"|\b\d{1,2}\s+tháng\s+\d{1,2}(?:\s+năm\s+\d{4})?\b"
+    r"|\btháng\s+\d{1,2}(?:\s*/\s*\d{4}|\s+năm\s+\d{4})?\b"
+    r"|\b\d{2}:\d{2}\b",
+    re.IGNORECASE,
 )
 _BENIGN_CONSTANTS = frozenset({
     0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 15.0, 20.0, 24.0, 30.0, 50.0, 54.0, 90.0, 100.0, 168.0,
@@ -239,31 +243,61 @@ def _collect_evidence_numbers(obj: object, out: list[float]) -> None:
             _collect_evidence_numbers(item, out)
 
 
-def _parse_localized_number(raw_num: str) -> float | None:
+def _parse_localized_candidates(raw_num: str) -> list[float]:
     cleaned = raw_num.replace(" ", "").strip()
     if not cleaned:
-        return None
+        return []
+    out: list[float] = []
     if "," in cleaned and "." in cleaned:
         if cleaned.rfind(",") > cleaned.rfind("."):
-            cleaned = cleaned.replace(".", "").replace(",", ".")
+            norm = cleaned.replace(".", "").replace(",", ".")
         else:
-            cleaned = cleaned.replace(",", "")
-    elif "," in cleaned:
+            norm = cleaned.replace(",", "")
+        try:
+            out.append(float(norm))
+        except ValueError:
+            pass
+        return out
+    if "," in cleaned:
         parts = cleaned.split(",")
-        if len(parts) == 2 and len(parts[1]) != 3:
-            cleaned = cleaned.replace(",", ".")
-        else:
-            cleaned = cleaned.replace(",", "")
+        norm = cleaned.replace(",", ".") if (len(parts) == 2 and len(parts[1]) != 3) else cleaned.replace(",", "")
+        try:
+            out.append(float(norm))
+        except ValueError:
+            pass
+        return out
+    if "." in cleaned:
+        parts = cleaned.split(".")
+        if len(parts) > 2 and all(len(p) == 3 for p in parts[1:]):
+            # Unambiguous multi-group Vietnamese dot-thousands (e.g. 1.600.000, 15.600.000).
+            try:
+                out.append(float(cleaned.replace(".", "")))
+            except ValueError:
+                pass
+            return out
+        try:
+            out.append(float(cleaned))
+        except ValueError:
+            pass
+        if len(parts) == 2 and len(parts[1]) == 3 and parts[0].lstrip("-").isdigit():
+            # Ambiguous single-dot 3-digit group: could be English decimal (0.504) or VN thousands (3.200 / 118.463).
+            try:
+                out.append(float(cleaned.replace(".", "")))
+            except ValueError:
+                pass
+        return out
     try:
-        return float(cleaned)
+        out.append(float(cleaned))
     except ValueError:
-        return None
+        pass
+    return out
 
 
 def verify_numeric_grounding(answer: str, evidence_objects: list[dict]) -> list[str]:
     """Check whether substantive numbers in LLM prose appear in verified TOOL_EVIDENCE.
 
-    Supports both English (1,200.5 / $1.2B) and Vietnamese (1 200,5 / 1,2 tỷ / 4 triệu / 118 k) formats.
+    Supports English (1,200.5 / $1.2B) and Vietnamese (1.600.000 / 3.200 / 1 200,5 / 1,2 tỷ / 4 triệu) formats,
+    while ignoring timeframe shorthand like 5m (5 minutes) and natural Vietnamese dates (ngày 29 tháng 12).
     Returns a deduplicated list of suspicious raw numeric tokens not matched in evidence.
     """
     evidence_nums: list[float] = []
@@ -275,27 +309,38 @@ def verify_numeric_grounding(answer: str, evidence_objects: list[dict]) -> list[
     scrubbed = _DATE_OR_TIME_RE.sub(" ", normalized)
     suspicious: list[str] = []
     for match in _NUMERIC_CLAIM_RE.finditer(scrubbed):
-        raw_num, raw_suffix = match.group(1), (match.group(2) or "").lower()
+        raw_num = match.group(1)
+        raw_suffix_exact = match.group(2) or ""
+        raw_suffix = raw_suffix_exact.lower()
         token = match.group(0).strip()
-        num = _parse_localized_number(raw_num)
-        if num is None:
-            continue
-        if not raw_suffix and abs(num) in _BENIGN_CONSTANTS:
-            continue
-        if 2020 <= num <= 2035 and num.is_integer() and not raw_suffix:
+        base_vals = _parse_localized_candidates(raw_num)
+        if not base_vals:
             continue
 
-        candidates = [num]
-        if raw_suffix == "%":
-            candidates.extend([num / 100.0, num])
-        elif raw_suffix in ("k", "nghìn"):
-            candidates.append(num * 1e3)
-        elif raw_suffix in ("m", "triệu", "tr"):
-            candidates.append(num * 1e6)
-        elif raw_suffix in ("b", "tỷ"):
-            candidates.append(num * 1e9)
-        else:
-            if 0.0 < abs(num) <= 100.0:
+        # Lowercase 'm' after a small integer (e.g. '5m', '12 m', '15m') denotes minutes/timeframes, not millions.
+        if raw_suffix_exact == "m":
+            if any(abs(v) in _BENIGN_CONSTANTS for v in base_vals):
+                continue
+            raw_suffix = ""
+            raw_suffix_exact = ""
+
+        if not raw_suffix and any(abs(v) in _BENIGN_CONSTANTS for v in base_vals):
+            continue
+        if not raw_suffix and any(2020 <= v <= 2035 and v.is_integer() for v in base_vals):
+            continue
+
+        candidates: list[float] = []
+        for num in base_vals:
+            candidates.append(num)
+            if raw_suffix == "%":
+                candidates.append(num / 100.0)
+            elif raw_suffix in ("k", "nghìn"):
+                candidates.append(num * 1e3)
+            elif raw_suffix_exact == "M" or raw_suffix in ("triệu", "tr"):
+                candidates.append(num * 1e6)
+            elif raw_suffix_exact == "B" or raw_suffix == "tỷ":
+                candidates.append(num * 1e9)
+            elif not raw_suffix and 0.0 < abs(num) <= 100.0:
                 candidates.append(num / 100.0)
 
         matched = False

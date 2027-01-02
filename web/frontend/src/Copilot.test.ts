@@ -13,7 +13,7 @@ function memoryStorage() {
 describe('Copilot BYOK storage & SSE helpers', () => {
   it('stores BYOK credentials only when non-empty and clears on empty key', () => {
     const s = memoryStorage()
-    expect(loadByokConfig(s)).toEqual({provider: 'gemini', model: 'gemini-2.5-flash-lite', apiKey: ''})
+    expect(loadByokConfig(s)).toEqual({provider: 'gemini', model: 'gemini-3.5-flash-lite', apiKey: ''})
     const demoKey = 'demo-' + 'provider-key-123'
     saveByokConfig({provider: 'groq', model: 'llama-3.3-70b-versatile', apiKey: demoKey}, s)
     expect(loadByokConfig(s)).toEqual({provider: 'groq', model: 'llama-3.3-70b-versatile', apiKey: demoKey})

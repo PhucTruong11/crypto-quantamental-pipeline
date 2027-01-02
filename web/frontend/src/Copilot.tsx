@@ -96,8 +96,8 @@ export interface ByokConfig {
 export const BYOK_STORAGE_KEY = 'quantvision.copilot.byok'
 
 const DEFAULT_PROVIDERS: CopilotProvider[] = [
-  {id: 'gemini', label: 'Google AI Studio (Gemini API)', default_model: 'gemini-2.5-flash-lite',
-    models: ['gemini-2.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash', 'gemini-4-helium', 'gemma-4-26b-a4b-it', 'gemma-4-31b-it']},
+  {id: 'gemini', label: 'Google AI Studio (Gemini API)', default_model: 'gemini-3.5-flash-lite',
+    models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-4-helium', 'gemma-4-26b-a4b-it']},
   {id: 'groq', label: 'Groq Cloud (OpenAI-compatible)', default_model: 'openai/gpt-oss-20b',
     models: ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-120b']},
   {id: 'xai', label: 'xAI Grok API', default_model: 'grok-3-mini', models: ['grok-3-mini', 'grok-3']},
@@ -129,7 +129,7 @@ export function loadByokConfig(storage: Pick<Storage, 'getItem'> | null = typeof
       }
     }
   } catch { /* sessionStorage unavailable */ }
-  return {provider: 'gemini', model: 'gemini-2.5-flash-lite', apiKey: ''}
+  return {provider: 'gemini', model: 'gemini-3.5-flash-lite', apiKey: ''}
 }
 
 export function saveByokConfig(config: ByokConfig, storage: Pick<Storage, 'setItem' | 'removeItem'> | null = typeof sessionStorage !== 'undefined' ? sessionStorage : null): void {

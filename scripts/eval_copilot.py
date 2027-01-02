@@ -40,15 +40,13 @@ EST_PRICE_PER_1M: dict[str, tuple[float, float]] = {
     "openai/gpt-oss-20b": (0.17, 0.36),
     "openai/gpt-oss-120b": (0.33, 0.71),
     "qwen/qwen3.8-27b": (0.80, 4.00),
-    "gemini-2.5-flash-lite": (0.10, 0.40),
     "gemini-3.1-flash-lite": (0.10, 0.40),
     "gemini-3.5-flash-lite": (0.10, 0.40),
-    "gemini-2.5-flash": (0.30, 2.50),
+    "gemini-flash-lite-latest": (0.10, 0.40),
     "gemini-3.5-flash": (0.30, 2.50),
     "gemini-3.8-flash": (0.30, 2.50),
     "gemini-4-helium": (0.30, 2.50),
     "gemma-4-26b-a4b-it": (0.00, 0.00),
-    "gemma-4-31b-it": (0.00, 0.00),
     "gpt-4.1-mini": (0.40, 1.60),
     "gpt-4o-mini": (0.15, 0.60),
     "grok-3-mini": (0.30, 0.50),
@@ -73,15 +71,14 @@ _GEMINI_NON_CHAT_TOKENS = (
 )
 _GROQ_NON_CHAT_TOKENS = ("whisper", "tts", "orpheus", "guard", "safeguard", "embed")
 
-# Curated light-to-mid models only (excludes heavy frontier Pro/Carbon/Neon & non-chat media models).
+# Curated live light-to-mid models only (excludes retired 2.5 404s, slow 31B timeouts, and heavy frontier Pro/Carbon/Neon).
 BENCHMARK_PRESETS: dict[str, tuple[str, ...]] = {
     "ai-studio": (
-        "gemini:gemini-2.5-flash-lite",
         "gemini:gemini-3.5-flash-lite",
-        "gemini:gemini-2.5-flash",
-        "gemini:gemini-3.5-flash",
-        "gemini:gemma-4-26b-a4b-it",
-        "gemini:gemma-4-31b-it",
+        "gemini:gemini-3.1-flash-lite",
+        "gemini:gemini-flash-lite-latest",
+        "gemini:gemini-3.8-flash",
+        "gemini:gemini-4-helium",
     ),
     "groq": (
         "groq:openai/gpt-oss-20b",
