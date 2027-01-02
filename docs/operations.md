@@ -4,6 +4,16 @@
 
 **Trạng thái (`2027-01-01`)** · Đã triển khai và xác minh trên AWS Lightsail (`main @ 4652156`, PR #57: `10/10` container, `crypto-quant-collector.service`, `10/10` rule Prometheus `inactive`, Grafana `10/10` panel, HTTPS `warmup --require-fresh`). Theo dõi 72 giờ (`P8.1`) và diễn tập khôi phục từ S3 (`P8.4`) tiếp tục cập nhật trong [Roadmap](../tasks/roadmap.md) trước khi gắn tag `v0.0.2`.
 
+<a id="hourly-publish"></a>
+## Nghiệm thu publish_hourly sau khi triển khai
+
+[Đối chứng PostgreSQL cô lập](reports/hourly-publish.md) giải thích chi phí kiểm giá và dòng tiền. Bản tối ưu v0.0.6 chưa triển khai. Không cần migration, đổi chỉ mục hay thay cấu hình scheduler cho thay đổi này.
+
+1. Chọn 72 giờ theo lịch sau khi xác nhận image mới. Ghi SHA, digest và các kỳ dự kiến. Tách kỳ chạy thủ công, thiếu kỳ, lỗi và retry. Không trộn mẫu trước và sau deploy.
+2. Dùng thời gian bắt đầu và kết thúc thực của từng lượt `crypto_quant_batch_hourly`. Ghép task `publish_hourly` qua cùng DAG và run ID. Báo cả thời gian chờ retry và khoảng cách từ cutoff UTC đến công bố. Đo thêm lần đầu API trả đúng release nếu có quan sát. Mốc `published_at` không đo độ trễ tải trang.
+3. Tính p95 riêng cho task và DAG bằng thứ hạng gần nhất, vị trí làm tròn lên của 0,95 × số mẫu đã sắp tăng dần. Mục tiêu lần lượt dưới 60 và 300 giây. Đối soát các khóa giá, volume theo đồng định giá, tình trạng thiếu, release Ops và gap. Kiểm các giờ trùng Daily.
+4. Nếu chậm, lấy mẫu theo số hàng và thời gian staging, audit, chờ khóa, đổi phiên bản và prune. Kiểm kế hoạch trên bản sao cô lập với thống kê của release trước. Nếu sai dữ liệu, giữ hoặc khôi phục bản đã kiểm theo [quy trình rollback](#r36). Xử lý rollback image và rollback dữ liệu riêng. Không bỏ audit để đạt chỉ tiêu.
+
 <a id="r36"></a>
 ## Kiểm tra trước phát hành v0.0.5.2
 

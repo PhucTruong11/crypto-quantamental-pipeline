@@ -103,11 +103,13 @@ Tên thật có tiền tố `crypto_quant_`. Kiểm tra trạng thái pause và 
 
 | Luồng | Cron UTC | Trình tự và giới hạn |
 |---|---|---|
-| [batch_hourly](../infra/dags/crypto_quant_batch_hourly.py) | `5 * * * *` | `repair_known_gaps` → Binance 1h → audit → freshness 1h → Cosmos → `dbt_hourly_models` → `dbt_hourly_tests` → `refresh_ops_hourly` → `publish_hourly` |
+| [batch_hourly](../infra/dags/crypto_quant_batch_hourly.py) | `5 * * * *` | `repair_known_gaps` → Binance 1h → audit → freshness 1h → Cosmos → `dbt_hourly_models` → `dbt_hourly_tests` → `refresh_ops_hourly` → `publish_hourly` → `deribit_options_hourly` |
 | [batch_daily](../infra/dags/crypto_quant_batch_daily.py) | `15 0 * * *` | Nhập snapshot chờ → Binance, OKX và DeFi → audit → freshness → Cosmos → `dbt_daily_models` → `dbt_daily_tests` → `publish_daily` |
 | [defillama_history](../infra/dags/crypto_quant_defillama_history.py) | `45 1 * * *` | `ingest_defillama_history` → `dbt_defillama_history` → `publish_defillama_history` |
 | [watchdog](../infra/dags/crypto_quant_watchdog.py) | `30 * * * *` | Kiểm Ops trong DuckDB và bản Hourly, Daily, History đang công bố qua reader PostgreSQL |
 | [maintenance](../infra/dags/crypto_quant_maintenance.py) | `0 2 * * *` | Kiểm dung lượng, sao lưu catalog và thông tin kiểm kê, xác minh bản sao → `prune_quarantine`. Không dọn metadata Airflow dùng chung |
+
+**Đo Hourly** · [Bản thử v0.0.6](reports/hourly-publish.md) chỉ thay truy vấn audit bên trong `publish_hourly`. Task giữ một lần retry. Thời gian toàn DAG tính đến khi Deribit kết thúc. [Tiêu chí nghiệm thu](operations.md#hourly-publish) tách thời gian CLI, task và DAG.
 
 **Thay đổi v0.0.5.2 trên nhánh local** · Mỗi lượt Hourly kiểm tối đa 50 gap đến hạn theo `next_retry_at`, kể cả nến ngày. Mốc 1/3/6/24 giờ là tuổi tối thiểu tính từ lúc phát hiện. Lịch có thể trễ tới lượt kế tiếp. Task có giới hạn 4 phút. `ingest_hourly` dùng `all_done` để tiếp tục sau khi repair kết thúc kể cả khi lỗi. Kiểm trạng thái từng task và số gap mở khi đánh giá kết quả DAG. Nến ngày đợi lượt Daily để được xác nhận trên Serving.
 

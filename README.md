@@ -8,17 +8,21 @@ Dự án phân tích **50 tài sản crypto thuộc 5 nhóm ngành**. Binance cu
 
 **Đọc theo nhu cầu** · [Toàn hệ thống và luồng dữ liệu](docs/architecture.md) · [Lịch chạy và xử lý lỗi](docs/airflow_orchestration_design.md) · [Cách tính và công bố](docs/dbt_medallion_design.md) · [Xem dữ liệu trên web](web/README.md)
 
-## QuantVision trên AWS · v0.0.1 → đang nghiệm thu v0.0.2
+## QuantVision trên AWS
 
 Một máy **Lightsail tại Mumbai** chạy Ubuntu 24.04, 2 vCPU, 4 GB RAM và SSD 80 GB. Airflow điều phối các lượt nạp theo giờ (kèm quyền chọn Deribit BTC/ETH), theo ngày và lịch sử DeFi. Sau khi dbt kiểm tra dữ liệu, bước công bố chuyển các view PostgreSQL sang phiên bản đã kiểm toán. Dashboard React/FastAPI (hỗ trợ 4H/1D, Max Pain, truy vết phát hành `ReleaseLineage` và bộ theme Noir/Glass/Eclipse/Seafoam) đọc qua Caddy HTTPS.
 
-**Kiểm tra công khai ngày 01/01/2027 lúc 01:12 UTC (`main @ 4652156`).** API trả 50 mã, 18.350 dòng giá ngày, 10.550 dòng giá giờ, 4.500 dòng lịch sử DeFi và 1.722 hợp đồng quyền chọn Deribit (`978 BTC`, `744 ETH`). Hourly, Ops và Deribit chốt lúc 01:00 UTC, Daily lúc 00:00 UTC và History ngày 31/12/2026 (`186/186` chuỗi cấu hình `FRESH`, `0` cảnh báo Prometheus). Các mốc này thay đổi độc lập. GitHub Release chính thức hiện tại là `v0.0.1`; nhánh `main` đang hoàn tất theo dõi 72 giờ và diễn tập khôi phục S3 để phát hành `v0.0.2`.
+**Kiểm tra công khai ngày 01/01/2027 lúc 01:12 UTC (`main @ 4652156`).** API trả 50 mã, 18.350 dòng giá ngày, 10.550 dòng giá giờ, 4.500 dòng lịch sử DeFi và 1.722 hợp đồng quyền chọn Deribit (`978 BTC`, `744 ETH`). Hourly, Ops và Deribit chốt lúc 01:00 UTC, Daily lúc 00:00 UTC và History ngày 31/12/2026 (`186/186` chuỗi cấu hình `FRESH`, `0` cảnh báo Prometheus). Các mốc này thay đổi độc lập.
+
+**Mốc so sánh trước tối ưu** · 11 lượt Hourly trên AWS ngày 01/01/2027 từ 13:05 đến 23:05 UTC đều thành công. [Số đo trước khi thay truy vấn](docs/reports/hourly-publish.md) ghi nhận p95 của task publish là 209,4 giây, của DAG là 407,0 giây.
 
 [Sơ đồ C4](#c4) · [Runbook AWS](infra/aws/README.md) · [Kiểm chứng vận hành v0.0.2](docs/operations.md) · [Lịch 6 DAG](docs/airflow_orchestration_design.md) · [Kết quả nghiệm thu](HISTORY.md)
 
 ## Tiến độ
 
-**v0.0.5.2 · Kiểm thử local** · Nếu thiếu nến, pipeline tìm bản lưu Raw trước khi gọi sàn. Sửa một mã giữ nguyên độ phủ của lần nạp toàn danh mục gần nhất. Mỗi nến được khôi phục có thể truy đến bản Serving đầu tiên xác nhận khóa đó. [R29–R36](tasks/roadmap.md#reliability) · [Quy trình kiểm chứng và rollback](docs/operations.md#r36). Chưa triển khai bản này trên AWS.
+**v0.0.6 · Thử nghiệm local** · Publisher đối soát giá và dòng tiền theo từng nến của đúng phiên bản. [Benchmark PostgreSQL](docs/reports/hourly-publish.md) tách thời gian truy vấn, hàm công bố và CLI. [Nghiệm thu p95 trên Airflow](docs/operations.md#hourly-publish) còn mở.
+
+**v0.0.5.2 · Kiểm thử local** · Nếu thiếu nến, pipeline tìm bản lưu Raw trước khi gọi sàn. Sửa một mã giữ nguyên độ phủ của lần nạp toàn danh mục gần nhất. Mỗi nến được khôi phục có thể truy đến bản Serving đầu tiên xác nhận khóa đó. [R29–R36](tasks/roadmap.md#reliability) · [Quy trình kiểm chứng và rollback](docs/operations.md#r36).
 
 **Đã triển khai local** · Airflow điều phối Hourly, Daily và lịch sử DefiLlama qua Docker. Python lưu phản hồi nguồn và ghi Parquet. Cosmos điều phối dbt trên DuckDB. Sau khi kiểm tra, bộ công bố chuyển các view PostgreSQL sang phiên bản mới. [QuantVision](web/README.md) đọc dữ liệu qua [hợp đồng đọc](dashboard/data.py), hỗ trợ cả PostgreSQL Serving và bản sao Parquet riêng.
 
@@ -411,6 +415,7 @@ Poster 06 dùng tên thiết kế cũ 0.01 và có cả phương án mở rộng
 | v0.0.3 | [Quản trị dữ liệu](tasks/roadmap.md#governance) · Theo dõi từng task, replay theo mã và khoảng UTC, catalog, lineage và kiểm định |
 | v0.0.4 · Local | [BTC/USDT 1H trên ba năm](docs/reports/v004-btc-readiness.md) · 26.304 nến, 1.094 mẫu hồi cứu. Lịch sử công bố được ghi riêng khi chạy writer mới |
 | v0.0.5–v0.0.5.2 · Local | [Phục hồi dữ liệu](tasks/roadmap.md#reliability) · Cô lập mã lỗi, kiểm tra watermark và xác nhận nến sau publish |
+| v0.0.6 · Local | [Hiệu năng Hourly](tasks/roadmap.md#hourly-publish) · Mục tiêu p95 dưới 60 giây cho publish và dưới 5 phút cho cả DAG |
 | v0.1.0 | [Quant Research](docs/quant_research.md) · Kiểm dữ liệu theo thời điểm, phân tích nhân tố, backtest sau phí và rủi ro |
 | v0.2.0 | [ML Platform](docs/ai_ml_harness.md#ml-track) · Dự báo lợi suất 24 giờ, MLflow và đánh giá ngoài mẫu |
 | v0.2.1 | [Vận hành mô hình](docs/ai_ml_harness.md#ml-ops) · Thử dự báo theo lô, kiểm sai số, drift và rollback nếu có ứng viên đạt |

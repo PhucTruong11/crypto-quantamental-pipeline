@@ -12,6 +12,14 @@ Ngày ghi theo `YYYY-MM-DD`. Cửa sổ dữ liệu và timestamp API dùng UTC,
 - Chỉ ghi số đo thực tế. Kết quả lịch sử không đại diện cho trạng thái hiện tại của API, Docker hay scheduler.
 - Giữ credentials và payload đầy đủ ngoài Git. Artifact dưới `.local/` chỉ có trên máy đã chạy; báo cáo diễn giải trong `docs/` có thể theo dõi bằng Git.
 
+## 2027-01-02 — v0.0.6 · Tối ưu công bố Hourly, kiểm chứng local
+
+[Đo trước và sau](docs/reports/hourly-publish.md) · [Roadmap](tasks/roadmap.md#hourly-publish) · [Hướng dẫn nghiệm thu](docs/operations.md#hourly-publish)
+
+- PostgreSQL 16.16 ước lượng thấp số hàng của ID mới. Trên 11.650 nến, kế hoạch cũ loại gần 68 triệu cặp khi nối giá và order flow. Bản mới tìm theo toàn bộ khóa chính ngay trong staging.
+- Với 20 cặp thử tổng hợp, p95 hàm công bố giảm từ 15,862 xuống 1,477 giây. Chạy CLI mới trên cửa sổ trượt 16.800 nến, giữ 5 bản, p95 là 2,621 giây sau 5 lượt thiết lập.
+- Giữ nguyên hợp đồng dữ liệu, retry, khóa ghi và giao dịch công bố. Thêm kiểm tra chi phí truy vấn, chênh lệch volume theo khóa và lỗi giữa lúc đổi phiên bản. Chưa phát hành hoặc đo p95 Airflow với bản mới.
+
 ## 2027-01-01 — v0.0.5.2 · Phục hồi theo từng nến, kiểm chứng local
 
 [Roadmap R29–R36](tasks/roadmap.md#reliability) · [Thiết kế ingestion](docs/ingestion_design.md#gap-repair) · [Điều kiện phát hành](docs/operations.md#r36)

@@ -614,6 +614,24 @@ def _verify_recovered_gaps(pg_conn, scope, rid, state_prefix):
     )
 
 
+# Before ANALYZE, a new release can be estimated at one row on both sides.
+# Keep the lookup correlated on the full unique key to avoid rescanning the
+# whole flow release per price. The primary key guarantees at most one match.
+_HOURLY_FLOW_MISMATCHES = """
+    SELECT p.symbol, count(*)
+    FROM state.serving_fact_price_1h p
+    LEFT JOIN LATERAL (
+        SELECT symbol, is_missing, quote_asset_volume
+        FROM state.serving_feature_orderflow_1h
+        WHERE release_id = p.release_id AND symbol = p.symbol AND bar_ts = p.bar_ts
+        LIMIT 1
+    ) f ON true
+    WHERE p.release_id=%s AND (f.symbol IS NULL OR
+        (NOT f.is_missing AND f.quote_asset_volume IS DISTINCT FROM p.quote_asset_volume))
+    GROUP BY p.symbol
+"""
+
+
 def _market_gate(pg_conn, payload, rid, *, state_prefix: str = ""):
     # Staged rows are isolated. Compare the actual data with the cohort window,
     # active universe, previous release, and open Gap Registry entries (R23).
@@ -679,14 +697,7 @@ def _market_gate(pg_conn, payload, rid, *, state_prefix: str = ""):
 
     bad_flow: list[tuple[str, int]] = []
     if hourly:
-        bad_flow = pg_conn.execute("""
-            SELECT p.symbol, count(*)
-            FROM state.serving_fact_price_1h p
-            LEFT JOIN state.serving_feature_orderflow_1h f USING(release_id,symbol,bar_ts)
-            WHERE p.release_id=%s AND (f.symbol IS NULL OR
-                (NOT f.is_missing AND f.quote_asset_volume IS DISTINCT FROM p.quote_asset_volume))
-            GROUP BY p.symbol
-        """, (rid,)).fetchall()
+        bad_flow = pg_conn.execute(_HOURLY_FLOW_MISMATCHES, (rid,)).fetchall()
         gaps.extend({"symbol": s, "missing": n} for s, n in bad_flow)
     revisions = pg_conn.execute(f"""
         SELECT n.symbol, n.bar_ts FROM {rel} n
