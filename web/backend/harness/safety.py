@@ -17,7 +17,11 @@ _NUMERIC_CLAIM_RE = re.compile(
     r"\s*(%|k|K|M|B|triệu|tr|tỷ|nghìn)?(?![A-Za-z0-9_])",
     re.IGNORECASE,
 )
-_DATE_OR_TIME_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?\b|\b\d{2}:\d{2}\b")
+_DATE_OR_TIME_RE = re.compile(
+    r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?\b"
+    r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b"
+    r"|\b\d{2}:\d{2}\b"
+)
 _BENIGN_CONSTANTS = frozenset({
     0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 15.0, 20.0, 24.0, 30.0, 50.0, 54.0, 90.0, 100.0, 168.0,
 })
@@ -228,7 +232,8 @@ def verify_numeric_grounding(answer: str, evidence_objects: list[dict]) -> list[
     if not evidence_nums:
         return []
 
-    scrubbed = _DATE_OR_TIME_RE.sub(" ", answer or "")
+    normalized = (answer or "").replace("\u00a0", " ").replace("\u202f", " ").replace("\u2009", " ")
+    scrubbed = _DATE_OR_TIME_RE.sub(" ", normalized)
     suspicious: list[str] = []
     for match in _NUMERIC_CLAIM_RE.finditer(scrubbed):
         raw_num, raw_suffix = match.group(1), (match.group(2) or "").lower()

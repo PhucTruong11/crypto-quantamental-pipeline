@@ -531,7 +531,7 @@ def test_numeric_grounding_verifier_flags_fabricated_numbers_and_accepts_evidenc
         }
     }]
     assert verify_numeric_grounding(
-        "BTC: khối lượng 12 000 000 USD, dòng tiền ròng 118 463,35 USD (≈118 k), "
+        "BTC (29/12/2026): khối lượng 12\u202f000\u202f000 USD, dòng tiền ròng +118\u00a0463,35 USD (≈118 k), "
         "tỷ lệ mua 0,5049, TVL 1 tỷ USD, phí 4 triệu USD, doanh thu 1,6 triệu USD ngày 2026-12-29.",
         evidence,
     ) == []

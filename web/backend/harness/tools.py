@@ -145,7 +145,7 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
             "properties": {
                 "sector": {"type": "string", "description": "Optional sector filter."},
                 "ranking_status": {"type": "string", "enum": ["ALL", "RANKED", "PARTIAL"]},
-                "top_n": {"type": "integer", "description": "Top assets per cohort (1-15, default 5)."},
+                "top_n": {"type": "integer", "description": "Assets per cohort (e.g. 3 for top 3, default 5, max 15)."},
             },
             "required": [],
         },

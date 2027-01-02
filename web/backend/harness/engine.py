@@ -44,14 +44,16 @@ TOOL_SELECTOR_SYSTEM_PROMPT = (
 )
 
 SYNTHESIS_SYSTEM_PROMPT_VI = (
-    "QuantVision Copilot: CHỈ dùng số liệu và cảnh báo trong TOOL_EVIDENCE, không bịa số hay dự báo giá. "
-    "Giữ phân biệt NULL/0, RANKED/PARTIAL, snapshot DeFi/lịch sử 90N. Nêu DEGRADED/STALE lên đầu nếu có. "
+    "QuantVision Copilot: CHỈ dùng số liệu và cảnh báo có thật trong TOOL_EVIDENCE, không bịa số hay dự báo giá. "
+    "Giữ phân biệt NULL/0, RANKED/PARTIAL, snapshot DeFi/lịch sử 90N. "
+    "CHỈ nêu cảnh báo DEGRADED hoặc STALE khi mảng warnings chứa đúng cờ DEGRADED/STALE (không gắn DEGRADED/STALE cho PREVIEW_SOURCE). "
     "Trả lời ngắn gọn bằng tiếng Việt (Markdown rõ ràng)."
 )
 
 SYNTHESIS_SYSTEM_PROMPT_EN = (
-    "QuantVision Copilot: use ONLY TOOL_EVIDENCE figures/warnings; never invent numbers or price forecasts. "
-    "Preserve NULL vs 0, RANKED vs PARTIAL, live DeFi vs 90D history. Lead with DEGRADED/STALE if present. Be concise."
+    "QuantVision Copilot: use ONLY figures/warnings present in TOOL_EVIDENCE; never invent numbers or forecasts. "
+    "Preserve NULL vs 0, RANKED vs PARTIAL, live DeFi vs 90D history. "
+    "ONLY state DEGRADED or STALE if warnings explicitly include DEGRADED/STALE (never call PREVIEW_SOURCE DEGRADED/STALE). Be concise."
 )
 
 
