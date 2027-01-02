@@ -4,11 +4,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 import ssl
+from time import perf_counter
 from typing import Any, Callable
 import urllib.error
 import urllib.request
 
-from web.backend.harness.safety import redact_secrets, validate_provider_and_model
+from web.backend.harness.safety import ProviderPolicyError, redact_secrets, validate_provider_and_model
 
 MAX_RESPONSE_BYTES = 131_072
 
@@ -218,3 +219,47 @@ def call_llm(
         raise LLMProviderError("invalid_response", "Provider returned invalid JSON.") from None
 
     return _parse_gemini_response(parsed) if api_style == "gemini" else _parse_openai_response(parsed)
+
+
+def ping_provider_key(
+    *,
+    provider: str,
+    model: str | None,
+    api_key: str,
+    timeout_s: float = 12.0,
+    transport: TransportFn | None = None,
+) -> dict[str, Any]:
+    """Run a minimal read-only connectivity ping for a BYOK provider key (no secrets returned)."""
+    start = perf_counter()
+    try:
+        prov_key, _, resolved_model, _ = validate_provider_and_model(provider, model)
+        call_llm(
+            provider=prov_key,
+            model=resolved_model,
+            api_key=api_key,
+            system_prompt="Reply with OK.",
+            messages=[{"role": "user", "content": "ping"}],
+            tools=None,
+            timeout_s=timeout_s,
+            transport=transport,
+        )
+        return {
+            "ok": True,
+            "provider": prov_key,
+            "model": resolved_model,
+            "latency_ms": round((perf_counter() - start) * 1000, 1),
+        }
+    except ProviderPolicyError as exc:
+        return {
+            "ok": False,
+            "code": exc.code,
+            "message": redact_secrets(str(exc)),
+            "latency_ms": round((perf_counter() - start) * 1000, 1),
+        }
+    except LLMProviderError as exc:
+        return {
+            "ok": False,
+            "code": exc.code,
+            "message": redact_secrets(str(exc)),
+            "latency_ms": round((perf_counter() - start) * 1000, 1),
+        }

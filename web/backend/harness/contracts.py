@@ -15,6 +15,7 @@ ALLOWED_TOOLS = frozenset({
     "get_defi_and_options",
     "get_data_quality",
     "get_metric_definition",
+    "get_sector_and_ranking",
 })
 
 # Strict HTTPS allowlist (SSRF defense). Clients select only by provider key, never arbitrary URLs.
@@ -80,6 +81,12 @@ PRESETS: list[dict[str, str]] = [
         "label_vi": "Độ mới dữ liệu & sức khỏe release",
         "label_en": "Data freshness & release health",
         "tool": "get_data_quality",
+    },
+    {
+        "id": "sector_ranking",
+        "label_vi": "Xếp hạng ngành & Top Screener",
+        "label_en": "Sector strength & Top Screener",
+        "tool": "get_sector_and_ranking",
     },
     {
         "id": "metric_glossary",
@@ -171,6 +178,7 @@ class CopilotResponse(BaseModel):
     evidence: list[ToolOutput] = Field(default_factory=list)
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
     citations: list[dict[str, Any]] = Field(default_factory=list)
+    related_links: list[dict[str, Any]] = Field(default_factory=list)
     versions: VersionContext
     latency_ms: float = 0.0
     fallback_reason: str | None = None

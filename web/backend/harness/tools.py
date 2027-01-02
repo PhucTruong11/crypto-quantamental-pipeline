@@ -169,6 +169,32 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "get_sector_and_ranking",
+        "description": (
+            "Rank sectors by 30D/7D return and taker buy share, find top correlated sector pairs, "
+            "and list top-N Screener assets strictly separating RANKED (6/6) from PARTIAL (3-5/6) cohorts."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "sector": {
+                    "type": "string",
+                    "description": "Optional sector name filter (e.g. Layer1, DeFi, Layer2, Infrastructure, AI).",
+                },
+                "ranking_status": {
+                    "type": "string",
+                    "enum": ["ALL", "RANKED", "PARTIAL"],
+                    "description": "Cohort filter: ALL (returned separately), RANKED (6/6 only), or PARTIAL.",
+                },
+                "top_n": {
+                    "type": "integer",
+                    "description": "Number of top assets per cohort (1 to 15, default 5).",
+                },
+            },
+            "required": [],
+        },
+    },
+    {
         "name": "get_metric_definition",
         "description": (
             "Look up official QuantVision view grains, column units, dbt lineage, SLA hours, "
@@ -1038,6 +1064,217 @@ def get_metric_definition(snapshot: HarnessSnapshot, query: str) -> ToolOutput:
     )
 
 
+def get_sector_and_ranking(
+    snapshot: HarnessSnapshot,
+    sector: str | None = None,
+    ranking_status: str = "ALL",
+    top_n: int = 5,
+) -> ToolOutput:
+    """Tool 6: Sector performance, 30D correlations, and RANKED/PARTIAL-separated leaderboards."""
+    limit = max(1, min(15, int(top_n)))
+    status_filter = canonicalize_text(ranking_status or "ALL").upper()
+    if status_filter not in ("ALL", "RANKED", "PARTIAL"):
+        status_filter = "ALL"
+
+    sectors_raw = list(snapshot.payload.get("sectors", []))
+    assets_raw = list(snapshot.payload.get("assets", []))
+    matrix_raw = list(snapshot.payload.get("matrix", []))
+
+    known_sectors = sorted({
+        str(r.get("sector"))
+        for r in [*sectors_raw, *assets_raw]
+        if r.get("sector")
+    })
+    matched_sector: str | None = None
+    if sector and sector.strip():
+        needle = canonicalize_text(sector).lower()
+        for s_name in known_sectors:
+            if s_name.lower() == needle or needle in s_name.lower():
+                matched_sector = s_name
+                break
+        if matched_sector is None:
+            return ToolOutput(
+                tool_name="get_sector_and_ranking",
+                status="rejected",
+                title=f"Ngành không hợp lệ: {sector}",
+                metrics={"requested_sector": sector, "available_sectors": known_sectors},
+                warnings=["UNKNOWN_SECTOR"],
+                sources=["serving.insight_sector", "serving.screener_score"],
+                summary_vi=(
+                    f"Không tìm thấy ngành '{sector}' trong Serving. Các ngành hiện có: {', '.join(known_sectors)}."
+                ),
+                summary_en=(
+                    f"Sector '{sector}' not found in Serving. Available sectors: {', '.join(known_sectors)}."
+                ),
+            )
+
+    warnings: list[str] = []
+    if snapshot.source == "preview":
+        warnings.append("PREVIEW_SOURCE")
+    daily_health = snapshot.lineage.get("daily", {}).get("publish_health")
+    if daily_health == "DEGRADED":
+        warnings.append("DEGRADED_SCOPE:daily")
+
+    filtered_sectors = [
+        s for s in sectors_raw if not matched_sector or str(s.get("sector")) == matched_sector
+    ]
+    filtered_sectors.sort(
+        key=lambda s: float(s["avg_ret_30d"]) if s.get("avg_ret_30d") is not None else float("-inf"),
+        reverse=True,
+    )
+
+    scoped_assets = [
+        a for a in assets_raw if not matched_sector or str(a.get("sector")) == matched_sector
+    ]
+
+    def _top_cohort(cohort_status: str) -> list[dict[str, Any]]:
+        eligible = [
+            a for a in scoped_assets
+            if str(a.get("status") or "").upper() == cohort_status and a.get("score") is not None
+        ]
+        eligible.sort(
+            key=lambda a: (float(a["score"]), float(a.get("ret_30d") or float("-inf"))),
+            reverse=True,
+        )
+        return [
+            {
+                "cohort": cohort_status,
+                "symbol": a.get("symbol"),
+                "sector": a.get("sector"),
+                "sector_rank": a.get("position"),
+                "score": round(float(a["score"]), 4),
+                "factors": a.get("factors"),
+                "ret_7d": a.get("ret_7d"),
+                "ret_30d": a.get("ret_30d"),
+            }
+            for a in eligible[:limit]
+        ]
+
+    ranked_top = _top_cohort("RANKED") if status_filter in ("ALL", "RANKED") else []
+    partial_top = _top_cohort("PARTIAL") if status_filter in ("ALL", "PARTIAL") else []
+
+    # Distinct sector pairs with >= 20 shared days (matching QuantVision UI rule).
+    pair_seen: set[tuple[str, str]] = set()
+    corr_pairs: list[dict[str, Any]] = []
+    for row in matrix_raw:
+        sa, sb = str(row.get("sector_a") or ""), str(row.get("sector_b") or "")
+        if not sa or not sb or sa == sb:
+            continue
+        pair_key = (min(sa, sb), max(sa, sb))
+        if pair_key in pair_seen:
+            continue
+        if matched_sector and matched_sector not in pair_key:
+            continue
+        pairs_cnt = int(row.get("pairs") or 0)
+        corr_val = row.get("corr")
+        if pairs_cnt >= 20 and corr_val is not None:
+            pair_seen.add(pair_key)
+            corr_pairs.append({
+                "sector_a": pair_key[0],
+                "sector_b": pair_key[1],
+                "corr_30d": round(float(corr_val), 4),
+                "pair_days": pairs_cnt,
+            })
+    corr_pairs.sort(key=lambda r: r["corr_30d"], reverse=True)
+
+    as_of_dt = (
+        str(filtered_sectors[0].get("day"))
+        if filtered_sectors and filtered_sectors[0].get("day")
+        else str(snapshot.payload.get("release") or "")
+    )
+    sector_summary_rows = [
+        {
+            "sector": s.get("sector"),
+            "assets": s.get("asset_count"),
+            "avg_ret_7d": s.get("avg_ret_7d"),
+            "avg_ret_30d": s.get("avg_ret_30d"),
+            "avg_taker_buy_7d": s.get("avg_taker_buy_7d"),
+        }
+        for s in filtered_sectors
+    ]
+
+    display_rows = [*ranked_top, *partial_top] if matched_sector or status_filter != "ALL" else [
+        *sector_summary_rows[:5],
+        *ranked_top[:limit],
+    ]
+
+    top_sec = filtered_sectors[0] if filtered_sectors else None
+    top_ranked_str = ", ".join(
+        f"{r['symbol']} ({r['score'] * 100:.1f})" for r in ranked_top[:3]
+    ) or "không có"
+    top_partial_str = ", ".join(
+        f"{r['symbol']} ({r['score'] * 100:.1f})" for r in partial_top[:3]
+    ) or "không có"
+    corr_note_vi = (
+        f" Cặp ngành tương quan 30N cao nhất: {corr_pairs[0]['sector_a']}–{corr_pairs[0]['sector_b']} "
+        f"({corr_pairs[0]['corr_30d']})."
+        if corr_pairs
+        else ""
+    )
+    corr_note_en = (
+        f" Highest 30D sector correlation: {corr_pairs[0]['sector_a']}–{corr_pairs[0]['sector_b']} "
+        f"({corr_pairs[0]['corr_30d']})."
+        if corr_pairs
+        else ""
+    )
+
+    if matched_sector and top_sec:
+        summary_vi = (
+            f"Ngành {matched_sector} tại {as_of_dt} UTC ({top_sec.get('asset_count')} mã): "
+            f"lợi suất TB 7N {_fmt_pct(top_sec.get('avg_ret_7d'))}, 30N {_fmt_pct(top_sec.get('avg_ret_30d'))}, "
+            f"mua chủ động 7N {_fmt_pct(top_sec.get('avg_taker_buy_7d'))}. "
+            f"Top RANKED (6/6): {top_ranked_str}. Top PARTIAL (xếp riêng): {top_partial_str}.{corr_note_vi}"
+        )
+        summary_en = (
+            f"Sector {matched_sector} as of {as_of_dt} UTC ({top_sec.get('asset_count')} assets): "
+            f"avg 7D return {_fmt_pct(top_sec.get('avg_ret_7d'))}, 30D {_fmt_pct(top_sec.get('avg_ret_30d'))}, "
+            f"7D taker buy {_fmt_pct(top_sec.get('avg_taker_buy_7d'))}. "
+            f"Top RANKED (6/6): {top_ranked_str}. Top PARTIAL (separate cohort): {top_partial_str}.{corr_note_en}"
+        )
+    else:
+        lead_vi = (
+            f"Ngành dẫn đầu 30N là {top_sec['sector']} ({_fmt_pct(top_sec.get('avg_ret_30d'))}, "
+            f"{top_sec.get('asset_count')} mã)."
+            if top_sec
+            else "Chưa có dữ liệu tổng hợp ngành."
+        )
+        lead_en = (
+            f"Top 30D sector is {top_sec['sector']} ({_fmt_pct(top_sec.get('avg_ret_30d'))}, "
+            f"{top_sec.get('asset_count')} assets)."
+            if top_sec
+            else "No sector insight data available."
+        )
+        summary_vi = (
+            f"Xếp hạng ngành & Screener tại {as_of_dt} UTC: {lead_vi} "
+            f"Top RANKED (đủ 6/6 nhân tố): {top_ranked_str}. Top PARTIAL (xếp tách riêng): {top_partial_str}.{corr_note_vi}"
+        )
+        summary_en = (
+            f"Sector & Screener rankings as of {as_of_dt} UTC: {lead_en} "
+            f"Top RANKED (6/6 factors): {top_ranked_str}. Top PARTIAL (ranked separately): {top_partial_str}.{corr_note_en}"
+        )
+
+    return ToolOutput(
+        tool_name="get_sector_and_ranking",
+        status="ok",
+        title=f"Sector & Screener Ranking · {matched_sector or 'All Sectors'} ({as_of_dt} UTC)",
+        metrics={
+            "as_of_dt": as_of_dt,
+            "sector_filter": matched_sector,
+            "ranking_status_filter": status_filter,
+            "sectors": sector_summary_rows,
+            "top_ranked": ranked_top,
+            "top_partial": partial_top,
+            "top_correlations": corr_pairs[:5],
+            "cohorts_separated": True,
+        },
+        rows=display_rows[:12],
+        warnings=warnings,
+        sources=["serving.insight_sector", "serving.screener_score", "serving.fact_sector_corr_matrix"],
+        summary_vi=summary_vi,
+        summary_en=summary_en,
+    )
+
+
 def execute_tool(
     tool_name: str,
     arguments: dict[str, Any],
@@ -1066,6 +1303,20 @@ def execute_tool(
     if tool_name == "get_data_quality":
         sym = arguments.get("symbol")
         return get_data_quality(snapshot, str(sym) if sym else None, now_utc=now_utc)
+    if tool_name == "get_sector_and_ranking":
+        top_n = arguments.get("top_n", 5)
+        try:
+            top_n_int = int(top_n) if top_n is not None else 5
+        except (TypeError, ValueError):
+            top_n_int = 5
+        sec = arguments.get("sector")
+        st = arguments.get("ranking_status", "ALL")
+        return get_sector_and_ranking(
+            snapshot,
+            sector=str(sec) if sec else None,
+            ranking_status=str(st) if st else "ALL",
+            top_n=top_n_int,
+        )
     if tool_name == "get_metric_definition":
         return get_metric_definition(snapshot, str(arguments.get("query", "")))
     return ToolOutput(

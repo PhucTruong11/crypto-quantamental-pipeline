@@ -8,13 +8,14 @@ import pytest
 
 from web.backend.harness.contracts import CopilotRequest, RequestContext
 from web.backend.harness.engine import QuantCopilotEngine
-from web.backend.harness.providers import LLMProviderError
+from web.backend.harness.providers import LLMProviderError, ping_provider_key
 from web.backend.harness.safety import (
     ProviderPolicyError,
     SlidingWindowRateLimiter,
     redact_secrets,
     screen_question,
     validate_provider_and_model,
+    verify_numeric_grounding,
 )
 from web.backend.harness.snapshot_reader import build_snapshot_from_payload
 from web.backend.harness.tools import (
@@ -23,6 +24,7 @@ from web.backend.harness.tools import (
     get_defi_and_options,
     get_market_orderflow,
     get_metric_definition,
+    get_sector_and_ranking,
 )
 
 
@@ -176,6 +178,15 @@ def _golden_snapshot(
             {"dataset": "defillama", "symbol": "BTC", "watermark_utc": None, "run_status": "NOT_CONFIGURED", "published_at": hourly_cutoff},
         ],
         "quality": [{"first_day": "2026-01-01", "last_day": "2026-12-29", "candles": 1000, "compared": 900, "anomalies": 2}],
+        "sectors": [
+            {"sector": "DeFi", "day": "2026-12-29", "asset_count": 10, "avg_ret_7d": 0.05, "avg_ret_30d": 0.14, "avg_taker_buy_7d": 0.53},
+            {"sector": "Layer1", "day": "2026-12-29", "asset_count": 12, "avg_ret_7d": 0.01, "avg_ret_30d": 0.07, "avg_taker_buy_7d": 0.50},
+        ],
+        "matrix": [
+            {"sector_a": "DeFi", "sector_b": "DeFi", "day": "2026-12-29", "corr": 1.0, "pairs": 30},
+            {"sector_a": "DeFi", "sector_b": "Layer1", "day": "2026-12-29", "corr": 0.84, "pairs": 30},
+            {"sector_a": "Layer1", "sector_b": "DeFi", "day": "2026-12-29", "corr": 0.84, "pairs": 30},
+        ],
         "exceptions": [
             {"symbol": "METIS", "day": "2026-12-26", "close": 50.0, "okx_close": 52.86, "spread": 0.0572},
         ],
@@ -487,3 +498,79 @@ def test_release_keyed_cache_hits_on_same_revision_and_invalidates_on_new_releas
     snap2 = build_snapshot_from_payload(snap1.payload, source="serving", revision=("rev2",), screener_details=list(snap1.screener_details.values()))
     r3 = engine.ask(CopilotRequest(preset_id="explain_screener", symbol="BTC"), snap2)
     assert r3.tool_calls[0].cached is False
+
+
+# ---------- 4. Sector/Ranking Tool, Numeric Grounding, Deep-Links & Test Key ----------
+
+def test_sector_and_ranking_separates_ranked_and_partial_and_ranks_correlations():
+    snap = _golden_snapshot()
+    out = get_sector_and_ranking(snap, sector="Layer1", ranking_status="ALL", top_n=5)
+    assert out.status == "ok"
+    assert out.metrics["cohorts_separated"] is True
+    assert [r["symbol"] for r in out.metrics["top_ranked"]] == ["ETH"]
+    assert [r["symbol"] for r in out.metrics["top_partial"]] == ["BTC", "SOL"]
+    assert out.metrics["top_correlations"][0]["corr_30d"] == 0.84
+    assert out.metrics["top_correlations"][0]["sector_a"] == "DeFi"
+
+    bad = get_sector_and_ranking(snap, sector="NonExistentSector")
+    assert bad.status == "rejected"
+    assert "UNKNOWN_SECTOR" in bad.warnings
+
+
+def test_numeric_grounding_verifier_flags_fabricated_numbers_and_accepts_evidence():
+    evidence = [{"metrics": {"score": 0.65, "total_volume_usd": 1_200_000_000.0, "ret_7d": -0.05}}]
+    assert verify_numeric_grounding("BTC score is 65.0 with 7D return -5.0% and volume $1.2B on 2026-12-29.", evidence) == []
+    flagged = verify_numeric_grounding("BTC score is 65.0 and target price is $185,432 with 73.9% upside.", evidence)
+    assert len(flagged) >= 1
+
+
+def test_llm_grounded_hallucination_triggers_warning_and_attaches_related_links():
+    snap = _golden_snapshot()
+    demo_key = "AIza" + "FakeKeyForGrounding1234567890"
+    step = [0]
+
+    def fake_transport(url, headers, body, timeout_s):
+        step[0] += 1
+        if step[0] == 1:
+            return 200, json.dumps({
+                "candidates": [{
+                    "content": {"parts": [{"functionCall": {"name": "get_sector_and_ranking", "args": {"sector": "Layer1"}}}]},
+                    "finishReason": "STOP",
+                }]
+            }).encode("utf-8")
+        return 200, json.dumps({
+            "candidates": [{
+                "content": {"parts": [{"text": "Layer1 có ETH dẫn đầu và mục tiêu tăng 423.7%."}]},
+                "finishReason": "STOP",
+            }]
+        }).encode("utf-8")
+
+    engine = QuantCopilotEngine(transport=fake_transport)
+    resp = engine.ask(
+        CopilotRequest(question="Top ngành Layer1 là gì?"),
+        snap,
+        api_key=demo_key,
+        provider="gemini",
+    )
+    assert resp.mode == "llm_grounded"
+    assert "UNGROUNDED_NUMBER_CHECK" in resp.warnings
+    assert any(link["hash"] == "sectors" for link in resp.related_links)
+    assert any(link["hash"] == "screener" for link in resp.related_links)
+
+
+def test_provider_key_ping_ok_and_auth_error_without_secret_leak():
+    demo_key = "gsk" + "_pingcheck12345678901234"
+
+    def ok_transport(url, headers, body, timeout_s):
+        assert url == "https://api.groq.com/openai/v1/chat/completions"
+        return 200, json.dumps({"choices": [{"message": {"content": "OK"}, "finish_reason": "stop"}]}).encode("utf-8")
+
+    res_ok = ping_provider_key(provider="groq", model="llama-3.3-70b-versatile", api_key=demo_key, transport=ok_transport)
+    assert res_ok["ok"] is True and res_ok["provider"] == "groq"
+
+    def auth_fail_transport(url, headers, body, timeout_s):
+        raise LLMProviderError("auth_error", f"Rejected {demo_key}")
+
+    res_err = ping_provider_key(provider="groq", model="llama-3.3-70b-versatile", api_key=demo_key, transport=auth_fail_transport)
+    assert res_err["ok"] is False and res_err["code"] == "auth_error"
+    assert demo_key not in res_err["message"]

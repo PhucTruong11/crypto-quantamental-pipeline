@@ -47,8 +47,8 @@ def test_copilot_meta_exposes_providers_and_presets_without_secrets(preview_clie
     assert body["server_key_configured"] is True
     assert demo_env_key not in resp.text
     assert {p["id"] for p in body["providers"]} == {"gemini", "groq", "xai", "openrouter", "openai"}
-    assert len(body["presets"]) == 5
-    assert len(body["tools"]) == 5
+    assert len(body["presets"]) == 6
+    assert len(body["tools"]) == 6
 
 
 def test_copilot_ask_no_key_preset_and_natural_question(preview_client):
@@ -163,3 +163,37 @@ def test_serving_harness_reader_uses_repeatable_read_readonly_transaction():
     executed.clear()
     rev2, snap2 = read_serving_harness_snapshot(connection, previous_revision=rev)
     assert rev2 == rev and snap2 is None
+
+
+def test_copilot_sector_ranking_preset_and_related_links(preview_client):
+    resp = preview_client.post("/api/copilot/ask", json={"preset_id": "sector_ranking"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["tool_calls"][0]["tool_name"] == "get_sector_and_ranking"
+    assert body["evidence"][0]["metrics"]["cohorts_separated"] is True
+    assert any(link["hash"] == "sectors" for link in body["related_links"])
+
+
+def test_copilot_test_key_endpoint_ok_missing_and_ssrf_rejected(preview_client, monkeypatch):
+    missing = preview_client.post("/api/copilot/test-key")
+    assert missing.status_code == 400 and missing.json()["code"] == "missing_api_key"
+
+    demo_key = "gsk" + "_endpointcheck1234567890"
+    ssrf = preview_client.post(
+        "/api/copilot/test-key",
+        headers={"X-LLM-Api-Key": demo_key, "X-LLM-Provider": "http://127.0.0.1:9999"},
+    )
+    assert ssrf.status_code == 400 and ssrf.json()["code"] == "unsupported_provider"
+    assert demo_key not in ssrf.text
+
+    def ok_transport(url, headers, body, timeout_s):
+        return 200, json.dumps({"choices": [{"message": {"content": "OK"}, "finish_reason": "stop"}]}).encode("utf-8")
+
+    monkeypatch.setattr(main._copilot_engine, "transport", ok_transport)
+    ok_resp = preview_client.post(
+        "/api/copilot/test-key",
+        headers={"X-LLM-Api-Key": demo_key, "X-LLM-Provider": "groq", "X-LLM-Model": "llama-3.3-70b-versatile"},
+    )
+    assert ok_resp.status_code == 200
+    assert ok_resp.json()["ok"] is True
+    assert demo_key not in ok_resp.text

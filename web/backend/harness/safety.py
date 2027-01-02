@@ -12,6 +12,13 @@ from web.backend.harness.contracts import ALLOWED_PROVIDERS
 _INVISIBLE_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\u00ad]")
 _MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$")
 _SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,12}$")
+_NUMERIC_CLAIM_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])(?:\$)?(-?\d+(?:,\d{3})*(?:\.\d+)?)\s*(%|K|M|B)?(?![A-Za-z0-9_])"
+)
+_DATE_OR_TIME_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?\b|\b\d{2}:\d{2}\b")
+_BENIGN_CONSTANTS = frozenset({
+    0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 15.0, 20.0, 24.0, 30.0, 50.0, 54.0, 90.0, 100.0, 168.0,
+})
 
 _SECRET_PATTERNS = (
     re.compile(r"\bAIza[0-9A-Za-z_-]{20,}\b"),
@@ -169,3 +176,72 @@ class SlidingWindowRateLimiter:
     def reset(self) -> None:
         with self._lock:
             self._buckets.clear()
+
+
+def _collect_evidence_numbers(obj: object, out: list[float]) -> None:
+    if isinstance(obj, bool) or obj is None:
+        return
+    if isinstance(obj, (int, float)):
+        val = float(obj)
+        if val == val and abs(val) < 1e18:  # finite guard
+            out.append(val)
+            out.append(abs(val))
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            _collect_evidence_numbers(v, out)
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            _collect_evidence_numbers(item, out)
+
+
+def verify_numeric_grounding(answer: str, evidence_objects: list[dict]) -> list[str]:
+    """Check whether substantive numbers in LLM prose appear in verified TOOL_EVIDENCE.
+
+    Returns a deduplicated list of suspicious raw numeric tokens not matched in evidence.
+    Zero LLM calls; designed as a conservative guardrail against fabricated figures.
+    """
+    evidence_nums: list[float] = []
+    _collect_evidence_numbers(evidence_objects, evidence_nums)
+    if not evidence_nums:
+        return []
+
+    scrubbed = _DATE_OR_TIME_RE.sub(" ", answer or "")
+    suspicious: list[str] = []
+    for match in _NUMERIC_CLAIM_RE.finditer(scrubbed):
+        raw_num, suffix = match.group(1), (match.group(2) or "").upper()
+        token = match.group(0).strip()
+        try:
+            num = float(raw_num.replace(",", ""))
+        except ValueError:
+            continue
+        if not suffix and abs(num) in _BENIGN_CONSTANTS:
+            continue
+        if 2020 <= num <= 2035 and num.is_integer() and not suffix:
+            continue
+
+        candidates = [num]
+        if suffix == "%":
+            candidates.extend([num / 100.0, num])
+        elif suffix == "K":
+            candidates.append(num * 1e3)
+        elif suffix == "M":
+            candidates.append(num * 1e6)
+        elif suffix == "B":
+            candidates.append(num * 1e9)
+        else:
+            # Handle 0..100 screener score display vs [0, 1] raw decimal (e.g. 65.0 vs 0.65).
+            if 0.0 < abs(num) <= 100.0:
+                candidates.append(num / 100.0)
+
+        matched = False
+        for cand in candidates:
+            tol = max(0.05, abs(cand) * 0.025)
+            for ev in evidence_nums:
+                if abs(ev - cand) <= tol or abs(abs(ev) - abs(cand)) <= tol:
+                    matched = True
+                    break
+            if matched:
+                break
+        if not matched and token not in suspicious:
+            suspicious.append(token)
+    return suspicious[:5]

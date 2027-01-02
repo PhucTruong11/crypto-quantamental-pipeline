@@ -23,6 +23,7 @@ from web.backend.harness.safety import (
     sanitize_symbol,
     screen_question,
     validate_provider_and_model,
+    verify_numeric_grounding,
 )
 from web.backend.harness.snapshot_reader import HarnessSnapshot, ReleaseKeyedToolCache
 from web.backend.harness.tools import TOOL_DECLARATIONS, execute_tool
@@ -113,6 +114,8 @@ def plan_deterministic_tools(
             return [("get_defi_and_options", {"symbol": default_sym})]
         if pid == "data_quality":
             return [("get_data_quality", {"symbol": sanitize_symbol(req.symbol)} if req.symbol else {})]
+        if pid == "sector_ranking":
+            return [("get_sector_and_ranking", {"ranking_status": "ALL", "top_n": 5})]
         if pid == "metric_glossary":
             return [("get_metric_definition", {"query": clean_question or "screener"})]
 
@@ -134,7 +137,19 @@ def plan_deterministic_tools(
 
     if any(k in q_low for k in ("định nghĩa", "công thức", "formula", "definition", "glossary", "std_vol_5m", "5m", "grain", "null vs 0")):
         planned.append(("get_metric_definition", {"query": clean_question}))
-    if any(k in q_low for k in ("partial", "ranked", "factor", "nhân tố", "screener", "điểm", "xếp hạng", "score", "4/6", "6/6")):
+    if any(k in q_low for k in ("ngành", "sector", "top ", "leaderboard", "tương quan", "correlation", "bảng xếp hạng", "mạnh nhất", "yếu nhất", "dẫn đầu")):
+        sec_arg: dict[str, Any] = {"ranking_status": "ALL", "top_n": 5}
+        if "ranked" in q_low and "partial" not in q_low:
+            sec_arg["ranking_status"] = "RANKED"
+        elif "partial" in q_low and "ranked" not in q_low:
+            sec_arg["ranking_status"] = "PARTIAL"
+        for s_row in snapshot.payload.get("sectors", []):
+            s_name = str(s_row.get("sector") or "")
+            if s_name and s_name.lower() in q_low:
+                sec_arg["sector"] = s_name
+                break
+        planned.append(("get_sector_and_ranking", sec_arg))
+    if any(k in q_low for k in ("partial", "ranked", "factor", "nhân tố", "screener", "điểm", "xếp hạng", "score", "4/6", "6/6")) and not any(name == "get_sector_and_ranking" for name, _ in planned):
         planned.append(("explain_screener_score", {"symbol": primary}))
     if any(k in q_low for k in ("quality", "chất lượng", "fresh", "stale", "degraded", "độ mới", "sức khỏe", "pipeline", "okx", "lệch", "release", "coverage")):
         planned.append(("get_data_quality", {"symbol": syms[0]} if syms else {}))
@@ -218,6 +233,49 @@ def _build_citations(evidence: list[ToolOutput], snapshot: HarnessSnapshot) -> l
                 "publish_health": entry.get("publish_health"),
             })
     return citations
+
+
+def _build_related_links(evidence: list[ToolOutput]) -> list[dict[str, Any]]:
+    links: list[dict[str, Any]] = []
+    seen: set[tuple[str, str | None]] = set()
+
+    def _add(hash_id: str, label_vi: str, label_en: str, symbol: str | None = None) -> None:
+        key = (hash_id, symbol)
+        if key not in seen:
+            seen.add(key)
+            item: dict[str, Any] = {"hash": hash_id, "label_vi": label_vi, "label_en": label_en}
+            if symbol:
+                item["symbol"] = symbol
+            links.append(item)
+
+    for out in evidence:
+        if out.status == "rejected":
+            continue
+        if out.tool_name == "explain_screener_score":
+            sym = out.metrics.get("symbol")
+            _add("screener", "Mở Bộ lọc tài sản", "Open Screener")
+            if isinstance(sym, str) and sym:
+                _add("asset", f"Hồ sơ {sym}", f"{sym} Profile", sym)
+        elif out.tool_name == "get_market_orderflow":
+            prim = out.metrics.get("primary") or {}
+            sym = prim.get("symbol") if isinstance(prim, dict) else None
+            _add("flow", "Mở Dòng tiền 1H", "Open Orderflow", sym if isinstance(sym, str) else None)
+            if isinstance(sym, str) and sym:
+                _add("terminal", f"Biểu đồ {sym}", f"{sym} Chart", sym)
+        elif out.tool_name == "get_defi_and_options":
+            sym = out.metrics.get("symbol")
+            _add("defi", "Mở Chỉ số DeFi", "Open DeFi")
+            if out.metrics.get("deribit_options"):
+                _add("options", f"Quyền chọn {sym}", f"{sym} Options")
+        elif out.tool_name == "get_sector_and_ranking":
+            _add("sectors", "Mở Phân tích ngành", "Open Sectors")
+            _add("screener", "Mở Bộ lọc tài sản", "Open Screener")
+        elif out.tool_name == "get_data_quality":
+            _add("health", "Mở Chất lượng dữ liệu", "Open Data Health")
+            _add("operations", "Mở Hệ thống vận hành", "Open Operations")
+        elif out.tool_name == "get_metric_definition":
+            _add("pipeline", "Mở Luồng dữ liệu & Catalog", "Open Data Flow & Catalog")
+    return links[:4]
 
 
 def _merge_warnings(evidence: list[ToolOutput], extra: list[str] | None = None) -> list[str]:
@@ -472,6 +530,12 @@ class QuantCopilotEngine:
                 if call2.text:
                     answer = redact_secrets(call2.text)
                     mode = "llm_grounded"
+                    ungrounded = verify_numeric_grounding(
+                        answer,
+                        [out.model_dump(exclude={"summary_vi", "summary_en"}) for out in evidence],
+                    )
+                    if ungrounded:
+                        extra_warnings.append("UNGROUNDED_NUMBER_CHECK")
                 else:
                     fallback_reason = "empty_synthesis"
                     extra_warnings.append("LLM_FALLBACK:empty_synthesis")
@@ -490,6 +554,7 @@ class QuantCopilotEngine:
 
         warnings = _merge_warnings(evidence, extra_warnings)
         citations = _build_citations(evidence, snapshot)
+        related_links = _build_related_links(evidence)
         versions = _build_version_context(
             snapshot,
             provider=resolved_provider if mode == "llm_grounded" else "deterministic",
@@ -503,6 +568,7 @@ class QuantCopilotEngine:
             evidence=evidence,
             tool_calls=records,
             citations=citations,
+            related_links=related_links,
             versions=versions,
             latency_ms=round((perf_counter() - t0) * 1000, 2),
             fallback_reason=fallback_reason,

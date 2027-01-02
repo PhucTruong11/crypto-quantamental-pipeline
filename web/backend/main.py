@@ -27,6 +27,7 @@ from web.backend.harness import (
     QuantCopilotEngine,
     SlidingWindowRateLimiter,
     build_snapshot_from_payload,
+    ping_provider_key,
     read_serving_harness_snapshot,
 )
 
@@ -322,6 +323,37 @@ def copilot_meta():
         },
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.post("/api/copilot/test-key")
+def copilot_test_key(request: Request):
+    """Run a minimal read-only connectivity check for a BYOK API key (zero storage, zero key echo)."""
+    if not _copilot_enabled():
+        _record_copilot_metrics("error", 503)
+        raise HTTPException(503, "QuantVision Copilot đang tắt theo cấu hình vận hành.")
+    allowed, retry_after = _copilot_limiter.allow(_client_key(request))
+    if not allowed:
+        _record_copilot_metrics("rejected", 429)
+        return JSONResponse(
+            {"detail": "Vượt giới hạn tốc độ kiểm tra kết nối. Vui lòng thử lại sau."},
+            status_code=429,
+            headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"},
+        )
+    api_key, provider, model = _resolve_byok_credentials(request)
+    if not api_key:
+        return JSONResponse(
+            {"ok": False, "code": "missing_api_key", "message": "Chưa cung cấp API key để kiểm tra."},
+            status_code=400,
+            headers={"Cache-Control": "no-store"},
+        )
+    result = ping_provider_key(
+        provider=provider or "gemini",
+        model=model,
+        api_key=api_key,
+        transport=_copilot_engine.transport,
+    )
+    code = 200 if result.get("ok") else (400 if result.get("code") in ("unsupported_provider", "invalid_model") else 502)
+    return JSONResponse(result, status_code=code, headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/copilot/ask")

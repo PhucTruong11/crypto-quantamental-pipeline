@@ -47,10 +47,10 @@ flowchart LR
 
     subgraph Engine["AI Harness Core · web/backend/harness/"]
         R["Single-Agent Orchestrator\n(No-Key Fast-Path hoặc BYOK ≤ 2 LLM calls)"]
-        T["Controlled Tool Registry (5 read-only tools)\n1. explain_screener_score\n2. get_market_orderflow\n3. get_defi_and_options\n4. get_data_quality\n5. get_metric_definition\n(Slot 6: get_ml_prediction · OFF)"]
+        T["Controlled Tool Registry (6 read-only tools)\n1. explain_screener_score\n2. get_market_orderflow\n3. get_defi_and_options\n4. get_data_quality\n5. get_sector_and_ranking\n6. get_metric_definition\n(Slot 7: get_ml_prediction · OFF)"]
         CACHE["Release-Keyed Tool Cache\n(LRU theo revision + args)"]
-        VAL["Python Post-Validator\n(Gắn nguồn server · kiểm DEGRADED/STALE · ẩn secret)"]
-        PROV["BYOK Provider Adapter\n(HTTPS Allowlist: Gemini · Groq · xAI · OpenRouter · OpenAI)"]
+        VAL["Python Post-Validator\n(Gắn nguồn server · kiểm số liệu · deep-link · ẩn secret)"]
+        PROV["BYOK Provider Adapter + /test-key\n(HTTPS Allowlist: Gemini · Groq · xAI · OpenRouter · OpenAI)"]
     end
 
     subgraph Data["Read-Only Data & Metadata"]
@@ -121,9 +121,9 @@ sequenceDiagram
 
 ---
 
-## 5. Hợp đồng 5 công cụ cốt lõi (Controlled Tool Registry)
+## 5. Hợp đồng 6 công cụ cốt lõi (Controlled Tool Registry)
 
-Mọi công cụ nhận tham số đã kiểm Pydantic, giới hạn số dòng đầu ra và trả về `ToolOutput` chuẩn gồm `metrics`, `rows`, `warnings`, `sources` và `deterministic_summary`.
+Mọi công cụ nhận tham số đã kiểm Pydantic, giới hạn số dòng đầu ra và trả về `ToolOutput` chuẩn gồm `metrics`, `rows`, `warnings`, `sources` và `deterministic_summary`. Sau bước tổng hợp LLM, `verify_numeric_grounding` (Python thuần, `0` LLM call) đối chiếu số liệu trong câu trả lời với `TOOL_EVIDENCE` và gắn cảnh báo `UNGROUNDED_NUMBER_CHECK` nếu phát hiện số lạ; đồng thời server đính kèm `related_links` mở thẳng màn hình gốc (`#screener`, `#flow`, `#sectors`, `#defi`, `#options`, `#health`, `#pipeline`).
 
 | # | Tên công cụ | Nguồn đọc (`serving.*` / Catalog) | Bài toán giải quyết & Quy tắc kiểm chứng |
 |---|---|---|---|
@@ -131,8 +131,11 @@ Mọi công cụ nhận tham số đã kiểm Pydantic, giới hạn số dòng 
 | 2 | `get_market_orderflow(symbol, hours=24, compare_symbol=None)` | `serving.fact_price_daily`, `serving.feature_orderflow_1h`, `serving.asset_baseline_7d`, `serving.release_health` | Tóm tắt giá ngày, biến động 7N/30N, chênh OKX, tổng dòng tiền mua/bán chủ động và phân bổ phiên `Asia/Europe/US` trong cửa sổ `1..168h` (chỉ tính nến đóng, đếm riêng giờ `is_missing`). Bắt buộc gắn cờ cảnh báo nếu `symbol` nằm trong `degraded_symbols` của `release_health` (`v0.0.5.2`). Hỗ trợ so sánh cặp (`BTC` vs `ETH`). |
 | 3 | `get_defi_and_options(symbol)` | `serving.fact_protocol_fundamental`, `serving.fact_defillama_history`, `serving.option_chain` | Tách biệt hoàn toàn **snapshot thực thu** (`fact_protocol_fundamental`) với **lịch sử hồi cứu 90 ngày** (`fact_defillama_history`). Giữ nguyên phân biệt `NULL` với `0` cùng mã trạng thái (`ok`, `not_applicable`, `missing`, `unmapped`). Với `BTC`/`ETH`, tổng hợp thêm chuỗi Deribit (`Call/Put OI`, `ATM IV`, số kỳ hạn, cảnh báo nếu `slot` cũ quá 2 giờ). |
 | 4 | `get_data_quality(symbol=None)` | `serving.serving_releases`, `serving.release_health`, `serving.pipeline_health`, `serving.fact_price_daily` | Tính tuổi thực từng scope theo đồng hồ UTC (`hourly ≤ 3h`, `daily ≤ 30h`, `history ≤ 54h`, `ops ≤ 3h`) — phát hiện dữ liệu cũ ngay cả khi bảng Ops vẫn ghi `FRESH` tại mốc cũ. Báo `publish_health`, `coverage_pct`, `degraded_symbols`, số chuỗi `FRESH/WARN/STALE/NOT_CONFIGURED` và các ca chênh giá Binance–OKX `> 1%`. |
-| 5 | `get_metric_definition(query)` | `web/backend/harness/catalog.json` (từ `scripts/lineage.py`) | Tra cứu `0 ms` trong RAM: grain, đơn vị, nguồn dbt, ảnh hưởng hạ nguồn (`downstream_impact`), SLA, công thức 6 nhân tố Screener và cảnh báo cột chỉ hiển thị (`avg_vol_5m_usd`, `std_vol_5m_usd` không dùng cho ML). |
-| *(6)* | *`get_ml_prediction` (Dự phòng · OFF)* | *(Chờ `v0.2.0` vượt M6/M7)* | *Tắt mặc định (`ml_tool_enabled=false`). Không tự suy đoán hay bịa dự báo giá.* |
+| 5 | `get_sector_and_ranking(sector=None, ranking_status="ALL", top_n=5)` | `serving.insight_sector`, `serving.screener_score`, `serving.fact_sector_corr_matrix` | Xếp hạng ngành theo lợi suất 30N/7N & dòng tiền mua 7N, tìm cặp ngành tương quan cao nhất (`>= 20` ngày chung), và trả bảng xếp hạng top-N Screener **tách tuyệt đối nhóm `RANKED` (6/6) khỏi nhóm `PARTIAL` (3–5/6)**. |
+| 6 | `get_metric_definition(query)` | `web/backend/harness/catalog.json` (từ `scripts/lineage.py`) | Tra cứu `0 ms` trong RAM: grain, đơn vị, nguồn dbt, ảnh hưởng hạ nguồn (`downstream_impact`), SLA, công thức 6 nhân tố Screener và cảnh báo cột chỉ hiển thị (`avg_vol_5m_usd`, `std_vol_5m_usd` không dùng cho ML). |
+| *(7)* | *`get_ml_prediction` (Dự phòng · OFF)* | *(Chờ `v0.2.0` vượt M6/M7)* | *Tắt mặc định (`ml_tool_enabled=false`). Không tự suy đoán hay bịa dự báo giá.* |
+
+Ngoài `/api/copilot/meta`, `/api/copilot/ask` và `/api/copilot/stream` (SSE), backend cung cấp thêm **`POST /api/copilot/test-key`** cho phép người dùng kiểm tra trực tiếp kết nối BYOK (`200 OK` + latency hoặc mã lỗi `auth_error` / `rate_limited` / `unsupported_provider`) mà không lưu hay phản hồi lại API key.
 
 ---
 

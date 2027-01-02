@@ -13,6 +13,7 @@ from web.backend.harness.contracts import (
     VersionContext,
 )
 from web.backend.harness.engine import QuantCopilotEngine
+from web.backend.harness.providers import ping_provider_key
 from web.backend.harness.safety import SlidingWindowRateLimiter
 from web.backend.harness.snapshot_reader import (
     HarnessSnapshot,
@@ -40,5 +41,6 @@ __all__ = [
     "ToolOutput",
     "VersionContext",
     "build_snapshot_from_payload",
+    "ping_provider_key",
     "read_serving_harness_snapshot",
 ]
