@@ -1,10 +1,12 @@
 # System Architecture Diagrams — Crypto & DeFi Quantamental Platform
 
-**[AWS v0.0.1 · Sơ đồ triển khai thực tế](aws-v0.0.1.svg)** · [Giải thích các luồng](../deployment.md#aws-live). Các poster C4 có cả phương án mở rộng và lab.
+**[QuantVision · Bộ 5 bản đồ Excalidraw vẽ tay](excalidraw/README.md)** · [01 Hệ thống Lightsail](excalidraw/01-system.png) · [02 Luồng dữ liệu](excalidraw/02-flows.png) · [03 AI Harness & ML](excalidraw/03-ai-ml.png) · [04 CI/CD, Resilience & S3 DR](excalidraw/04-cicd-resilience.png) · [05 AI Harness v0.3 Chuyên sâu](excalidraw/05-ai-harness.png)
+
+**[AWS v0.0.1 · Sơ đồ triển khai thực tế](aws-v0.0.1.svg)** · [Giải thích các luồng](../deployment.md#aws-live). Poster C4 `06` phản ánh hiện trạng AWS Lightsail Mumbai `v0.0.5`; kiến trúc **AI Harness v0.3** và **ML Platform v0.2** được trình bày tại [Excalidraw 05 (AI Harness)](excalidraw/05-ai-harness.png) và [Excalidraw 03 (AI + ML)](excalidraw/03-ai-ml.png).
 
 [![QuantVision trên Lightsail](aws-v0.0.1.svg)](aws-v0.0.1.svg)
 
-**Bộ sơ đồ hiện hành ([C4 Architecture Suite](c4-suite/README.md)):** [01 Overview](c4-suite/01-platform-overview.png) · [02 System Master](c4-suite/02-system-architecture-overview.png) · [02a Layers 1–2](c4-suite/02a-system-architecture-layers-1-2.png) · [02b Layer 3 Serving & Ops](c4-suite/02b-system-architecture-layer-3-serving-web-ops.png) · [03 Table Lineage](c4-suite/03-medallion-and-wap-table-lineage.png) · [04 Deployment Topology](c4-suite/04-deployment-and-runtime-topology.png) · [05 WAP Sequence & ERD](c4-suite/05-wap-sequence-and-erd.md)
+**Bộ sơ đồ C4 ([C4 Architecture Suite](c4-suite/README.md)):** [01 Overview](c4-suite/01-platform-overview.png) · [02 System Master](c4-suite/02-system-architecture-overview.png) · [02a Layers 1–2](c4-suite/02a-system-architecture-layers-1-2.png) · [02b Layer 3 Serving & Ops](c4-suite/02b-system-architecture-layer-3-serving-web-ops.png) · [03 Table Lineage](c4-suite/03-medallion-and-wap-table-lineage.png) · [04 Deployment Topology](c4-suite/04-deployment-and-runtime-topology.png) · [05 WAP Sequence & ERD](c4-suite/05-wap-sequence-and-erd.md) · [06 AWS Live v0.0.5](c4-suite/06-aws-cloud-hosting-architecture.png)
 
 **Đọc sơ đồ theo phiên bản.** Các poster ngày 27/12 còn nhánh 5 phút đã nghỉ. Xem [kiến trúc batch](../architecture.md) và [luồng được kiểm chứng ngày 28/12](../batch-runtime-20261228.md) trước khi dùng sơ đồ để vận hành.
 
@@ -86,4 +88,4 @@ Nếu một bước bắt buộc trước publisher lỗi, pipeline dừng và c
 
 ### 3.3. Chỉnh sửa sơ đồ
 
-Các bản hiện có gồm SVG có thể chỉnh sửa và PNG để xem. Các bản Excalidraw và sơ đồ 09 đã được gỡ.
+Bộ C4 gồm SVG có thể chỉnh sửa và PNG để xem. Hai [bản đồ Excalidraw](excalidraw/README.md) có tệp nguồn riêng và PNG gốc nhúng bản vẽ.

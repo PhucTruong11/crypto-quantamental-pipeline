@@ -1,5 +1,7 @@
 # Tài liệu Crypto & DeFi Lakehouse
 
+[**Xem bộ 5 sơ đồ Excalidraw QuantVision**](#excalidraw) · [Chú giải luồng và mã nguồn](diagrams/excalidraw/README.md)
+
 [v0.0.5.2 local · R29–R36](../tasks/roadmap.md#reliability) · [Cách phục hồi nến](ingestion_design.md#gap-repair) · [Diễn tập phát hành](operations.md#r36)
 
 [v0.0.4 local · Kiểm định BTC/USDT 1H 2024–2026](reports/v004-btc-readiness.md) · [Roadmap R1–R10](../tasks/roadmap.md#btc-readiness)
@@ -13,6 +15,39 @@
 | Hệ thống hoạt động thế nào? | [Nguồn và dịch vụ](architecture.md) → [DAG và mốc UTC](airflow_orchestration_design.md#cách-đọc-lịch-và-mốc-dữ-liệu) → [14 view nghiệp vụ](dbt_medallion_design.md#từ-gold-đến-14-view-nghiệp-vụ) |
 | Số trên web lấy từ đâu? | [QuantVision](../web/README.md#đọc-bản-đã-công-bố) → [truy vấn](../dashboard/data.py) → [bản công bố](docker-local.md#kiểm-tra-bản-đã-công-bố) |
 | Dữ liệu đủ ngày nhưng có dùng được không? | [Độ mới từng mã](dbt_medallion_design.md#hai-lớp-kiểm-tra-độ-mới) → [snapshot và lịch sử DeFi](ingestion_design.md#lịch-sử-defillama-theo-ngày-utc) → [điều kiện tính điểm](dbt_medallion_design.md#độ-mới-của-screener-và-cảnh-báo) |
+
+<a id="excalidraw"></a>
+## Kiến trúc QuantVision · Excalidraw
+
+### 01 · Hệ thống trên AWS Lightsail
+
+[![Airflow điều phối dữ liệu từ bốn nguồn qua kho dữ liệu đến web, cùng các nhánh triển khai, giám sát và sao lưu S3](diagrams/excalidraw/01-system-preview.png)](diagrams/excalidraw/01-system.png)
+
+[Xem ảnh gốc](diagrams/excalidraw/01-system.png) · [Tải bản Excalidraw](diagrams/excalidraw/01-system.excalidraw)
+
+### 02 · Từ một nến đến Dashboard & Copilot (có nhánh P5-D Kafka)
+
+[![Luồng nạp dữ liệu, sửa nến thiếu, kiểm định, công bố, nhánh Kafka P5-D, đọc dashboard và Copilot](diagrams/excalidraw/02-flows-preview.png)](diagrams/excalidraw/02-flows.png)
+
+[Xem ảnh gốc](diagrams/excalidraw/02-flows.png) · [Tải bản Excalidraw](diagrams/excalidraw/02-flows.excalidraw) · [Tra cứu mã luồng](diagrams/excalidraw/README.md)
+
+### 03 · AI Harness v0.3 & ML Platform v0.2
+
+[![Kiến trúc AI Harness v0.3 Multi-User BYOK và ML Platform v0.2](diagrams/excalidraw/03-ai-ml-preview.png)](diagrams/excalidraw/03-ai-ml.png)
+
+[Xem ảnh gốc](diagrams/excalidraw/03-ai-ml.png) · [Tải bản Excalidraw](diagrams/excalidraw/03-ai-ml.excalidraw)
+
+### 04 · CI/CD Chọn Lọc, Điều Phối Airflow, Tự Phục Hồi v0.0.5 & S3 DR
+
+[![CI/CD chọn lọc, Điều phối Airflow, Tự phục hồi v0.0.5 và S3 DR](diagrams/excalidraw/04-cicd-resilience-preview.png)](diagrams/excalidraw/04-cicd-resilience.png)
+
+[Xem ảnh gốc](diagrams/excalidraw/04-cicd-resilience.png) · [Tải bản Excalidraw](diagrams/excalidraw/04-cicd-resilience.excalidraw)
+
+### 05 · Kiến trúc chuyên sâu AI Harness v0.3
+
+[![Kiến trúc chuyên sâu AI Harness v0.3 Multi-User BYOK](diagrams/excalidraw/05-ai-harness-preview.png)](diagrams/excalidraw/05-ai-harness.png)
+
+[Xem ảnh gốc](diagrams/excalidraw/05-ai-harness.png) · [Tải bản Excalidraw](diagrams/excalidraw/05-ai-harness.excalidraw)
 
 ## Hai cách đọc cùng một hệ thống
 
@@ -65,4 +100,4 @@ Local đã có batch, dbt, Ops, các DAG Airflow, PostgreSQL và hai giao diện
 - [Mẫu 10 mã, 04/12](reports/api-review-10-2026-12-04.md), [khảo sát 50 mã, 02/12](reports/api-quality-2026-12-02.md) và [điều tra TAO, giá, mapping/NULL](reports/data-quality-followup-2026-12-02.md) ghi nhận các lượt khảo sát trước nghiệm thu.
 - [HISTORY](../HISTORY.md) ghi ngày và phạm vi từng phép đo (bao gồm lượt catch-up ngày `2026-12-12`: `53,177` dòng Bronze, `683/683` Raw `SHA-256`).
 
-[Xem thư viện sơ đồ SVG, PNG và Mermaid](diagrams/README.md).
+[Xem thư viện sơ đồ Excalidraw, SVG, PNG và Mermaid](diagrams/README.md).
