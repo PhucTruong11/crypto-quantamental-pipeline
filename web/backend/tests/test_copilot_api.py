@@ -1,0 +1,165 @@
+"""HTTP & SSE boundary tests for /api/copilot/* endpoints, kill-switch, rate-limit, and Serving reader isolation."""
+from __future__ import annotations
+
+import json
+from unittest.mock import MagicMock
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from fastapi.testclient import TestClient
+
+from infra.runtime import db
+from web.backend import main
+from web.backend.harness.snapshot_reader import read_serving_harness_snapshot
+from web.backend.tests.preview import full_preview_data
+
+
+@pytest.fixture
+def preview_client(monkeypatch, tmp_path):
+    folder = tmp_path / "fixture"
+    folder.mkdir()
+    for key, rows in full_preview_data().items():
+        pq.write_table(pa.Table.from_pylist(rows), folder / f"{key}.parquet")
+    (tmp_path / "current").write_text("fixture", encoding="utf-8")
+
+    monkeypatch.setenv("DASHBOARD_SOURCE", "preview")
+    monkeypatch.setenv("DASHBOARD_PREVIEW_DIR", str(tmp_path))
+    monkeypatch.delenv("QUANT_COPILOT_API_KEY", raising=False)
+    monkeypatch.delenv("QUANT_COPILOT_ENABLED", raising=False)
+    monkeypatch.setattr(db, "connect", MagicMock(side_effect=RuntimeError("should not connect in preview")))
+    monkeypatch.setattr(main, "_cache", None)
+    monkeypatch.setattr(main, "_harness_cache", None)
+    main._copilot_limiter.reset()
+    main._copilot_engine.cache.clear()
+    with TestClient(main.app) as client:
+        yield client
+
+
+def test_copilot_meta_exposes_providers_and_presets_without_secrets(preview_client, monkeypatch):
+    demo_env_key = "AIza" + "SecretNeverExposed1234567890"
+    monkeypatch.setenv("QUANT_COPILOT_API_KEY", demo_env_key)
+    resp = preview_client.get("/api/copilot/meta")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["enabled"] is True
+    assert body["ml_tool_enabled"] is False
+    assert body["server_key_configured"] is True
+    assert demo_env_key not in resp.text
+    assert {p["id"] for p in body["providers"]} == {"gemini", "groq", "xai", "openrouter", "openai"}
+    assert len(body["presets"]) == 5
+    assert len(body["tools"]) == 5
+
+
+def test_copilot_ask_no_key_preset_and_natural_question(preview_client):
+    r1 = preview_client.post("/api/copilot/ask", json={"preset_id": "explain_screener", "symbol": "BTC"})
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["mode"] == "deterministic"
+    assert d1["versions"]["source"] == "preview"
+    assert d1["tool_calls"][0]["tool_name"] == "explain_screener_score"
+    assert d1["evidence"][0]["metrics"]["symbol"] == "BTC"
+
+    r2 = preview_client.post("/api/copilot/ask", json={"question": "So sánh dòng tiền BTC và ETH 24h"})
+    assert r2.status_code == 200
+    d2 = r2.json()
+    assert d2["mode"] == "deterministic"
+    assert d2["tool_calls"][0]["tool_name"] == "get_market_orderflow"
+    assert d2["evidence"][0]["metrics"]["comparison"]["symbol"] == "ETH"
+
+
+def test_copilot_stream_emits_sse_steps_and_final_result(preview_client):
+    resp = preview_client.post("/api/copilot/stream", json={"preset_id": "defi_options", "symbol": "BTC"})
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/event-stream")
+    events = [
+        json.loads(line[6:])
+        for line in resp.text.splitlines()
+        if line.startswith("data: ")
+    ]
+    types = [e["type"] for e in events]
+    assert "status" in types
+    assert "tool_result" in types
+    assert "result" in types
+    assert types[-1] == "done"
+    final = next(e["data"] for e in events if e["type"] == "result")
+    assert final["evidence"][0]["metrics"]["deribit_options"]["currency"] == "BTC"
+
+
+def test_copilot_kill_switch_preserves_dashboard(preview_client, monkeypatch):
+    monkeypatch.setenv("QUANT_COPILOT_ENABLED", "0")
+    assert preview_client.post("/api/copilot/ask", json={"preset_id": "data_quality"}).status_code == 503
+    assert preview_client.get("/api/dashboard?view=overview").status_code == 200
+
+
+def test_copilot_rate_limit_and_bounded_metrics(preview_client, monkeypatch):
+    monkeypatch.setattr(main._copilot_limiter, "max_requests", 2)
+    main._copilot_limiter.reset()
+    secret = "AIza" + "SecretLeakCheck12345678901234"
+    assert preview_client.post(
+        "/api/copilot/ask",
+        json={"question": "DROP TABLE serving.screener_score"},
+        headers={"X-LLM-Api-Key": secret},
+    ).status_code == 400
+    assert preview_client.post("/api/copilot/ask", json={"preset_id": "data_quality"}).status_code == 200
+    limited = preview_client.post("/api/copilot/ask", json={"preset_id": "data_quality"})
+    assert limited.status_code == 429
+    assert int(limited.headers["retry-after"]) >= 1
+
+    metrics_text = preview_client.get("/metrics").text
+    assert 'quant_copilot_requests_total{mode="rejected",status="429"}' in metrics_text
+    assert 'quant_copilot_tool_calls_total{tool="get_data_quality",status=' in metrics_text
+    assert secret not in metrics_text
+    assert "DROP TABLE" not in metrics_text
+
+
+def test_serving_harness_reader_uses_repeatable_read_readonly_transaction():
+    connection = MagicMock()
+    cursor = connection.cursor.return_value.__enter__.return_value
+    executed: list[str] = []
+    tables = ["screener_score", "serving_releases", "release_health", "pipeline_health"]
+    releases = [
+        {
+            "scope": "daily",
+            "release_id": "daily-1",
+            "published_seq": 1,
+            "checksum_sha256": "abc",
+            "as_of_utc": "2026-12-29T00:00:00+00:00",
+            "published_at": "2026-12-29T00:15:00+00:00",
+            "source_hourly_release_id": None,
+            "row_counts": {"screener_score": 1},
+        }
+    ]
+    health = [{"scope": "daily", "publish_health": "HEALTHY", "coverage_summary": {"coverage_pct": 100.0}}]
+
+    def execute(sql):
+        executed.append(sql)
+        if "information_schema" in sql:
+            cursor.__iter__.return_value = [{"table_name": name} for name in tables]
+            return []
+        if "FROM serving.serving_releases" in sql:
+            return releases
+        if "FROM serving.release_health" in sql:
+            return health
+        if "rank_momentum" in sql:
+            return [{"symbol": "BTC", "sector": "Layer1", "day": "2026-12-29", "rank_momentum": 0.9, "factors": 6}]
+        if "min(bar_date)" in sql:
+            return [{"first_day": "2026-12-29", "last_day": "2026-12-29", "candles": 1, "compared": 0, "anomalies": 0}]
+        if "from serving.screener_score" in sql:
+            return [{"symbol": "BTC", "sector": "Layer1", "day": "2026-12-29", "snapshot": None, "status": "PARTIAL", "factors": 4}]
+        if "from serving.fact_price_daily" in sql and "order by symbol" in sql:
+            return [{"symbol": "BTC", "day": "2026-12-29", "open": 100, "high": 101, "low": 99, "close": 100, "volume": 1000}]
+        return []
+
+    cursor.execute.side_effect = execute
+    rev, snap = read_serving_harness_snapshot(connection)
+    assert rev is not None and snap is not None
+    assert "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY" in executed
+    assert "SET LOCAL TIME ZONE 'UTC'" in executed
+    assert "SET LOCAL statement_timeout = '5s'" in executed
+    assert snap.screener_details["BTC"]["rank_momentum"] == 0.9
+    assert snap.lineage["daily"]["publish_health"] == "HEALTHY"
+    # Revalidation with identical revision skips table reads
+    executed.clear()
+    rev2, snap2 = read_serving_harness_snapshot(connection, previous_revision=rev)
+    assert rev2 == rev and snap2 is None

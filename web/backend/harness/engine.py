@@ -1,0 +1,536 @@
+"""Single-agent AI Harness orchestrator with No-Key fast-path, BYOK tool-calling, and safe fallback."""
+from __future__ import annotations
+
+from datetime import UTC, datetime
+import json
+import re
+from time import perf_counter
+from typing import Any, Iterator
+
+from web.backend.harness.contracts import (
+    ALLOWED_TOOLS,
+    CopilotRequest,
+    CopilotResponse,
+    RequestContext,
+    ToolCallRecord,
+    ToolOutput,
+    VersionContext,
+)
+from web.backend.harness.providers import LLMProviderError, TransportFn, call_llm
+from web.backend.harness.safety import (
+    ProviderPolicyError,
+    redact_secrets,
+    sanitize_symbol,
+    screen_question,
+    validate_provider_and_model,
+)
+from web.backend.harness.snapshot_reader import HarnessSnapshot, ReleaseKeyedToolCache
+from web.backend.harness.tools import TOOL_DECLARATIONS, execute_tool
+
+_HOURS_RE = re.compile(r"\b(\d{1,3})\s*(?:h|hr|hrs|hour|hours|giờ|g)\b", re.IGNORECASE)
+_DAYS_RE = re.compile(r"\b(\d{1,2})\s*(?:d|day|days|ngày|n)\b", re.IGNORECASE)
+_UPPER_TOKEN_RE = re.compile(r"\b[A-Z]{2,10}\b")
+_STOPWORDS = frozenset({
+    "AI", "API", "ATM", "BYOK", "CSV", "DB", "DEFI", "ETH", "BTC", "FAQ", "HTTP", "HTTPS",
+    "IV", "JSON", "LLM", "ML", "NULL", "OI", "OKX", "OPS", "PARTIAL", "RANKED", "SLA",
+    "SQL", "STALE", "TVL", "UI", "USD", "USDT", "UTC", "VN", "WAP", "WHY", "HOW", "WHAT",
+})
+
+TOOL_SELECTOR_SYSTEM_PROMPT = (
+    "You are QuantVision Copilot, a strictly read-only quantitative crypto analytics assistant. "
+    "NEVER invent numbers, prices, rankings, or timestamps. "
+    "Select 1 to 3 approved read-only tools that best answer the user question. "
+    "If the user asks to compare two symbols, pass compare_symbol to get_market_orderflow."
+)
+
+SYNTHESIS_SYSTEM_PROMPT_VI = (
+    "Bạn là QuantVision Copilot. CHỈ sử dụng đúng số liệu, trạng thái và cảnh báo có trong TOOL_EVIDENCE. "
+    "Cấm bịa số, cấm tự suy đoán dự báo giá tương lai, giữ nguyên phân biệt NULL với 0, RANKED với PARTIAL, "
+    "snapshot DeFi thực thu với lịch sử hồi cứu 90 ngày. Nếu có cờ DEGRADED hoặc STALE, phải nêu rõ ngay đầu câu trả lời. "
+    "Trả lời ngắn gọn, rõ ràng bằng tiếng Việt."
+)
+
+SYNTHESIS_SYSTEM_PROMPT_EN = (
+    "You are QuantVision Copilot. Use ONLY numbers, statuses, and warnings present in TOOL_EVIDENCE. "
+    "Never invent figures or price forecasts. Preserve NULL vs 0, RANKED vs PARTIAL, and live DeFi snapshots "
+    "vs 90-day reconstructed history. State DEGRADED or STALE warnings clearly up front. Be concise."
+)
+
+
+def _extract_symbols(question: str, snapshot: HarnessSnapshot, fallback_symbol: str | None) -> list[str]:
+    universe = snapshot.symbols
+    found: list[str] = []
+    for raw in re.findall(r"\b[A-Za-z0-9]{2,10}\b", question or ""):
+        cand = raw.upper()
+        if cand in universe and cand not in found:
+            found.append(cand)
+    if not found and fallback_symbol:
+        clean = sanitize_symbol(fallback_symbol)
+        if clean:
+            found.append(clean)
+    return found
+
+
+def _detect_explicit_unknown_symbol(question: str, snapshot: HarnessSnapshot) -> str | None:
+    """Catch explicit requests for an unrecognized uppercase ticker such as 'mã FAKECOIN'."""
+    explicit = re.search(r"(?:mã|symbol|ticker|token|coin)\s+([A-Za-z0-9]{2,12})\b", question or "", re.IGNORECASE)
+    if explicit:
+        cand = sanitize_symbol(explicit.group(1))
+        if cand and cand not in snapshot.symbols and cand not in _STOPWORDS:
+            return cand
+    return None
+
+
+def _extract_hours(question: str, requested_hours: int | None) -> int:
+    if requested_hours is not None:
+        return max(1, min(168, int(requested_hours)))
+    m_h = _HOURS_RE.search(question or "")
+    if m_h:
+        return max(1, min(168, int(m_h.group(1))))
+    m_d = _DAYS_RE.search(question or "")
+    if m_d:
+        return max(1, min(168, int(m_d.group(1)) * 24))
+    return 24
+
+
+def plan_deterministic_tools(
+    req: CopilotRequest,
+    clean_question: str,
+    snapshot: HarnessSnapshot,
+) -> list[tuple[str, dict[str, Any]]]:
+    """Deterministic zero-LLM planner for presets, No-Key instant queries, and safe fallback."""
+    default_sym = sanitize_symbol(req.symbol) or ("BTC" if "BTC" in snapshot.symbols else next(iter(sorted(snapshot.symbols)), "BTC"))
+    if req.preset_id:
+        pid = req.preset_id.strip().lower()
+        if pid == "explain_screener":
+            return [("explain_screener_score", {"symbol": default_sym})]
+        if pid == "market_orderflow":
+            args: dict[str, Any] = {"symbol": default_sym, "hours": _extract_hours(clean_question, req.hours)}
+            if req.compare_symbol:
+                args["compare_symbol"] = sanitize_symbol(req.compare_symbol) or req.compare_symbol
+            return [("get_market_orderflow", args)]
+        if pid == "defi_options":
+            return [("get_defi_and_options", {"symbol": default_sym})]
+        if pid == "data_quality":
+            return [("get_data_quality", {"symbol": sanitize_symbol(req.symbol)} if req.symbol else {})]
+        if pid == "metric_glossary":
+            return [("get_metric_definition", {"query": clean_question or "screener"})]
+
+    unknown = _detect_explicit_unknown_symbol(clean_question, snapshot)
+    if unknown:
+        return [("explain_screener_score", {"symbol": unknown})]
+    if req.symbol:
+        clean_req_sym = sanitize_symbol(req.symbol)
+        if not clean_req_sym or clean_req_sym not in snapshot.symbols:
+            return [("explain_screener_score", {"symbol": req.symbol})]
+
+    q_low = clean_question.lower()
+    syms = _extract_symbols(clean_question, snapshot, req.symbol)
+    primary = syms[0] if syms else default_sym
+    secondary = syms[1] if len(syms) > 1 else (sanitize_symbol(req.compare_symbol) if req.compare_symbol else None)
+    hours = _extract_hours(clean_question, req.hours)
+
+    planned: list[tuple[str, dict[str, Any]]] = []
+
+    if any(k in q_low for k in ("định nghĩa", "công thức", "formula", "definition", "glossary", "std_vol_5m", "5m", "grain", "null vs 0")):
+        planned.append(("get_metric_definition", {"query": clean_question}))
+    if any(k in q_low for k in ("partial", "ranked", "factor", "nhân tố", "screener", "điểm", "xếp hạng", "score", "4/6", "6/6")):
+        planned.append(("explain_screener_score", {"symbol": primary}))
+    if any(k in q_low for k in ("quality", "chất lượng", "fresh", "stale", "degraded", "độ mới", "sức khỏe", "pipeline", "okx", "lệch", "release", "coverage")):
+        planned.append(("get_data_quality", {"symbol": syms[0]} if syms else {}))
+    if any(k in q_low for k in ("defi", "tvl", "fees", "phí", "doanh thu", "revenue", "option", "quyền chọn", "deribit", "iv", "open interest")):
+        planned.append(("get_defi_and_options", {"symbol": primary}))
+    if any(k in q_low for k in ("flow", "dòng tiền", "orderflow", "taker", "mua chủ động", "bán chủ động", "volume", "giá", "price", "so sánh", "compare")):
+        args_flow: dict[str, Any] = {"symbol": primary, "hours": hours}
+        if secondary and secondary != primary:
+            args_flow["compare_symbol"] = secondary
+        planned.append(("get_market_orderflow", args_flow))
+
+    if not planned:
+        # Sensible default: explain Screener score + 24h orderflow for the target symbol.
+        planned = [
+            ("explain_screener_score", {"symbol": primary}),
+            ("get_market_orderflow", {"symbol": primary, "hours": hours}),
+        ]
+
+    # Deduplicate while preserving order and enforce budget <= 3.
+    seen: set[str] = set()
+    unique: list[tuple[str, dict[str, Any]]] = []
+    for name, args in planned:
+        key = f"{name}:{json.dumps(args, sort_keys=True)}"
+        if key not in seen:
+            seen.add(key)
+            unique.append((name, args))
+    return unique[:3]
+
+
+def _build_version_context(
+    snapshot: HarnessSnapshot,
+    *,
+    provider: str,
+    model: str,
+) -> VersionContext:
+    release_ids: dict[str, str] = {}
+    publish_health: dict[str, str] = {}
+    for scope, entry in snapshot.lineage.items():
+        if isinstance(entry, dict):
+            if entry.get("release_id"):
+                release_ids[scope] = str(entry["release_id"])
+            elif entry.get("slot"):
+                release_ids[scope] = str(entry["slot"])
+            if entry.get("publish_health"):
+                publish_health[scope] = str(entry["publish_health"])
+    return VersionContext(
+        source="preview" if snapshot.source == "preview" else "serving",
+        provider=provider,
+        model=model,
+        release_ids=release_ids,
+        cutoffs=dict(snapshot.cutoffs),
+        publish_health=publish_health,
+    )
+
+
+def _build_citations(evidence: list[ToolOutput], snapshot: HarnessSnapshot) -> list[dict[str, Any]]:
+    seen: set[str] = set()
+    citations: list[dict[str, Any]] = []
+    scope_by_source = {
+        "serving.screener_score": "daily",
+        "serving.fact_price_daily": "daily",
+        "serving.fact_protocol_fundamental": "daily",
+        "serving.fact_defillama_history": "history",
+        "serving.feature_orderflow_1h": "hourly",
+        "serving.asset_baseline_7d": "hourly",
+        "serving.pipeline_health": "ops",
+        "serving.option_chain": "deribit",
+    }
+    for out in evidence:
+        for src in out.sources:
+            if src in seen:
+                continue
+            seen.add(src)
+            scope = scope_by_source.get(src)
+            entry = snapshot.lineage.get(scope, {}) if scope else {}
+            citations.append({
+                "source": src,
+                "scope": scope,
+                "release_id": entry.get("release_id") or entry.get("slot"),
+                "as_of_utc": snapshot.cutoffs.get(scope) if scope else None,
+                "publish_health": entry.get("publish_health"),
+            })
+    return citations
+
+
+def _merge_warnings(evidence: list[ToolOutput], extra: list[str] | None = None) -> list[str]:
+    merged: list[str] = []
+    for item in [*(extra or []), *(w for out in evidence for w in out.warnings)]:
+        if item not in merged:
+            merged.append(item)
+    return merged
+
+
+def _deterministic_answer(evidence: list[ToolOutput], language: str) -> str:
+    parts = [
+        (out.summary_en if language == "en" else out.summary_vi).strip()
+        for out in evidence
+    ]
+    return "\n\n".join(p for p in parts if p)
+
+
+class QuantCopilotEngine:
+    """Bounded single-agent harness orchestrator with optional BYOK LLM synthesis."""
+
+    def __init__(
+        self,
+        *,
+        cache: ReleaseKeyedToolCache | None = None,
+        transport: TransportFn | None = None,
+    ) -> None:
+        self.cache = cache or ReleaseKeyedToolCache(max_entries=128)
+        self.transport = transport
+
+    def _run_tools(
+        self,
+        planned: list[tuple[str, dict[str, Any]]],
+        snapshot: HarnessSnapshot,
+        ctx: RequestContext,
+        now_utc: datetime,
+    ) -> tuple[list[ToolOutput], list[ToolCallRecord]]:
+        evidence: list[ToolOutput] = []
+        records: list[ToolCallRecord] = []
+        for tool_name, args in planned[: ctx.tool_call_budget]:
+            start = perf_counter()
+            if tool_name not in ALLOWED_TOOLS:
+                out = execute_tool(tool_name, args, snapshot, now_utc=now_utc)
+                records.append(ToolCallRecord(
+                    tool_name=tool_name,
+                    arguments=args,
+                    status=out.status,
+                    cached=False,
+                    duration_ms=round((perf_counter() - start) * 1000, 2),
+                    warnings=list(out.warnings),
+                ))
+                evidence.append(out)
+                continue
+
+            # Do not cache time-sensitive clock freshness checks across different wall-clock minutes.
+            cacheable = tool_name != "get_data_quality"
+            cached_out = self.cache.get(snapshot.revision_key, tool_name, args) if cacheable else None
+            if cached_out is not None:
+                out = cached_out
+                was_cached = True
+            else:
+                out = execute_tool(tool_name, args, snapshot, now_utc=now_utc)
+                was_cached = False
+                if cacheable and out.status in ("ok", "partial"):
+                    self.cache.set(snapshot.revision_key, tool_name, args, out)
+
+            records.append(ToolCallRecord(
+                tool_name=tool_name,
+                arguments=args,
+                status=out.status,
+                cached=was_cached,
+                duration_ms=round((perf_counter() - start) * 1000, 2),
+                warnings=list(out.warnings),
+            ))
+            evidence.append(out)
+        return evidence, records
+
+    def stream_events(
+        self,
+        req: CopilotRequest,
+        snapshot: HarnessSnapshot,
+        *,
+        api_key: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        now_utc: datetime | None = None,
+        ctx: RequestContext | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        """Yield live SSE-friendly step events ending with a complete grounded CopilotResponse."""
+        t0 = perf_counter()
+        req_ctx = ctx or RequestContext()
+        ref_now = now_utc or datetime.now(UTC)
+
+        clean_q, reject_code = screen_question(req.question)
+        if reject_code:
+            msg = (
+                "Yêu cầu bị từ chối theo chính sách chỉ đọc và bảo mật của QuantVision Copilot."
+                if req.language == "vi"
+                else "Request rejected by QuantVision Copilot read-only security policy."
+            )
+            resp = CopilotResponse(
+                request_id=req_ctx.request_id,
+                mode="rejected",
+                answer=msg,
+                warnings=[reject_code],
+                versions=_build_version_context(snapshot, provider="policy-guard", model="rule-engine"),
+                latency_ms=round((perf_counter() - t0) * 1000, 2),
+            )
+            yield {"type": "result", "data": resp.model_dump()}
+            return
+
+        if not clean_q and not req.preset_id:
+            msg = (
+                "Vui lòng nhập câu hỏi hoặc chọn một gợi ý nhanh."
+                if req.language == "vi"
+                else "Please enter a question or select a quick preset."
+            )
+            resp = CopilotResponse(
+                request_id=req_ctx.request_id,
+                mode="rejected",
+                answer=msg,
+                warnings=["EMPTY_QUESTION"],
+                versions=_build_version_context(snapshot, provider="policy-guard", model="rule-engine"),
+                latency_ms=round((perf_counter() - t0) * 1000, 2),
+            )
+            yield {"type": "result", "data": resp.model_dump()}
+            return
+
+        use_llm = bool((api_key or "").strip()) and not req.preset_id
+        resolved_provider = "deterministic"
+        resolved_model = "rule-engine"
+
+        if use_llm:
+            try:
+                resolved_provider, _, resolved_model, _ = validate_provider_and_model(provider, model)
+            except ProviderPolicyError as exc:
+                resp = CopilotResponse(
+                    request_id=req_ctx.request_id,
+                    mode="rejected",
+                    answer=str(exc),
+                    warnings=[exc.code],
+                    versions=_build_version_context(snapshot, provider="policy-guard", model="rule-engine"),
+                    latency_ms=round((perf_counter() - t0) * 1000, 2),
+                )
+                yield {"type": "result", "data": resp.model_dump()}
+                return
+
+        planned: list[tuple[str, dict[str, Any]]] = []
+        fallback_reason: str | None = None
+        extra_warnings: list[str] = []
+
+        if use_llm:
+            yield {
+                "type": "status",
+                "step": "routing",
+                "content": (
+                    f"Đang chọn công cụ đọc Serving qua {resolved_provider} ({resolved_model})…"
+                    if req.language == "vi"
+                    else f"Selecting Serving tools via {resolved_provider} ({resolved_model})…"
+                ),
+            }
+            compact_history = [{"role": t.role, "content": t.content} for t in req.history[-4:]]
+            user_prompt = clean_q
+            if req.symbol:
+                user_prompt = f"[Active UI symbol: {req.symbol}] {clean_q}"
+            try:
+                call1 = call_llm(
+                    provider=resolved_provider,
+                    model=resolved_model,
+                    api_key=api_key or "",
+                    system_prompt=TOOL_SELECTOR_SYSTEM_PROMPT,
+                    messages=[*compact_history, {"role": "user", "content": user_prompt}],
+                    tools=TOOL_DECLARATIONS,
+                    timeout_s=req_ctx.timeout_ms / 1000.0,
+                    transport=self.transport,
+                )
+                for tc in call1.tool_calls[: req_ctx.tool_call_budget]:
+                    name = str(tc.get("name", ""))
+                    args = tc.get("arguments") if isinstance(tc.get("arguments"), dict) else {}
+                    if name in ALLOWED_TOOLS:
+                        planned.append((name, args))
+                    else:
+                        extra_warnings.append(f"REJECTED_LLM_TOOL:{name}")
+            except LLMProviderError as exc:
+                fallback_reason = exc.code
+                extra_warnings.append(f"LLM_FALLBACK:{exc.code}")
+                use_llm = False
+
+        if not planned:
+            yield {
+                "type": "status",
+                "step": "routing",
+                "content": (
+                    "Đang xác định công cụ dữ liệu Serving…"
+                    if req.language == "vi"
+                    else "Selecting deterministic Serving tools…"
+                ),
+            }
+            planned = plan_deterministic_tools(req, clean_q, snapshot)
+
+        yield {
+            "type": "status",
+            "step": "tools",
+            "content": (
+                f"Đang đọc {len(planned)} công cụ trên snapshot {snapshot.source}…"
+                if req.language == "vi"
+                else f"Executing {len(planned)} read-only tool(s) on {snapshot.source} snapshot…"
+            ),
+            "tools": [name for name, _ in planned],
+        }
+
+        evidence, records = self._run_tools(planned, snapshot, req_ctx, ref_now)
+        for rec in records:
+            yield {"type": "tool_result", "data": rec.model_dump()}
+
+        all_rejected = bool(evidence) and all(out.status == "rejected" for out in evidence)
+        answer = ""
+        mode: str = "deterministic"
+
+        if use_llm and not all_rejected:
+            yield {
+                "type": "status",
+                "step": "synthesizing",
+                "content": (
+                    "Đang tổng hợp câu trả lời từ bằng chứng đã kiểm chứng…"
+                    if req.language == "vi"
+                    else "Synthesizing grounded answer from verified evidence…"
+                ),
+            }
+            evidence_json = json.dumps(
+                [out.model_dump(exclude={"summary_vi", "summary_en"}) for out in evidence],
+                ensure_ascii=False,
+            )
+            synth_prompt = (
+                f"Question: {clean_q}\n\n"
+                f"TOOL_EVIDENCE (verified server read-only output):\n{evidence_json}\n\n"
+                "Answer concisely using only TOOL_EVIDENCE."
+            )
+            try:
+                call2 = call_llm(
+                    provider=resolved_provider,
+                    model=resolved_model,
+                    api_key=api_key or "",
+                    system_prompt=(
+                        SYNTHESIS_SYSTEM_PROMPT_EN if req.language == "en" else SYNTHESIS_SYSTEM_PROMPT_VI
+                    ),
+                    messages=[{"role": "user", "content": synth_prompt}],
+                    tools=None,
+                    timeout_s=req_ctx.timeout_ms / 1000.0,
+                    transport=self.transport,
+                )
+                if call2.text:
+                    answer = redact_secrets(call2.text)
+                    mode = "llm_grounded"
+                else:
+                    fallback_reason = "empty_synthesis"
+                    extra_warnings.append("LLM_FALLBACK:empty_synthesis")
+            except LLMProviderError as exc:
+                fallback_reason = exc.code
+                extra_warnings.append(f"LLM_FALLBACK:{exc.code}")
+
+        if not answer:
+            answer = _deterministic_answer(evidence, req.language)
+            if fallback_reason:
+                mode = "fallback_deterministic"
+            elif all_rejected:
+                mode = "rejected"
+            else:
+                mode = "deterministic"
+
+        warnings = _merge_warnings(evidence, extra_warnings)
+        citations = _build_citations(evidence, snapshot)
+        versions = _build_version_context(
+            snapshot,
+            provider=resolved_provider if mode == "llm_grounded" else "deterministic",
+            model=resolved_model if mode == "llm_grounded" else "rule-engine",
+        )
+        resp = CopilotResponse(
+            request_id=req_ctx.request_id,
+            mode=mode,  # type: ignore[arg-type]
+            answer=answer,
+            warnings=warnings,
+            evidence=evidence,
+            tool_calls=records,
+            citations=citations,
+            versions=versions,
+            latency_ms=round((perf_counter() - t0) * 1000, 2),
+            fallback_reason=fallback_reason,
+        )
+        yield {"type": "result", "data": resp.model_dump()}
+
+    def ask(
+        self,
+        req: CopilotRequest,
+        snapshot: HarnessSnapshot,
+        *,
+        api_key: str | None = None,
+        provider: str | None = None,
+        model: str | None = None,
+        now_utc: datetime | None = None,
+        ctx: RequestContext | None = None,
+    ) -> CopilotResponse:
+        final_payload: dict[str, Any] | None = None
+        for event in self.stream_events(
+            req,
+            snapshot,
+            api_key=api_key,
+            provider=provider,
+            model=model,
+            now_utc=now_utc,
+            ctx=ctx,
+        ):
+            if event.get("type") == "result":
+                final_payload = event["data"]
+        assert final_payload is not None
+        return CopilotResponse.model_validate(final_payload)

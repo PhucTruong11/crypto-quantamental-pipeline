@@ -1,0 +1,220 @@
+"""Zero-dependency HTTPS BYOK adapter for Gemini native and OpenAI-compatible LLM APIs."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import json
+import ssl
+from typing import Any, Callable
+import urllib.error
+import urllib.request
+
+from web.backend.harness.safety import redact_secrets, validate_provider_and_model
+
+MAX_RESPONSE_BYTES = 131_072
+
+
+@dataclass(frozen=True)
+class LLMCallResult:
+    text: str = ""
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    finish_reason: str = "stop"
+    usage: dict[str, int] = field(default_factory=dict)
+
+
+class LLMProviderError(RuntimeError):
+    """Safe, credential-free error from an upstream BYOK provider."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(redact_secrets(message))
+        self.code = code
+
+
+TransportFn = Callable[[str, dict[str, str], bytes, float], tuple[int, bytes]]
+
+
+def _default_https_transport(
+    url: str,
+    headers: dict[str, str],
+    body: bytes,
+    timeout_s: float,
+) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    ctx = ssl.create_default_context()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s, context=ctx) as resp:
+            raw = resp.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                raise LLMProviderError("response_too_large", "Provider response exceeded safety limit.")
+            return int(resp.status), raw
+    except urllib.error.HTTPError as exc:
+        code_map = {401: "auth_error", 403: "auth_error", 429: "rate_limited"}
+        err_code = code_map.get(exc.code, "upstream_http_error")
+        raise LLMProviderError(err_code, f"Provider returned HTTP {exc.code}.") from None
+    except TimeoutError:
+        raise LLMProviderError("timeout", "Provider request timed out.") from None
+    except urllib.error.URLError:
+        raise LLMProviderError("network_error", "Could not reach upstream LLM provider.") from None
+
+
+def _build_gemini_payload(
+    system_prompt: str,
+    messages: list[dict[str, str]],
+    tools: list[dict[str, Any]] | None,
+) -> dict[str, Any]:
+    contents = [
+        {
+            "role": "model" if msg["role"] == "assistant" else "user",
+            "parts": [{"text": msg["content"]}],
+        }
+        for msg in messages
+    ]
+    payload: dict[str, Any] = {
+        "systemInstruction": {"parts": [{"text": system_prompt}]},
+        "contents": contents,
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 900},
+    }
+    if tools:
+        payload["tools"] = [{"functionDeclarations": tools}]
+    return payload
+
+
+def _parse_gemini_response(data: dict[str, Any]) -> LLMCallResult:
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise LLMProviderError("empty_response", "Gemini returned no candidates.")
+    first = candidates[0]
+    parts = ((first.get("content") or {}).get("parts")) or []
+    text_chunks: list[str] = []
+    tool_calls: list[dict[str, Any]] = []
+    for part in parts:
+        if isinstance(part, dict):
+            if "text" in part and isinstance(part["text"], str):
+                text_chunks.append(part["text"])
+            fc = part.get("functionCall")
+            if isinstance(fc, dict) and isinstance(fc.get("name"), str):
+                args = fc.get("args") if isinstance(fc.get("args"), dict) else {}
+                tool_calls.append({"name": fc["name"], "arguments": args})
+    meta = data.get("usageMetadata") or {}
+    usage = {
+        "prompt_tokens": int(meta.get("promptTokenCount") or 0),
+        "completion_tokens": int(meta.get("candidatesTokenCount") or 0),
+    }
+    return LLMCallResult(
+        text="\n".join(text_chunks).strip(),
+        tool_calls=tool_calls,
+        finish_reason=str(first.get("finishReason") or "STOP").lower(),
+        usage=usage,
+    )
+
+
+def _build_openai_payload(
+    model: str,
+    system_prompt: str,
+    messages: list[dict[str, str]],
+    tools: list[dict[str, Any]] | None,
+) -> dict[str, Any]:
+    chat_messages = [{"role": "system", "content": system_prompt}, *messages]
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": chat_messages,
+        "temperature": 0.1,
+        "max_tokens": 900,
+    }
+    if tools:
+        payload["tools"] = [
+            {
+                "type": "function",
+                "function": {
+                    "name": t["name"],
+                    "description": t["description"],
+                    "parameters": t["parameters"],
+                },
+            }
+            for t in tools
+        ]
+        payload["tool_choice"] = "auto"
+    return payload
+
+
+def _parse_openai_response(data: dict[str, Any]) -> LLMCallResult:
+    choices = data.get("choices") or []
+    if not choices:
+        raise LLMProviderError("empty_response", "Provider returned no choices.")
+    first = choices[0]
+    msg = first.get("message") or {}
+    text = msg.get("content") if isinstance(msg.get("content"), str) else ""
+    tool_calls: list[dict[str, Any]] = []
+    for tc in msg.get("tool_calls") or []:
+        fn = tc.get("function") if isinstance(tc, dict) else None
+        if not isinstance(fn, dict) or not isinstance(fn.get("name"), str):
+            continue
+        raw_args = fn.get("arguments", "{}")
+        if isinstance(raw_args, str):
+            try:
+                parsed = json.loads(raw_args) if raw_args.strip() else {}
+            except json.JSONDecodeError:
+                parsed = {}
+        elif isinstance(raw_args, dict):
+            parsed = raw_args
+        else:
+            parsed = {}
+        if not isinstance(parsed, dict):
+            parsed = {}
+        tool_calls.append({"name": fn["name"], "arguments": parsed})
+    raw_usage = data.get("usage") or {}
+    usage = {
+        "prompt_tokens": int(raw_usage.get("prompt_tokens") or 0),
+        "completion_tokens": int(raw_usage.get("completion_tokens") or 0),
+    }
+    return LLMCallResult(
+        text=text.strip(),
+        tool_calls=tool_calls,
+        finish_reason=str(first.get("finish_reason") or "stop").lower(),
+        usage=usage,
+    )
+
+
+def call_llm(
+    *,
+    provider: str,
+    model: str | None,
+    api_key: str,
+    system_prompt: str,
+    messages: list[dict[str, str]],
+    tools: list[dict[str, Any]] | None = None,
+    timeout_s: float = 20.0,
+    transport: TransportFn | None = None,
+) -> LLMCallResult:
+    """Invoke an allowlisted BYOK LLM endpoint using HTTPS headers (key never in URL)."""
+    prov_key, api_style, resolved_model, url = validate_provider_and_model(provider, model)
+    clean_key = (api_key or "").strip()
+    if not clean_key:
+        raise LLMProviderError("missing_api_key", "API key is empty.")
+
+    if api_style == "gemini":
+        payload = _build_gemini_payload(system_prompt, messages, tools)
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": clean_key,
+        }
+    else:
+        payload = _build_openai_payload(resolved_model, system_prompt, messages, tools)
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {clean_key}",
+        }
+        if prov_key == "openrouter":
+            headers["HTTP-Referer"] = "https://quantvision.duckdns.org"
+            headers["X-Title"] = "QuantVision Copilot"
+
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    send = transport or _default_https_transport
+    status, raw = send(url, headers, body, timeout_s)
+    if status < 200 or status >= 300:
+        raise LLMProviderError("upstream_http_error", f"Provider returned HTTP {status}.")
+    try:
+        parsed = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise LLMProviderError("invalid_response", "Provider returned invalid JSON.") from None
+
+    return _parse_gemini_response(parsed) if api_style == "gemini" else _parse_openai_response(parsed)
