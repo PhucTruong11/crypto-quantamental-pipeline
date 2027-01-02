@@ -730,7 +730,28 @@ const english: Record<string, string> = {
   "Cột có định nghĩa": "Documented columns",
   "Ngoại lệ giá > 1%": "Price exceptions > 1%",
   "Mã suy giảm": "Degraded symbols",
-  "Chỉ đọc Serving và catalog từ dbt manifest. Không mở quyền ghi hoặc log thô trên web.": "Read-only view over Serving and the generated dbt catalog. No write controls or raw logs are exposed."
+  "Chỉ đọc Serving và catalog từ dbt manifest. Không mở quyền ghi hoặc log thô trên web.": "Read-only view over Serving and the generated dbt catalog. No write controls or raw logs are exposed.",
+  "Trợ lý AI": "AI Copilot",
+  "QuantVision Copilot": "QuantVision Copilot",
+  "Chế độ Local API (.env)": "Local API mode (.env)",
+  "Chế độ tra cứu trực tiếp (Không cần API key)": "Direct grounded lookup (No API key required)",
+  "Mã ngữ cảnh": "Context symbol",
+  "Cài đặt API (BYOK)": "API Settings (BYOK)",
+  "Làm mới hội thoại": "Reset conversation",
+  "Nhà cung cấp API": "API Provider",
+  "Dán API key cá nhân (tùy chọn)…": "Paste personal API key (optional)…",
+  "Xóa key": "Clear key",
+  "Khóa chỉ lưu tạm trong tab này (sessionStorage) và gửi qua HTTPS header; không lưu vào DB hay log. Để trống vẫn dùng được đầy đủ câu hỏi mẫu.": "Stored temporarily in this tab only (sessionStorage) and sent via HTTPS header; never stored in DB or logs. Leave empty to use all built-in presets.",
+  "Câu hỏi gợi ý nhanh": "Quick presets",
+  "Chọn một gợi ý nhanh bên trên hoặc đặt câu hỏi về điểm Screener, dòng tiền 1H, DeFi, Options Deribit hay độ mới dữ liệu Serving.": "Choose a quick preset above or ask about Screener scores, 1H orderflow, DeFi, Deribit options, or Serving data freshness.",
+  "Mọi số liệu được đọc chỉ đọc từ PostgreSQL Serving / Preview và đính kèm mã release, không tự bịa số.": "All figures come strictly read-only from PostgreSQL Serving / Preview with release provenance — zero fabrication.",
+  "Bằng chứng & Nguồn": "Evidence & Sources",
+  "Đang kết nối AI Harness…": "Connecting to AI Harness…",
+  "Đang xử lý…": "Processing…",
+  "Không thể kết nối tới QuantVision Copilot.": "Could not connect to QuantVision Copilot.",
+  "Hỏi QuantVision Copilot": "Ask QuantVision Copilot",
+  "Ví dụ: Tại sao BTC bị PARTIAL? So sánh dòng tiền BTC và ETH 24h…": "e.g., Why is BTC PARTIAL? Compare BTC and ETH 24h orderflow…",
+  "Gửi": "Send"
 }
 
 export function t(label:string) {

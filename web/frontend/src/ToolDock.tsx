@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Calculator, Download, Palette, Plus, Scan, Minimize, NotebookPen, PanelBottom, PanelRight, X } from 'lucide-react'
+import { Calculator, Download, Palette, Plus, Scan, Minimize, NotebookPen, PanelBottom, PanelRight, Sparkles, X } from 'lucide-react'
 import { t } from './i18n'
 import { Coin } from './Coin'
 import { price } from './format'
 import type { Snapshot } from './types'
 import './tools.css'
 
-export type DialogName='search'|'settings'|'watch'|'colors'|'notes'|'csv'|'convert'
+export type DialogName='search'|'settings'|'watch'|'colors'|'notes'|'csv'|'convert'|'copilot'
 const notesKey='quantvision.notes'
 
 export function Notes() {
@@ -93,6 +93,7 @@ export function ToolDock({open,focused,toggleFocus,horizontal,rotate}:DockProps)
       {expanded?<X size={18}/>:<Plus size={20}/>}
     </button>
     <div id="dock-actions" hidden={!expanded}>
+      <button aria-label={t('Trợ lý AI')} onClick={()=>show('copilot')}><Sparkles size={18}/></button>
       <button aria-label={t('Quy đổi nhanh')} onClick={()=>show('convert')}><Calculator size={18}/></button>
       <button aria-label={t('Ghi chú nhanh')} onClick={()=>show('notes')}><NotebookPen size={18}/></button>
       <button aria-label={t('Xuất CSV')} onClick={()=>show('csv')}><Download size={18}/></button>

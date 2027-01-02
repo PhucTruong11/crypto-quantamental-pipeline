@@ -1,0 +1,457 @@
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, ChevronDown, ChevronRight, KeyRound, RotateCcw, Send, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { t } from './i18n'
+import './copilot.css'
+
+export interface CopilotProvider {
+  id: string
+  label: string
+  default_model: string
+  models: string[]
+}
+
+export interface CopilotPreset {
+  id: string
+  label_vi: string
+  label_en: string
+  tool: string
+}
+
+export interface CopilotMeta {
+  enabled: boolean
+  harness_version: string
+  prompt_revision: string
+  ml_tool_enabled: boolean
+  server_key_configured: boolean
+  providers: CopilotProvider[]
+  presets: CopilotPreset[]
+}
+
+export interface ToolOutputItem {
+  tool_name: string
+  status: string
+  title: string
+  metrics: Record<string, unknown>
+  rows: Record<string, unknown>[]
+  warnings: string[]
+  sources: string[]
+}
+
+export interface CopilotResult {
+  request_id: string
+  mode: 'deterministic' | 'llm_grounded' | 'fallback_deterministic' | 'rejected'
+  answer: string
+  warnings: string[]
+  evidence: ToolOutputItem[]
+  tool_calls: {tool_name: string; status: string; cached: boolean; duration_ms: number}[]
+  citations: {source: string; scope?: string | null; release_id?: string | null; as_of_utc?: string | null; publish_health?: string | null}[]
+  versions: {
+    harness_version: string
+    source: string
+    provider: string
+    model: string
+    release_ids: Record<string, string>
+    cutoffs: Record<string, string>
+    publish_health: Record<string, string>
+  }
+  latency_ms: number
+  fallback_reason?: string | null
+}
+
+export interface ByokConfig {
+  provider: string
+  model: string
+  apiKey: string
+}
+
+export const BYOK_STORAGE_KEY = 'quantvision.copilot.byok'
+
+const DEFAULT_PROVIDERS: CopilotProvider[] = [
+  {id: 'gemini', label: 'Google Gemini API', default_model: 'gemini-2.5-flash-lite',
+    models: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemma-4-31b-it']},
+  {id: 'groq', label: 'Groq Cloud (OpenAI-compatible)', default_model: 'llama-3.3-70b-versatile',
+    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-32b']},
+  {id: 'xai', label: 'xAI Grok API', default_model: 'grok-3-mini', models: ['grok-3-mini', 'grok-3']},
+  {id: 'openrouter', label: 'OpenRouter', default_model: 'google/gemini-2.5-flash-lite',
+    models: ['google/gemini-2.5-flash-lite', 'meta-llama/llama-3.3-70b-instruct:free']},
+  {id: 'openai', label: 'OpenAI API', default_model: 'gpt-4.1-mini', models: ['gpt-4.1-mini', 'gpt-4o-mini']},
+]
+
+const DEFAULT_PRESETS: CopilotPreset[] = [
+  {id: 'explain_screener', label_vi: 'Giải thích điểm & nhân tố Screener', label_en: 'Explain Screener score & factors', tool: 'explain_screener_score'},
+  {id: 'market_orderflow', label_vi: 'Dòng tiền & Orderflow 24h', label_en: '24h Market & Orderflow', tool: 'get_market_orderflow'},
+  {id: 'defi_options', label_vi: 'Chỉ số DeFi & Quyền chọn Deribit', label_en: 'DeFi fundamentals & Deribit options', tool: 'get_defi_and_options'},
+  {id: 'data_quality', label_vi: 'Độ mới dữ liệu & sức khỏe release', label_en: 'Data freshness & release health', tool: 'get_data_quality'},
+  {id: 'metric_glossary', label_vi: 'Định nghĩa chỉ số & quy tắc tính', label_en: 'Metric definitions & scoring rules', tool: 'get_metric_definition'},
+]
+
+export function loadByokConfig(storage: Pick<Storage, 'getItem'> | null = typeof sessionStorage !== 'undefined' ? sessionStorage : null): ByokConfig {
+  try {
+    const raw = storage?.getItem(BYOK_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ByokConfig>
+      if (typeof parsed.provider === 'string') {
+        return {
+          provider: parsed.provider,
+          model: typeof parsed.model === 'string' ? parsed.model : '',
+          apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : '',
+        }
+      }
+    }
+  } catch { /* sessionStorage unavailable */ }
+  return {provider: 'gemini', model: 'gemini-2.5-flash-lite', apiKey: ''}
+}
+
+export function saveByokConfig(config: ByokConfig, storage: Pick<Storage, 'setItem' | 'removeItem'> | null = typeof sessionStorage !== 'undefined' ? sessionStorage : null): void {
+  try {
+    if (!storage) return
+    if (!config.apiKey.trim()) {
+      storage.removeItem(BYOK_STORAGE_KEY)
+    } else {
+      storage.setItem(BYOK_STORAGE_KEY, JSON.stringify(config))
+    }
+  } catch { /* sessionStorage unavailable */ }
+}
+
+export function parseSseEvents(chunkBuffer: string): {events: Record<string, unknown>[]; remainder: string} {
+  const events: Record<string, unknown>[] = []
+  const parts = chunkBuffer.split('\n\n')
+  const remainder = parts.pop() ?? ''
+  for (const frame of parts) {
+    for (const line of frame.split('\n')) {
+      if (!line.startsWith('data: ')) continue
+      try {
+        events.push(JSON.parse(line.slice(6)) as Record<string, unknown>)
+      } catch { /* skip malformed line */ }
+    }
+  }
+  return {events, remainder}
+}
+
+interface Entry {
+  id: string
+  prompt: string
+  result: CopilotResult
+}
+
+function formatCell(val: unknown): string {
+  if (val === null || val === undefined) return '—'
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return '—'
+    return Math.abs(val) >= 1000 ? val.toLocaleString('en-US', {maximumFractionDigits: 2}) : String(Math.round(val * 10000) / 10000)
+  }
+  if (Array.isArray(val)) return val.join(', ') || '—'
+  return String(val)
+}
+
+export function Copilot({symbol, symbols}: {symbol: string; symbols: string[]}) {
+  const lang = typeof document !== 'undefined' && document.documentElement.lang === 'en' ? 'en' : 'vi'
+  const [meta, setMeta] = useState<CopilotMeta>({
+    enabled: true,
+    harness_version: 'ai-harness/v0.3.0-core',
+    prompt_revision: 'quant-copilot-prompt/v1',
+    ml_tool_enabled: false,
+    server_key_configured: false,
+    providers: DEFAULT_PROVIDERS,
+    presets: DEFAULT_PRESETS,
+  })
+  const [byok, setByok] = useState<ByokConfig>(() => loadByokConfig())
+  const [showByok, setShowByok] = useState(false)
+  const [targetSymbol, setTargetSymbol] = useState(symbol)
+  const [question, setQuestion] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [stepStatus, setStepStatus] = useState('')
+  const [errorMsg, setErrorMsg] = useState('')
+  const [entries, setEntries] = useState<Entry[]>([])
+  const [openEvidence, setOpenEvidence] = useState<Record<string, boolean>>({})
+  const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    setTargetSymbol(symbol)
+  }, [symbol])
+
+  useEffect(() => {
+    let active = true
+    fetch('/api/copilot/meta')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (active && data && Array.isArray(data.providers)) setMeta(data as CopilotMeta)
+      })
+      .catch(() => { /* keep static defaults */ })
+    return () => {
+      active = false
+      abortRef.current?.abort()
+    }
+  }, [])
+
+  const activeProvider = meta.providers.find(p => p.id === byok.provider) ?? meta.providers[0] ?? DEFAULT_PROVIDERS[0]
+  const effectiveModel = byok.model || activeProvider.default_model
+  const hasKey = byok.apiKey.trim().length > 0
+
+  function updateByok(patch: Partial<ByokConfig>) {
+    const next = {...byok, ...patch}
+    setByok(next)
+    saveByokConfig(next)
+  }
+
+  function clearKey() {
+    const next = {...byok, apiKey: ''}
+    setByok(next)
+    saveByokConfig(next)
+  }
+
+  async function runQuery(promptText: string, presetId?: string) {
+    if (busy) return
+    const trimmed = promptText.trim()
+    if (!trimmed && !presetId) return
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+    setBusy(true)
+    setErrorMsg('')
+    setStepStatus(t('Đang kết nối AI Harness…'))
+
+    const history = entries.slice(-2).flatMap(e => [
+      {role: 'user' as const, content: e.prompt.slice(0, 600)},
+      {role: 'assistant' as const, content: e.result.answer.slice(0, 600)},
+    ])
+
+    const headers: Record<string, string> = {'Content-Type': 'application/json'}
+    if (hasKey && !presetId) {
+      headers['X-LLM-Api-Key'] = byok.apiKey.trim()
+      headers['X-LLM-Provider'] = activeProvider.id
+      headers['X-LLM-Model'] = effectiveModel
+    }
+
+    const body = JSON.stringify({
+      question: trimmed,
+      preset_id: presetId ?? null,
+      symbol: targetSymbol,
+      language: lang,
+      history,
+    })
+
+    try {
+      const resp = await fetch('/api/copilot/stream', {method: 'POST', headers, body, signal: controller.signal})
+      if (!resp.ok || !resp.body) {
+        const err = await resp.json().catch(() => ({detail: `HTTP ${resp.status}`}))
+        setErrorMsg(typeof err.detail === 'string' ? err.detail : `HTTP ${resp.status}`)
+        return
+      }
+      const reader = resp.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let finalResult: CopilotResult | null = null
+
+      while (true) {
+        const {done, value} = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, {stream: true})
+        const parsed = parseSseEvents(buffer)
+        buffer = parsed.remainder
+        for (const evt of parsed.events) {
+          if (evt.type === 'status' && typeof evt.content === 'string') {
+            setStepStatus(evt.content)
+          } else if (evt.type === 'result' && evt.data && typeof evt.data === 'object') {
+            finalResult = evt.data as CopilotResult
+          } else if (evt.type === 'error' && typeof evt.content === 'string') {
+            setErrorMsg(evt.content)
+          }
+        }
+      }
+      if (finalResult) {
+        const label = presetId
+          ? `${targetSymbol} · ${(meta.presets.find(p => p.id === presetId)?.[lang === 'en' ? 'label_en' : 'label_vi'] ?? presetId)}`
+          : trimmed
+        setEntries(prev => [...prev, {id: finalResult!.request_id, prompt: label, result: finalResult!}])
+        if (!presetId) setQuestion('')
+      }
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') {
+        setErrorMsg(t('Không thể kết nối tới QuantVision Copilot.'))
+      }
+    } finally {
+      setBusy(false)
+      setStepStatus('')
+    }
+  }
+
+  return <div className="copilot-shell">
+    <div className="copilot-bar">
+      <div className="copilot-status-pill">
+        <ShieldCheck size={15}/>
+        <span>
+          {hasKey
+            ? `BYOK · ${activeProvider.id} (${effectiveModel})`
+            : meta.server_key_configured
+              ? t('Chế độ Local API (.env)')
+              : t('Chế độ tra cứu trực tiếp (Không cần API key)')}
+        </span>
+      </div>
+      <div className="copilot-bar-actions">
+        <select aria-label={t('Mã ngữ cảnh')} value={targetSymbol} onChange={e => setTargetSymbol(e.target.value)}>
+          {symbols.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <button type="button" className="btn copilot-byok-btn" aria-expanded={showByok} onClick={() => setShowByok(v => !v)}>
+          <KeyRound size={14}/>{t('Cài đặt API (BYOK)')}
+        </button>
+        {entries.length > 0 && (
+          <button type="button" className="icon-btn" aria-label={t('Làm mới hội thoại')} onClick={() => setEntries([])}>
+            <RotateCcw size={15}/>
+          </button>
+        )}
+      </div>
+    </div>
+
+    {showByok && <div className="copilot-byok-panel">
+      <div className="copilot-byok-grid">
+        <label>
+          <span>{t('Nhà cung cấp API')}</span>
+          <select aria-label={t('Nhà cung cấp API')} value={activeProvider.id} onChange={e => {
+            const p = meta.providers.find(item => item.id === e.target.value)
+            updateByok({provider: e.target.value, model: p?.default_model ?? ''})
+          }}>
+            {meta.providers.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>Model</span>
+          <select aria-label="Model" value={effectiveModel} onChange={e => updateByok({model: e.target.value})}>
+            {activeProvider.models.map(m => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </label>
+        <label className="copilot-key-field">
+          <span>API Key (BYOK)</span>
+          <div className="copilot-key-row">
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={t('Dán API key cá nhân (tùy chọn)…')}
+              value={byok.apiKey}
+              onChange={e => updateByok({apiKey: e.target.value})}
+            />
+            {hasKey && (
+              <button type="button" className="btn" aria-label={t('Xóa key')} onClick={clearKey}>
+                <Trash2 size={14}/>{t('Xóa key')}
+              </button>
+            )}
+          </div>
+        </label>
+      </div>
+      <small>{t('Khóa chỉ lưu tạm trong tab này (sessionStorage) và gửi qua HTTPS header; không lưu vào DB hay log. Để trống vẫn dùng được đầy đủ câu hỏi mẫu.')}</small>
+    </div>}
+
+    <div className="copilot-presets" role="group" aria-label={t('Câu hỏi gợi ý nhanh')}>
+      {meta.presets.map(preset => (
+        <button
+          key={preset.id}
+          type="button"
+          disabled={busy || !meta.enabled}
+          className="copilot-chip"
+          onClick={() => runQuery('', preset.id)}
+        >
+          <Sparkles size={13}/>
+          <span>{lang === 'en' ? preset.label_en : preset.label_vi}</span>
+        </button>
+      ))}
+    </div>
+
+    <div className="copilot-feed" aria-live="polite">
+      {entries.length === 0 && !busy && (
+        <div className="copilot-empty">
+          <p>{t('Chọn một gợi ý nhanh bên trên hoặc đặt câu hỏi về điểm Screener, dòng tiền 1H, DeFi, Options Deribit hay độ mới dữ liệu Serving.')}</p>
+          <small>{t('Mọi số liệu được đọc chỉ đọc từ PostgreSQL Serving / Preview và đính kèm mã release, không tự bịa số.')}</small>
+        </div>
+      )}
+
+      {entries.map(entry => {
+        const res = entry.result
+        const evOpen = !!openEvidence[entry.id]
+        return <article key={entry.id} className="copilot-turn">
+          <div className="copilot-q">{entry.prompt}</div>
+          <div className="copilot-a">
+            {res.warnings.length > 0 && (
+              <div className="copilot-warnings">
+                {res.warnings.map(w => (
+                  <span key={w} className="copilot-badge warn"><AlertTriangle size={12}/>{w}</span>
+                ))}
+              </div>
+            )}
+            <p className="copilot-answer-text">{res.answer}</p>
+            <div className="copilot-meta-line">
+              <span className="copilot-badge">{res.mode}</span>
+              <span className="copilot-badge">{res.versions.source}</span>
+              <span className="copilot-badge">{res.versions.provider}:{res.versions.model}</span>
+              <span>{res.latency_ms} ms</span>
+              {res.evidence.length > 0 && (
+                <button
+                  type="button"
+                  className="text-link copilot-ev-toggle"
+                  aria-expanded={evOpen}
+                  onClick={() => setOpenEvidence(prev => ({...prev, [entry.id]: !prev[entry.id]}))}
+                >
+                  {evOpen ? <ChevronDown size={14}/> : <ChevronRight size={14}/>}
+                  {t('Bằng chứng & Nguồn')} ({res.evidence.length})
+                </button>
+              )}
+            </div>
+            {evOpen && <div className="copilot-evidence-list">
+              {res.evidence.map((ev, idx) => (
+                <div key={`${entry.id}-${idx}`} className="copilot-ev-card">
+                  <div className="copilot-ev-head">
+                    <b>{ev.title}</b>
+                    <small>{ev.sources.join(' · ')}</small>
+                  </div>
+                  {ev.rows.length > 0 && (
+                    <div className="table-wrap copilot-table-wrap">
+                      <table>
+                        <thead>
+                          <tr>{Object.keys(ev.rows[0]).map(col => <th key={col}>{col}</th>)}</tr>
+                        </thead>
+                        <tbody>
+                          {ev.rows.slice(0, 8).map((row, rIdx) => (
+                            <tr key={rIdx}>
+                              {Object.keys(ev.rows[0]).map(col => <td key={col}>{formatCell(row[col])}</td>)}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {res.citations.length > 0 && (
+                <div className="copilot-citations">
+                  {res.citations.map(c => (
+                    <span key={c.source} className="copilot-cite">
+                      {c.source}{c.release_id ? ` · ${c.release_id}` : ''}{c.publish_health ? ` (${c.publish_health})` : ''}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>}
+          </div>
+        </article>
+      })}
+
+      {busy && <div className="copilot-busy" role="status">{stepStatus || t('Đang xử lý…')}</div>}
+      {errorMsg && <p className="warning" role="alert">{errorMsg}</p>}
+    </div>
+
+    <form className="copilot-form" onSubmit={e => {e.preventDefault(); runQuery(question)}}>
+      <input
+        type="text"
+        aria-label={t('Hỏi QuantVision Copilot')}
+        placeholder={t('Ví dụ: Tại sao BTC bị PARTIAL? So sánh dòng tiền BTC và ETH 24h…')}
+        value={question}
+        maxLength={1200}
+        disabled={busy || !meta.enabled}
+        onChange={e => setQuestion(e.target.value)}
+      />
+      <button type="submit" className="btn copilot-send" disabled={busy || !meta.enabled || !question.trim()}>
+        <Send size={15}/>{t('Gửi')}
+      </button>
+    </form>
+  </div>
+}
