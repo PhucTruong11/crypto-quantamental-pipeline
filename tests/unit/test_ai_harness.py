@@ -563,6 +563,8 @@ def test_provider_key_ping_ok_and_auth_error_without_secret_leak():
 
     def ok_transport(url, headers, body, timeout_s):
         assert url == "https://api.groq.com/openai/v1/chat/completions"
+        assert headers.get("User-Agent", "").startswith("QuantVision-Copilot/")
+        assert headers.get("Accept") == "application/json"
         return 200, json.dumps({"choices": [{"message": {"content": "OK"}, "finish_reason": "stop"}]}).encode("utf-8")
 
     res_ok = ping_provider_key(provider="groq", model="llama-3.3-70b-versatile", api_key=demo_key, transport=ok_transport)

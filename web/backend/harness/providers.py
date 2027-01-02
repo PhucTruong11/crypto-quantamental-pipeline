@@ -12,6 +12,7 @@ import urllib.request
 from web.backend.harness.safety import ProviderPolicyError, redact_secrets, validate_provider_and_model
 
 MAX_RESPONSE_BYTES = 131_072
+DEFAULT_USER_AGENT = "QuantVision-Copilot/0.3 (HTTPS API Client)"
 
 
 @dataclass(frozen=True)
@@ -48,9 +49,19 @@ def _default_https_transport(
                 raise LLMProviderError("response_too_large", "Provider response exceeded safety limit.")
             return int(resp.status), raw
     except urllib.error.HTTPError as exc:
-        code_map = {401: "auth_error", 403: "auth_error", 429: "rate_limited"}
+        code_map = {401: "auth_error", 403: "auth_error", 404: "model_not_found", 429: "rate_limited"}
         err_code = code_map.get(exc.code, "upstream_http_error")
-        raise LLMProviderError(err_code, f"Provider returned HTTP {exc.code}.") from None
+        detail = ""
+        try:
+            raw_err = exc.read(1024).decode("utf-8", "replace")
+            parsed_err = json.loads(raw_err)
+            if isinstance(parsed_err, dict):
+                err_obj = parsed_err.get("error")
+                if isinstance(err_obj, dict) and isinstance(err_obj.get("message"), str):
+                    detail = f": {err_obj['message'][:180]}"
+        except Exception:
+            detail = ""
+        raise LLMProviderError(err_code, f"Provider returned HTTP {exc.code}{detail}") from None
     except TimeoutError:
         raise LLMProviderError("timeout", "Provider request timed out.") from None
     except urllib.error.URLError:
@@ -196,12 +207,16 @@ def call_llm(
         payload = _build_gemini_payload(system_prompt, messages, tools)
         headers = {
             "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": DEFAULT_USER_AGENT,
             "x-goog-api-key": clean_key,
         }
     else:
         payload = _build_openai_payload(resolved_model, system_prompt, messages, tools)
         headers = {
             "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": DEFAULT_USER_AGENT,
             "Authorization": f"Bearer {clean_key}",
         }
         if prov_key == "openrouter":
