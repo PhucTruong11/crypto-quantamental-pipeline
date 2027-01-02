@@ -72,7 +72,7 @@ def _build_gemini_payload(
     payload: dict[str, Any] = {
         "systemInstruction": {"parts": [{"text": system_prompt}]},
         "contents": contents,
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 900},
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 1800},
     }
     if tools:
         payload["tools"] = [{"functionDeclarations": tools}]
@@ -119,7 +119,7 @@ def _build_openai_payload(
         "model": model,
         "messages": chat_messages,
         "temperature": 0.1,
-        "max_tokens": 900,
+        "max_tokens": 1800,
     }
     if tools:
         payload["tools"] = [

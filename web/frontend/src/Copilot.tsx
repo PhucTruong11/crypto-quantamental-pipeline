@@ -77,8 +77,8 @@ export const BYOK_STORAGE_KEY = 'quantvision.copilot.byok'
 const DEFAULT_PROVIDERS: CopilotProvider[] = [
   {id: 'gemini', label: 'Google Gemini API', default_model: 'gemini-2.5-flash-lite',
     models: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemma-4-31b-it']},
-  {id: 'groq', label: 'Groq Cloud (OpenAI-compatible)', default_model: 'llama-3.3-70b-versatile',
-    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-32b']},
+  {id: 'groq', label: 'Groq Cloud (OpenAI-compatible)', default_model: 'openai/gpt-oss-120b',
+    models: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3.8-27b']},
   {id: 'xai', label: 'xAI Grok API', default_model: 'grok-3-mini', models: ['grok-3-mini', 'grok-3']},
   {id: 'openrouter', label: 'OpenRouter', default_model: 'google/gemini-2.5-flash-lite',
     models: ['google/gemini-2.5-flash-lite', 'meta-llama/llama-3.3-70b-instruct:free']},
@@ -361,9 +361,17 @@ export function Copilot({symbol, symbols, onNavigate}: {
         </label>
         <label>
           <span>Model</span>
-          <select aria-label="Model" value={effectiveModel} onChange={e => updateByok({model: e.target.value})}>
-            {activeProvider.models.map(m => <option key={m} value={m}>{m}</option>)}
-          </select>
+          <input
+            type="text"
+            aria-label="Model"
+            list="copilot-model-list"
+            placeholder={activeProvider.default_model}
+            value={byok.model}
+            onChange={e => updateByok({model: e.target.value})}
+          />
+          <datalist id="copilot-model-list">
+            {activeProvider.models.map(m => <option key={m} value={m}/>)}
+          </datalist>
         </label>
         <label className="copilot-key-field">
           <span>API Key (BYOK)</span>

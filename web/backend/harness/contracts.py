@@ -31,8 +31,14 @@ ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
         "label": "Groq Cloud (OpenAI-compatible)",
         "api_style": "openai",
         "endpoint_template": "https://api.groq.com/openai/v1/chat/completions",
-        "default_model": "llama-3.3-70b-versatile",
-        "models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen/qwen3-32b"],
+        "default_model": "openai/gpt-oss-120b",
+        "models": [
+            "openai/gpt-oss-120b",
+            "openai/gpt-oss-20b",
+            "llama-3.3-70b-versatile",
+            "llama-3.1-8b-instant",
+            "qwen/qwen3.8-27b",
+        ],
     },
     "xai": {
         "label": "xAI Grok API",
