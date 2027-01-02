@@ -145,6 +145,8 @@ def _parse_gemini_response(data: dict[str, Any]) -> LLMCallResult:
     tool_calls: list[dict[str, Any]] = []
     for part in parts:
         if isinstance(part, dict):
+            if part.get("thought") is True:
+                continue
             if "text" in part and isinstance(part["text"], str):
                 text_chunks.append(part["text"])
             fc = part.get("functionCall")

@@ -21,11 +21,18 @@ ALLOWED_TOOLS = frozenset({
 # Strict HTTPS allowlist (SSRF defense). Clients select only by provider key, never arbitrary URLs.
 ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
     "gemini": {
-        "label": "Google Gemini API",
+        "label": "Google AI Studio (Gemini API)",
         "api_style": "gemini",
         "endpoint_template": "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         "default_model": "gemini-2.5-flash-lite",
-        "models": ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash", "gemma-4-31b-it"],
+        "models": [
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-flash",
+            "gemini-2.5-pro",
+            "gemma-4-31b-it",
+            "gemma-4-26b-a4b-it",
+            "gemini-2.0-flash",
+        ],
     },
     "groq": {
         "label": "Groq Cloud (OpenAI-compatible)",
@@ -38,6 +45,7 @@ ALLOWED_PROVIDERS: dict[str, dict[str, Any]] = {
             "llama-3.1-8b-instant",
             "llama-3.3-70b-versatile",
             "qwen/qwen3.8-27b",
+            "moonshotai/kimi-k2-instruct-0905",
         ],
     },
     "xai": {

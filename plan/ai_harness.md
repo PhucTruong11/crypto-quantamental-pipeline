@@ -169,3 +169,24 @@ Trước khi xem xét merge `dev-ai-harness` vào `main` và deploy AWS, bộ ki
    - Khi API trả `401`/`429`/timeout, hạ cấp mượt sang `fallback_deterministic` và vẫn trả được Evidence Card có nguồn.
 4. **Tính tương thích toàn hệ thống:**
    - `ruff check .`, `scripts/lineage.py --check --base <main>`, toàn bộ `pytest`, `npm test` (Vitest), `npm run build` và Playwright E2E xanh 100%, không chạm `infra/aws/`.
+
+---
+
+## 8. Local Read-Only MCP Server (v0.3.2 · Tùy chọn cho máy cá nhân)
+
+[scripts/mcp_server.py](../scripts/mcp_server.py) bọc trực tiếp đúng **6 công cụ chỉ đọc** trong `web/backend/harness/tools.py` thành chuẩn **MCP JSON-RPC 2.0 over stdio** (`0` thư viện ngoài, không chạy trên AWS Lightsail) để **Antigravity / Claude Desktop / Cursor** trên máy local truy vấn thẳng dữ liệu QuantVision kèm provenance (`release_id`, `cutoffs`, `publish_health`):
+
+```json
+{
+  "mcpServers": {
+    "quantvision-serving": {
+      "command": "D:/Dev/Project/Stock_Prediction/.local/ci-venv/Scripts/python.exe",
+      "args": ["-m", "scripts.mcp_server", "--source", "preview", "--preview-dir", "D:/Dev/Project/Stock_Prediction/.local/copilot-demo"],
+      "cwd": "D:/Dev/Project/Stock_Prediction"
+    }
+  }
+}
+```
+
+*(Đổi `--source serving` khi đọc trực tiếp PostgreSQL local qua `.local/reader.env`.)*
+
