@@ -1,9 +1,10 @@
-"""Five controlled read-only tools operating on verified Serving snapshots and static catalog metadata."""
+"""Eight controlled read-only tools operating on verified Serving snapshots and static catalog metadata."""
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -99,10 +100,13 @@ BUSINESS_RULES: dict[str, dict[str, str]] = {
 TOOL_DECLARATIONS: list[dict[str, Any]] = [
     {
         "name": "explain_screener_score",
-        "description": "6-factor Screener score, sector rank, and RANKED/PARTIAL reason for one symbol.",
+        "description": "6-factor Screener score, sector rank, and RANKED/PARTIAL reason (optional compare_symbol).",
         "parameters": {
             "type": "object",
-            "properties": {"symbol": {"type": "string", "description": "Ticker (e.g. BTC, ETH)."}},
+            "properties": {
+                "symbol": {"type": "string", "description": "Primary ticker (e.g. BTC, ETH)."},
+                "compare_symbol": {"type": "string", "description": "Optional second ticker to compare side-by-side."},
+            },
             "required": ["symbol"],
         },
     },
@@ -157,6 +161,43 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {"query": {"type": "string", "description": "Column, view, or rule keyword."}},
             "required": ["query"],
+        },
+    },
+    {
+        "name": "get_risk_and_correlation",
+        "description": "Max drawdown, VaR 95/99, CVaR, annualized vol, SMA 7/30, and pairwise correlation/beta.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "symbol": {"type": "string", "description": "Primary ticker (e.g. SOL, ETH)."},
+                "compare_symbol": {"type": "string", "description": "Optional second ticker for correlation/beta (defaults to BTC)."},
+                "days": {"type": "integer", "description": "Lookback window 30-365 daily bars (default 90)."},
+            },
+            "required": ["symbol"],
+        },
+    },
+    {
+        "name": "screen_assets_by_filter",
+        "description": "Filter and sort the 50-asset universe by sector, RANKED/PARTIAL, 30D/7D return, volatility, buy share, or DeFi.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "sector": {"type": "string", "description": "Optional sector (Layer1, DeFi, Layer2, Infra, Pay/Meme)."},
+                "ranking_status": {"type": "string", "enum": ["ALL", "RANKED", "PARTIAL"]},
+                "min_ret_30d_pct": {"type": "number", "description": "Minimum 30D return in percent (e.g. 0 for positive, 5 for +5%)."},
+                "max_ret_30d_pct": {"type": "number", "description": "Maximum 30D return in percent."},
+                "min_ret_7d_pct": {"type": "number", "description": "Minimum 7D return in percent."},
+                "max_vol_30d_pct": {"type": "number", "description": "Maximum 30D annualized volatility in percent (e.g. 60)."},
+                "min_buy_share_pct": {"type": "number", "description": "Minimum 7D avg taker buy share in percent (e.g. 50)."},
+                "has_defi_only": {"type": "boolean", "description": "Require live non-null DeFi TVL or 30D fees."},
+                "sort_by": {
+                    "type": "string",
+                    "enum": ["score", "ret_30d", "ret_7d", "vol_30d_ann", "buy_share_7d", "tvl_usd", "fees_30d_usd", "beta"],
+                },
+                "sort_order": {"type": "string", "enum": ["desc", "asc"]},
+                "limit": {"type": "integer", "description": "Max assets to return (1-15, default 8)."},
+            },
+            "required": [],
         },
     },
 ]
@@ -233,11 +274,21 @@ def _scope_degraded_symbols(snapshot: HarnessSnapshot, scope: str) -> list[str]:
     return []
 
 
-def explain_screener_score(snapshot: HarnessSnapshot, symbol: str) -> ToolOutput:
-    """Tool 1: 6-factor Screener score & PARTIAL/RANKED root-cause attribution."""
+def explain_screener_score(
+    snapshot: HarnessSnapshot,
+    symbol: str,
+    compare_symbol: str | None = None,
+) -> ToolOutput:
+    """Tool 1: 6-factor Screener score & PARTIAL/RANKED root-cause attribution (optional compare_symbol)."""
     sym = sanitize_symbol(symbol)
     if not sym or sym not in snapshot.symbols:
         return _unknown_symbol_output("explain_screener_score", symbol, snapshot)
+
+    cmp_sym = sanitize_symbol(compare_symbol) if compare_symbol else None
+    if compare_symbol and (not cmp_sym or cmp_sym not in snapshot.symbols):
+        return _unknown_symbol_output("explain_screener_score", compare_symbol, snapshot)
+    if cmp_sym == sym:
+        cmp_sym = None
 
     asset = next((a for a in snapshot.payload.get("assets", []) if str(a.get("symbol", "")).upper() == sym), None)
     if asset is None:
@@ -405,27 +456,40 @@ def explain_screener_score(snapshot: HarnessSnapshot, symbol: str) -> ToolOutput
         f"DeFi freshness={freshness} (snapshot: {snap_dt or 'none'}). {reason_en}"
     )
 
+    metrics_out: dict[str, Any] = {
+        "symbol": sym,
+        "sector": sector,
+        "as_of_dt": as_of_dt,
+        "ranking_status": status,
+        "sector_rank": position,
+        "composite_score_weighted": score,
+        "factors_available": factors_avail,
+        "available_weight_sum": available_weight_sum,
+        "fundamental_freshness": freshness,
+        "fundamental_snapshot_dt": snap_dt,
+        "ret_7d": asset.get("ret_7d"),
+        "ret_30d": asset.get("ret_30d"),
+        "vol_30d_ann": asset.get("vol_30d_ann"),
+        "beta_vs_btc_30d": asset.get("beta"),
+        "detail_level": "full_percentiles" if has_factor_ranks else "summary_projection",
+    }
+    title_str = f"Screener Attribution · {sym} ({as_of_dt} UTC)"
+    if cmp_sym:
+        cmp_out = explain_screener_score(snapshot, cmp_sym)
+        if cmp_out.status != "rejected":
+            metrics_out["comparison"] = cmp_out.metrics
+            title_str = f"Screener Attribution · {sym} vs {cmp_sym} ({as_of_dt} UTC)"
+            summary_vi = f"{summary_vi}\nĐối chiếu {cmp_sym}: {cmp_out.summary_vi}"
+            summary_en = f"{summary_en}\nComparison {cmp_sym}: {cmp_out.summary_en}"
+            for w in cmp_out.warnings:
+                if w not in warnings:
+                    warnings.append(w)
+
     return ToolOutput(
         tool_name="explain_screener_score",
         status="partial" if status != "RANKED" else "ok",
-        title=f"Screener Attribution · {sym} ({as_of_dt} UTC)",
-        metrics={
-            "symbol": sym,
-            "sector": sector,
-            "as_of_dt": as_of_dt,
-            "ranking_status": status,
-            "sector_rank": position,
-            "composite_score_weighted": score,
-            "factors_available": factors_avail,
-            "available_weight_sum": available_weight_sum,
-            "fundamental_freshness": freshness,
-            "fundamental_snapshot_dt": snap_dt,
-            "ret_7d": asset.get("ret_7d"),
-            "ret_30d": asset.get("ret_30d"),
-            "vol_30d_ann": asset.get("vol_30d_ann"),
-            "beta_vs_btc_30d": asset.get("beta"),
-            "detail_level": "full_percentiles" if has_factor_ranks else "summary_projection",
-        },
+        title=title_str,
+        metrics=metrics_out,
         rows=factor_rows,
         warnings=warnings,
         sources=["serving.screener_score", "serving.serving_releases", "serving.release_health"],
@@ -1237,6 +1301,419 @@ def get_sector_and_ranking(
     )
 
 
+def _quantile(sorted_vals: list[float], p: float) -> float | None:
+    if not sorted_vals:
+        return None
+    if len(sorted_vals) == 1:
+        return sorted_vals[0]
+    pos = max(0.0, min(1.0, p)) * (len(sorted_vals) - 1)
+    lo = int(math.floor(pos))
+    hi = min(len(sorted_vals) - 1, lo + 1)
+    frac = pos - lo
+    return sorted_vals[lo] + frac * (sorted_vals[hi] - sorted_vals[lo])
+
+
+def _sample_std(vals: list[float]) -> float | None:
+    n = len(vals)
+    if n < 2:
+        return None
+    mean = sum(vals) / n
+    var = sum((x - mean) ** 2 for x in vals) / (n - 1)
+    return math.sqrt(max(0.0, var))
+
+
+def _daily_returns_map(bars: list[dict[str, Any]]) -> list[tuple[str, float, float | None]]:
+    """Return sorted [(day, close, pct_return)] from valid closed daily bars."""
+    ordered = sorted(
+        (b for b in bars if b.get("day") is not None and b.get("close") not in (None, 0)),
+        key=lambda r: str(r.get("day")),
+    )
+    out: list[tuple[str, float, float | None]] = []
+    prev_close: float | None = None
+    for row in ordered:
+        day_s = str(row["day"])
+        close_v = float(row["close"])
+        chg = row.get("change_1d")
+        if chg is not None:
+            ret = float(chg)
+        elif prev_close is not None and prev_close > 0:
+            ret = (close_v - prev_close) / prev_close
+        else:
+            ret = None
+        out.append((day_s, close_v, ret))
+        prev_close = close_v
+    return out
+
+
+def get_risk_and_correlation(
+    snapshot: HarnessSnapshot,
+    symbol: str,
+    compare_symbol: str | None = None,
+    days: int = 90,
+) -> ToolOutput:
+    """Tool 7: Historical drawdown, VaR 95/99, CVaR, SMA 7/30, volatility, and pairwise correlation/beta."""
+    sym = sanitize_symbol(symbol)
+    if not sym or sym not in snapshot.symbols:
+        return _unknown_symbol_output("get_risk_and_correlation", symbol, snapshot)
+
+    clamped_days = max(30, min(365, int(days)))
+    cmp_sym: str | None = None
+    if compare_symbol:
+        cmp_sym = sanitize_symbol(compare_symbol)
+        if not cmp_sym or cmp_sym not in snapshot.symbols:
+            return _unknown_symbol_output("get_risk_and_correlation", compare_symbol, snapshot)
+    elif sym != "BTC" and "BTC" in snapshot.symbols:
+        cmp_sym = "BTC"
+    if cmp_sym == sym:
+        cmp_sym = None
+
+    warnings: list[str] = []
+    if snapshot.source == "preview":
+        warnings.append("PREVIEW_SOURCE")
+    if snapshot.lineage.get("daily", {}).get("publish_health") == "DEGRADED":
+        warnings.append("DEGRADED_SCOPE:daily")
+        if sym in _scope_degraded_symbols(snapshot, "daily"):
+            warnings.append(f"DEGRADED_SYMBOL:{sym}")
+
+    all_bars = snapshot.payload.get("bars", [])
+    sym_series = _daily_returns_map([b for b in all_bars if str(b.get("symbol", "")).upper() == sym])
+    window = sym_series[-clamped_days:] if sym_series else []
+    if len(window) < 7:
+        return ToolOutput(
+            tool_name="get_risk_and_correlation",
+            status="unavailable",
+            title=f"Risk & Correlation · {sym}",
+            metrics={"symbol": sym, "observed_days": len(window)},
+            warnings=[*warnings, "INSUFFICIENT_DAILY_HISTORY"],
+            sources=["serving.fact_price_daily"],
+            summary_vi=f"{sym} chỉ có {len(window)} ngày giá đóng cửa, không đủ dữ liệu để tính rủi ro và drawdown.",
+            summary_en=f"{sym} has only {len(window)} daily closes, insufficient for risk and drawdown analysis.",
+        )
+
+    closes = [c for _, c, _ in window]
+    first_day, last_day = window[0][0], window[-1][0]
+    latest_close = closes[-1]
+    period_ret = (latest_close - closes[0]) / closes[0] if closes[0] > 0 else None
+
+    sma_7 = round(sum(closes[-7:]) / 7.0, 4) if len(closes) >= 7 else None
+    sma_30 = round(sum(closes[-30:]) / 30.0, 4) if len(closes) >= 30 else None
+    vs_sma7 = round((latest_close - sma_7) / sma_7, 6) if sma_7 else None
+    vs_sma30 = round((latest_close - sma_30) / sma_30, 6) if sma_30 else None
+    regime = "INSUFFICIENT_HISTORY" if sma_30 is None else ("ABOVE_SMA30" if latest_close >= sma_30 else "BELOW_SMA30")
+
+    peak_val = closes[0]
+    peak_day = window[0][0]
+    max_dd = 0.0
+    max_dd_peak_day = peak_day
+    max_dd_trough_day = peak_day
+    for day_s, close_v, _ in window:
+        if close_v > peak_val:
+            peak_val = close_v
+            peak_day = day_s
+        dd = (close_v - peak_val) / peak_val if peak_val > 0 else 0.0
+        if dd < max_dd:
+            max_dd = dd
+            max_dd_peak_day = peak_day
+            max_dd_trough_day = day_s
+    current_dd = (latest_close - peak_val) / peak_val if peak_val > 0 else 0.0
+
+    rets = [r for _, _, r in window if r is not None]
+    std_daily = _sample_std(rets)
+    ann_vol = round(std_daily * math.sqrt(365.0), 6) if std_daily is not None else None
+    sorted_rets = sorted(rets)
+    var_95 = _quantile(sorted_rets, 0.05)
+    var_99 = _quantile(sorted_rets, 0.01)
+    tail_95 = [r for r in sorted_rets if var_95 is not None and r <= var_95]
+    cvar_95 = (sum(tail_95) / len(tail_95)) if tail_95 else None
+    down_days_ratio = (sum(1 for r in rets if r < 0) / len(rets)) if rets else None
+
+    pair_metrics: dict[str, Any] | None = None
+    if cmp_sym:
+        cmp_series = _daily_returns_map([b for b in all_bars if str(b.get("symbol", "")).upper() == cmp_sym])
+        cmp_map = {d: r for d, _, r in cmp_series[-clamped_days:] if r is not None}
+        aligned_x: list[float] = []
+        aligned_y: list[float] = []
+        for d, _, rx in window:
+            if rx is not None and d in cmp_map:
+                aligned_x.append(rx)
+                aligned_y.append(cmp_map[d])
+        n_pair = len(aligned_x)
+        corr_val: float | None = None
+        beta_val: float | None = None
+        if n_pair >= 15:
+            mx = sum(aligned_x) / n_pair
+            my = sum(aligned_y) / n_pair
+            cov = sum((x - mx) * (y - my) for x, y in zip(aligned_x, aligned_y)) / (n_pair - 1)
+            vx = sum((x - mx) ** 2 for x in aligned_x) / (n_pair - 1)
+            vy = sum((y - my) ** 2 for y in aligned_y) / (n_pair - 1)
+            if vx > 0 and vy > 0:
+                corr_val = round(cov / math.sqrt(vx * vy), 4)
+            if vy > 0:
+                beta_val = round(cov / vy, 4)
+        pair_metrics = {
+            "compare_symbol": cmp_sym,
+            "overlap_days": n_pair,
+            "correlation": corr_val,
+            "beta_vs_compare": beta_val,
+        }
+
+    asset_row = next((a for a in snapshot.payload.get("assets", []) if str(a.get("symbol", "")).upper() == sym), {})
+    metrics: dict[str, Any] = {
+        "symbol": sym,
+        "window_days_requested": clamped_days,
+        "observed_days": len(window),
+        "first_day": first_day,
+        "last_day": last_day,
+        "latest_close_usdt": round(latest_close, 4),
+        "period_return": round(period_ret, 6) if period_ret is not None else None,
+        "sma_7": sma_7,
+        "sma_30": sma_30,
+        "price_vs_sma7": vs_sma7,
+        "price_vs_sma30": vs_sma30,
+        "trend_regime": regime,
+        "max_drawdown": round(max_dd, 6),
+        "max_drawdown_peak_day": max_dd_peak_day,
+        "max_drawdown_trough_day": max_dd_trough_day,
+        "current_drawdown": round(current_dd, 6),
+        "ann_volatility": ann_vol,
+        "historical_var_95": round(var_95, 6) if var_95 is not None else None,
+        "historical_var_99": round(var_99, 6) if var_99 is not None else None,
+        "cvar_95": round(cvar_95, 6) if cvar_95 is not None else None,
+        "downside_days_ratio": round(down_days_ratio, 4) if down_days_ratio is not None else None,
+        "screener_beta_30d": asset_row.get("beta"),
+    }
+    if pair_metrics is not None:
+        metrics["pair"] = pair_metrics
+
+    rows: list[dict[str, Any]] = [
+        {"metric": f"Return ({len(window)}D)", "value_pct": round(period_ret * 100, 2) if period_ret is not None else None},
+        {"metric": "Max Drawdown", "value_pct": round(max_dd * 100, 2)},
+        {"metric": "Current Drawdown", "value_pct": round(current_dd * 100, 2)},
+        {"metric": "Annualized Volatility", "value_pct": round(ann_vol * 100, 2) if ann_vol is not None else None},
+        {"metric": "Historical VaR 95% (1D)", "value_pct": round(var_95 * 100, 2) if var_95 is not None else None},
+        {"metric": "Historical VaR 99% (1D)", "value_pct": round(var_99 * 100, 2) if var_99 is not None else None},
+        {"metric": "CVaR / ES 95% (1D)", "value_pct": round(cvar_95 * 100, 2) if cvar_95 is not None else None},
+    ]
+
+    pair_vi = ""
+    pair_en = ""
+    if pair_metrics is not None:
+        c_txt = f"{pair_metrics['correlation']:.4f}" if pair_metrics["correlation"] is not None else "NULL"
+        b_txt = f"{pair_metrics['beta_vs_compare']:.4f}" if pair_metrics["beta_vs_compare"] is not None else "NULL"
+        pair_vi = f" Tương quan với {cmp_sym} ({pair_metrics['overlap_days']} ngày chung): r={c_txt}, beta={b_txt}."
+        pair_en = f" Pairwise vs {cmp_sym} ({pair_metrics['overlap_days']} overlapping days): r={c_txt}, beta={b_txt}."
+
+    summary_vi = (
+        f"Rủi ro & Xu hướng {sym} ({first_day} → {last_day} UTC, {len(window)} ngày đóng): "
+        f"giá đóng {latest_close:.4f} USDT ({regime}, SMA7={sma_7}, SMA30={sma_30}), "
+        f"lợi suất kỳ {_fmt_pct(period_ret)}, Max Drawdown {_fmt_pct(max_dd)} ({max_dd_peak_day} → {max_dd_trough_day}), "
+        f"biến động năm {_fmt_pct(ann_vol)}, VaR 95%={_fmt_pct(var_95)}, VaR 99%={_fmt_pct(var_99)}, CVaR 95%={_fmt_pct(cvar_95)}.{pair_vi}"
+    )
+    summary_en = (
+        f"Risk & Trend for {sym} ({first_day} -> {last_day} UTC, {len(window)} closed days): "
+        f"close {latest_close:.4f} USDT ({regime}, SMA7={sma_7}, SMA30={sma_30}), "
+        f"period return {_fmt_pct(period_ret)}, Max Drawdown {_fmt_pct(max_dd)} ({max_dd_peak_day} -> {max_dd_trough_day}), "
+        f"ann vol {_fmt_pct(ann_vol)}, VaR 95%={_fmt_pct(var_95)}, VaR 99%={_fmt_pct(var_99)}, CVaR 95%={_fmt_pct(cvar_95)}.{pair_en}"
+    )
+
+    return ToolOutput(
+        tool_name="get_risk_and_correlation",
+        status="ok",
+        title=f"Risk, Drawdown & Correlation · {sym}" + (f" vs {cmp_sym}" if cmp_sym else "") + f" ({len(window)}D)",
+        metrics=metrics,
+        rows=rows,
+        warnings=warnings,
+        sources=["serving.fact_price_daily", "serving.screener_score"],
+        summary_vi=summary_vi,
+        summary_en=summary_en,
+    )
+
+
+def _opt_float(val: Any) -> float | None:
+    if val is None or val == "":
+        return None
+    try:
+        out = float(val)
+        return out if math.isfinite(out) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def screen_assets_by_filter(
+    snapshot: HarnessSnapshot,
+    *,
+    sector: str | None = None,
+    ranking_status: str = "ALL",
+    min_ret_30d_pct: float | None = None,
+    max_ret_30d_pct: float | None = None,
+    min_ret_7d_pct: float | None = None,
+    max_vol_30d_pct: float | None = None,
+    min_buy_share_pct: float | None = None,
+    has_defi_only: bool = False,
+    sort_by: str = "score",
+    sort_order: str = "desc",
+    limit: int = 8,
+) -> ToolOutput:
+    """Tool 8: Safe parameterized multi-factor screener across all 50 assets (no free-form SQL)."""
+    warnings: list[str] = []
+    if snapshot.source == "preview":
+        warnings.append("PREVIEW_SOURCE")
+    if snapshot.lineage.get("daily", {}).get("publish_health") == "DEGRADED":
+        warnings.append("DEGRADED_SCOPE:daily")
+
+    assets = list(snapshot.payload.get("assets", []))
+    baseline_by_sym = {
+        str(b.get("symbol", "")).upper(): b for b in snapshot.payload.get("baseline", [])
+    }
+    latest_defi_by_sym: dict[str, dict[str, Any]] = {}
+    for row in snapshot.payload.get("defi", []):
+        s = str(row.get("symbol", "")).upper()
+        if s and s not in latest_defi_by_sym:
+            latest_defi_by_sym[s] = row
+
+    status_filter = (ranking_status or "ALL").strip().upper()
+    if status_filter not in ("ALL", "RANKED", "PARTIAL"):
+        status_filter = "ALL"
+
+    valid_sorts = ("score", "ret_30d", "ret_7d", "vol_30d_ann", "buy_share_7d", "tvl_usd", "fees_30d_usd", "beta")
+    chosen_sort = sort_by if sort_by in valid_sorts else "score"
+    ascending = (sort_order or "desc").strip().lower() == "asc"
+    clamped_limit = max(1, min(15, int(limit)))
+
+    sector_norm = canonicalize_text(sector).lower() if sector else ""
+    matched_sector: str | None = None
+    if sector_norm:
+        for a in assets:
+            sec_val = str(a.get("sector") or "")
+            if sec_val and (sec_val.lower() == sector_norm or sector_norm in sec_val.lower()):
+                matched_sector = sec_val
+                break
+
+    enriched: list[dict[str, Any]] = []
+    for a in assets:
+        sym = str(a.get("symbol") or "").upper()
+        if not sym:
+            continue
+        sec_val = str(a.get("sector") or "")
+        st_val = str(a.get("status") or "")
+        if matched_sector and sec_val != matched_sector:
+            continue
+        if sector_norm and not matched_sector and sector_norm not in sec_val.lower():
+            continue
+        if status_filter != "ALL" and st_val != status_filter:
+            continue
+
+        ret30 = _opt_float(a.get("ret_30d"))
+        ret7 = _opt_float(a.get("ret_7d"))
+        vol30 = _opt_float(a.get("vol_30d_ann"))
+        score_v = _opt_float(a.get("score"))
+        beta_v = _opt_float(a.get("beta"))
+        buy7 = _opt_float((baseline_by_sym.get(sym) or {}).get("buy"))
+        defi_r = latest_defi_by_sym.get(sym) or {}
+        tvl_v = _opt_float(defi_r.get("tvl"))
+        fees_v = _opt_float(defi_r.get("fees"))
+
+        # Strict NULL exclusion: never coerce NULL to 0 when evaluating numeric filters.
+        if min_ret_30d_pct is not None and (ret30 is None or ret30 * 100.0 < min_ret_30d_pct):
+            continue
+        if max_ret_30d_pct is not None and (ret30 is None or ret30 * 100.0 > max_ret_30d_pct):
+            continue
+        if min_ret_7d_pct is not None and (ret7 is None or ret7 * 100.0 < min_ret_7d_pct):
+            continue
+        if max_vol_30d_pct is not None and (vol30 is None or vol30 * 100.0 > max_vol_30d_pct):
+            continue
+        if min_buy_share_pct is not None and (buy7 is None or buy7 * 100.0 < min_buy_share_pct):
+            continue
+        if has_defi_only and tvl_v is None and fees_v is None:
+            continue
+
+        enriched.append({
+            "symbol": sym,
+            "sector": sec_val,
+            "status": st_val,
+            "factors": a.get("factors"),
+            "score": round(score_v, 4) if score_v is not None else None,
+            "ret_30d_pct": round(ret30 * 100.0, 2) if ret30 is not None else None,
+            "ret_7d_pct": round(ret7 * 100.0, 2) if ret7 is not None else None,
+            "vol_30d_pct": round(vol30 * 100.0, 2) if vol30 is not None else None,
+            "buy_share_7d_pct": round(buy7 * 100.0, 2) if buy7 is not None else None,
+            "beta": round(beta_v, 4) if beta_v is not None else None,
+            "tvl_usd": round(tvl_v, 2) if tvl_v is not None else None,
+            "fees_30d_usd": round(fees_v, 2) if fees_v is not None else None,
+            "_sort_raw": {
+                "score": score_v,
+                "ret_30d": ret30,
+                "ret_7d": ret7,
+                "vol_30d_ann": vol30,
+                "buy_share_7d": buy7,
+                "tvl_usd": tvl_v,
+                "fees_30d_usd": fees_v,
+                "beta": beta_v,
+            }[chosen_sort],
+        })
+
+    # Place NULL sort values last regardless of sort direction.
+    non_null = [r for r in enriched if r["_sort_raw"] is not None]
+    null_rows = [r for r in enriched if r["_sort_raw"] is None]
+    non_null.sort(key=lambda r: float(r["_sort_raw"]), reverse=not ascending)
+    ordered_all = non_null + null_rows
+    display_rows = [{k: v for k, v in r.items() if k != "_sort_raw"} for r in ordered_all[:clamped_limit]]
+
+    as_of_dt = str(snapshot.payload.get("release") or (assets[0].get("day") if assets else ""))
+    filters_applied = {
+        k: v
+        for k, v in {
+            "sector": matched_sector or (sector or None),
+            "ranking_status": status_filter,
+            "min_ret_30d_pct": min_ret_30d_pct,
+            "max_ret_30d_pct": max_ret_30d_pct,
+            "min_ret_7d_pct": min_ret_7d_pct,
+            "max_vol_30d_pct": max_vol_30d_pct,
+            "min_buy_share_pct": min_buy_share_pct,
+            "has_defi_only": has_defi_only if has_defi_only else None,
+            "sort_by": chosen_sort,
+            "sort_order": "asc" if ascending else "desc",
+        }.items()
+        if v is not None
+    }
+    top_str = ", ".join(
+        f"{r['symbol']} ({r['status']}, score={r['score']}, 30D={r['ret_30d_pct']}%, vol={r['vol_30d_pct']}%)"
+        for r in display_rows[:5]
+    ) or "không có mã nào khớp điều kiện"
+    top_str_en = ", ".join(
+        f"{r['symbol']} ({r['status']}, score={r['score']}, 30D={r['ret_30d_pct']}%, vol={r['vol_30d_pct']}%)"
+        for r in display_rows[:5]
+    ) or "no matching assets"
+
+    summary_vi = (
+        f"Lọc đa điều kiện trên {len(assets)} tài sản tại {as_of_dt} UTC: tìm thấy {len(ordered_all)} mã khớp "
+        f"(hiển thị top {len(display_rows)} theo {chosen_sort} {'tăng dần' if ascending else 'giảm dần'}, loại bỏ NULL): {top_str}."
+    )
+    summary_en = (
+        f"Multi-factor screen across {len(assets)} assets as of {as_of_dt} UTC: {len(ordered_all)} matched "
+        f"(showing top {len(display_rows)} by {chosen_sort} {'asc' if ascending else 'desc'}, NULL excluded): {top_str_en}."
+    )
+
+    return ToolOutput(
+        tool_name="screen_assets_by_filter",
+        status="ok",
+        title=f"Multi-Factor Asset Screen · {len(ordered_all)}/{len(assets)} matched ({as_of_dt} UTC)",
+        metrics={
+            "as_of_dt": as_of_dt,
+            "universe_size": len(assets),
+            "matched_count": len(ordered_all),
+            "returned_count": len(display_rows),
+            "cohorts_separated": True,
+            "filters_applied": filters_applied,
+        },
+        rows=display_rows,
+        warnings=warnings,
+        sources=["serving.screener_score", "serving.asset_baseline_7d", "serving.fact_protocol_fundamental"],
+        summary_vi=summary_vi,
+        summary_en=summary_en,
+    )
+
+
 def execute_tool(
     tool_name: str,
     arguments: dict[str, Any],
@@ -1246,7 +1723,12 @@ def execute_tool(
 ) -> ToolOutput:
     """Dispatch a validated allowlisted tool call to its deterministic Python implementation."""
     if tool_name == "explain_screener_score":
-        return explain_screener_score(snapshot, str(arguments.get("symbol", "")))
+        cmp_sym = arguments.get("compare_symbol")
+        return explain_screener_score(
+            snapshot,
+            str(arguments.get("symbol", "")),
+            compare_symbol=str(cmp_sym) if cmp_sym else None,
+        )
     if tool_name == "get_market_orderflow":
         hours = arguments.get("hours", 24)
         try:
@@ -1281,6 +1763,39 @@ def execute_tool(
         )
     if tool_name == "get_metric_definition":
         return get_metric_definition(snapshot, str(arguments.get("query", "")))
+    if tool_name == "get_risk_and_correlation":
+        days = arguments.get("days", 90)
+        try:
+            days_int = int(days) if days is not None else 90
+        except (TypeError, ValueError):
+            days_int = 90
+        cmp_sym = arguments.get("compare_symbol")
+        return get_risk_and_correlation(
+            snapshot,
+            str(arguments.get("symbol", "")),
+            compare_symbol=str(cmp_sym) if cmp_sym else None,
+            days=days_int,
+        )
+    if tool_name == "screen_assets_by_filter":
+        lim = arguments.get("limit", 8)
+        try:
+            lim_int = int(lim) if lim is not None else 8
+        except (TypeError, ValueError):
+            lim_int = 8
+        return screen_assets_by_filter(
+            snapshot,
+            sector=str(arguments["sector"]) if arguments.get("sector") else None,
+            ranking_status=str(arguments.get("ranking_status") or "ALL"),
+            min_ret_30d_pct=_opt_float(arguments.get("min_ret_30d_pct")),
+            max_ret_30d_pct=_opt_float(arguments.get("max_ret_30d_pct")),
+            min_ret_7d_pct=_opt_float(arguments.get("min_ret_7d_pct")),
+            max_vol_30d_pct=_opt_float(arguments.get("max_vol_30d_pct")),
+            min_buy_share_pct=_opt_float(arguments.get("min_buy_share_pct")),
+            has_defi_only=bool(arguments.get("has_defi_only", False)),
+            sort_by=str(arguments.get("sort_by") or "score"),
+            sort_order=str(arguments.get("sort_order") or "desc"),
+            limit=lim_int,
+        )
     return ToolOutput(
         tool_name=tool_name,
         status="rejected",

@@ -140,6 +140,8 @@ const DEFAULT_PRESETS: CopilotPreset[] = [
   {id: 'data_quality', label_vi: 'Độ mới dữ liệu & sức khỏe release', label_en: 'Data freshness & release health', tool: 'get_data_quality'},
   {id: 'sector_ranking', label_vi: 'Xếp hạng ngành & Top Screener', label_en: 'Sector strength & Top Screener', tool: 'get_sector_and_ranking'},
   {id: 'metric_glossary', label_vi: 'Định nghĩa chỉ số & quy tắc tính', label_en: 'Metric definitions & scoring rules', tool: 'get_metric_definition'},
+  {id: 'risk_correlation', label_vi: 'Rủi ro VaR, Drawdown & Tương quan', label_en: 'Risk VaR, Drawdown & Correlation', tool: 'get_risk_and_correlation'},
+  {id: 'asset_filter', label_vi: 'Lọc tài sản đa điều kiện', label_en: 'Multi-factor asset screen', tool: 'screen_assets_by_filter'},
 ]
 
 export function defaultCompareSlots(primary?: ByokConfig): CompareSlotConfig[] {
@@ -426,9 +428,10 @@ interface SlotStatusMsg {
   text: string
 }
 
-export function Copilot({symbol, symbols, onNavigate}: {
+export function Copilot({symbol, symbols, activeView, onNavigate}: {
   symbol: string
   symbols: string[]
+  activeView?: string
   onNavigate?: (hash: string, sym?: string) => void
 }) {
   const lang = typeof document !== 'undefined' && document.documentElement.lang === 'en' ? 'en' : 'vi'
@@ -655,6 +658,7 @@ export function Copilot({symbol, symbols, onNavigate}: {
       question: trimmed,
       preset_id: presetId ?? null,
       symbol: targetSymbol,
+      active_view: activeView ?? null,
       language: lang,
       history: [],
     })
@@ -736,6 +740,7 @@ export function Copilot({symbol, symbols, onNavigate}: {
       question: trimmed,
       preset_id: presetId ?? null,
       symbol: targetSymbol,
+      active_view: activeView ?? null,
       language: lang,
       history,
     })

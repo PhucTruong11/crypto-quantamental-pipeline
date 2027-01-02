@@ -39,8 +39,8 @@ _STOPWORDS = frozenset({
 
 TOOL_SELECTOR_SYSTEM_PROMPT = (
     "You are QuantVision Copilot (read-only). Never invent numbers. "
-    "Pick 1-3 tools matching ALL parts of the user question (e.g., if asked about both orderflow AND PARTIAL/RANKED, "
-    "call both get_market_orderflow and explain_screener_score)."
+    "Pick 1-4 tools matching ALL parts of the question (use compare_symbol on explain_screener_score / get_market_orderflow / "
+    "get_risk_and_correlation when comparing two tickers; use screen_assets_by_filter for multi-condition asset filtering)."
 )
 
 SYNTHESIS_SYSTEM_PROMPT_VI = (
@@ -93,6 +93,63 @@ def _extract_hours(question: str, requested_hours: int | None) -> int:
     return 24
 
 
+_ACTIVE_VIEWS = frozenset({
+    "overview", "terminal", "asset", "screener", "sectors", "defi", "compare", "flow",
+    "momentum", "risk", "correlation", "portfolio", "options", "radar", "health", "operations", "pipeline",
+})
+
+
+def _extract_days_window(question: str) -> int:
+    m = _DAYS_RE.search(question or "")
+    if m:
+        val = int(m.group(1))
+        if val >= 30:
+            return min(365, val)
+    m3 = re.search(r"\b(30|60|90|180|365)\s*(?:d|day|days|ngày|n)\b", question or "", re.IGNORECASE)
+    if m3:
+        return int(m3.group(1))
+    return 90
+
+
+def _parse_filter_args(q_low: str, snapshot: HarnessSnapshot) -> dict[str, Any]:
+    args: dict[str, Any] = {"ranking_status": "ALL", "limit": 8}
+    if "ranked" in q_low and "partial" not in q_low:
+        args["ranking_status"] = "RANKED"
+    elif "partial" in q_low and "ranked" not in q_low:
+        args["ranking_status"] = "PARTIAL"
+    for s_row in snapshot.payload.get("sectors", []):
+        s_name = str(s_row.get("sector") or "")
+        if s_name and s_name.lower() in q_low:
+            args["sector"] = s_name
+            break
+    if any(k in q_low for k in ("lợi suất 30 ngày dương", "ret_30d > 0", "ret 30d dương", "30 ngày dương", "30n dương")):
+        args["min_ret_30d_pct"] = 0.0
+    if any(k in q_low for k in ("có defi", "has_defi", "có tvl", "có phí defi")):
+        args["has_defi_only"] = True
+    m_buy = re.search(r"(?:tỷ lệ mua|mua chủ động|buy share|taker buy)\s*(?:>|>=|trên|lớn hơn)\s*(\d+(?:[.,]\d+)?)", q_low)
+    if m_buy:
+        args["min_buy_share_pct"] = float(m_buy.group(1).replace(",", "."))
+    m_ret = re.search(r"(?:lợi suất 30|ret_30d|30 ngày|30n)\s*(?:>|>=|trên|lớn hơn)\s*(-?\d+(?:[.,]\d+)?)", q_low)
+    if m_ret:
+        args["min_ret_30d_pct"] = float(m_ret.group(1).replace(",", "."))
+    m_vol = re.search(r"(?:biến động|vol(?:atility)?)\s*(?:<|<=|dưới|nhỏ hơn)\s*(\d+(?:[.,]\d+)?)", q_low)
+    if m_vol:
+        args["max_vol_30d_pct"] = float(m_vol.group(1).replace(",", "."))
+    if any(k in q_low for k in ("biến động thấp nhất", "rủi ro thấp nhất", "lowest vol", "vol thấp nhất")):
+        args["sort_by"] = "vol_30d_ann"
+        args["sort_order"] = "asc"
+    elif any(k in q_low for k in ("lợi suất 30", "tăng mạnh nhất 30", "ret_30d")):
+        args["sort_by"] = "ret_30d"
+        args["sort_order"] = "desc"
+    elif any(k in q_low for k in ("tvl cao nhất", "theo tvl")):
+        args["sort_by"] = "tvl_usd"
+        args["sort_order"] = "desc"
+    elif any(k in q_low for k in ("phí cao nhất", "fees")):
+        args["sort_by"] = "fees_30d_usd"
+        args["sort_order"] = "desc"
+    return args
+
+
 def plan_deterministic_tools(
     req: CopilotRequest,
     clean_question: str,
@@ -105,7 +162,10 @@ def plan_deterministic_tools(
     if req.preset_id:
         pid = req.preset_id.strip().lower()
         if pid == "explain_screener":
-            return [("explain_screener_score", {"symbol": default_sym})]
+            args_sc: dict[str, Any] = {"symbol": default_sym}
+            if req.compare_symbol:
+                args_sc["compare_symbol"] = sanitize_symbol(req.compare_symbol) or req.compare_symbol
+            return [("explain_screener_score", args_sc)]
         if pid == "market_orderflow":
             args: dict[str, Any] = {"symbol": default_sym, "hours": _extract_hours(clean_question, req.hours)}
             if req.compare_symbol:
@@ -119,6 +179,13 @@ def plan_deterministic_tools(
             return [("get_sector_and_ranking", {"ranking_status": "ALL", "top_n": 5})]
         if pid == "metric_glossary":
             return [("get_metric_definition", {"query": clean_question or "screener"})]
+        if pid == "risk_correlation":
+            r_args: dict[str, Any] = {"symbol": default_sym, "days": 90}
+            if req.compare_symbol:
+                r_args["compare_symbol"] = sanitize_symbol(req.compare_symbol) or req.compare_symbol
+            return [("get_risk_and_correlation", r_args)]
+        if pid == "asset_filter":
+            return [("screen_assets_by_filter", {"ranking_status": "RANKED", "min_ret_30d_pct": 0.0, "sort_by": "score", "limit": 8})]
 
     unknown = _detect_explicit_unknown_symbol(clean_question, snapshot)
     if unknown:
@@ -135,13 +202,18 @@ def plan_deterministic_tools(
     hours = _extract_hours(clean_question, req.hours)
 
     planned: list[tuple[str, dict[str, Any]]] = []
+    wants_filter = any(k in q_low for k in (
+        "lọc", "tìm các mã", "tìm mã", "những mã nào", "mã nào có", "danh sách mã", "filter", "screen assets",
+    ))
 
     if any(k in q_low for k in (
         "định nghĩa", "công thức", "quy tắc", "ý nghĩa", "phân biệt", "khác biệt",
         "formula", "definition", "glossary", "rule", "std_vol_5m", "5m", "grain", "null vs 0",
     )):
         planned.append(("get_metric_definition", {"query": clean_question}))
-    if any(k in q_low for k in ("ngành", "sector", "top ", "leaderboard", "tương quan", "correlation", "bảng xếp hạng", "mạnh nhất", "yếu nhất", "dẫn đầu")):
+    if wants_filter:
+        planned.append(("screen_assets_by_filter", _parse_filter_args(q_low, snapshot)))
+    if not wants_filter and any(k in q_low for k in ("ngành", "sector", "top ", "leaderboard", "bảng xếp hạng", "mạnh nhất", "yếu nhất", "dẫn đầu")):
         sec_arg: dict[str, Any] = {"ranking_status": "ALL", "top_n": 5}
         if "ranked" in q_low and "partial" not in q_low:
             sec_arg["ranking_status"] = "RANKED"
@@ -153,24 +225,53 @@ def plan_deterministic_tools(
                 sec_arg["sector"] = s_name
                 break
         planned.append(("get_sector_and_ranking", sec_arg))
-    if any(k in q_low for k in ("partial", "ranked", "factor", "nhân tố", "screener", "điểm", "xếp hạng", "score", "4/6", "6/6")) and not any(name == "get_sector_and_ranking" for name, _ in planned):
-        planned.append(("explain_screener_score", {"symbol": primary}))
+    if not wants_filter and (
+        any(k in q_low for k in ("rủi ro", "risk", "var", "cvar", "drawdown", "sụt giảm", "sma", "xu hướng", "beta"))
+        or (
+            any(k in q_low for k in ("tương quan", "correlation", "biến động", "volatility"))
+            and not any(k in q_low for k in ("ngành", "sector"))
+        )
+    ):
+        risk_args: dict[str, Any] = {"symbol": primary, "days": _extract_days_window(clean_question)}
+        if secondary and secondary != primary:
+            risk_args["compare_symbol"] = secondary
+        planned.append(("get_risk_and_correlation", risk_args))
+    if not wants_filter and any(k in q_low for k in ("partial", "ranked", "factor", "nhân tố", "screener", "điểm", "xếp hạng", "score", "4/6", "6/6")) and not any(name == "get_sector_and_ranking" for name, _ in planned):
+        sc_args: dict[str, Any] = {"symbol": primary}
+        if secondary and secondary != primary:
+            sc_args["compare_symbol"] = secondary
+        planned.append(("explain_screener_score", sc_args))
     if any(k in q_low for k in ("quality", "chất lượng", "fresh", "stale", "degraded", "độ mới", "sức khỏe", "pipeline", "okx", "lệch", "release", "coverage")):
         planned.append(("get_data_quality", {"symbol": syms[0]} if syms else {}))
-    if any(k in q_low for k in ("defi", "tvl", "fees", "phí", "doanh thu", "revenue", "option", "quyền chọn", "deribit", "iv", "open interest")):
+    if not wants_filter and any(k in q_low for k in ("defi", "tvl", "fees", "phí", "doanh thu", "revenue", "option", "quyền chọn", "deribit", "iv", "open interest")):
         planned.append(("get_defi_and_options", {"symbol": primary}))
-    if any(k in q_low for k in ("flow", "dòng tiền", "orderflow", "taker", "mua chủ động", "bán chủ động", "volume", "giá", "price", "so sánh", "compare")):
+    if not wants_filter and any(k in q_low for k in ("flow", "dòng tiền", "orderflow", "taker", "mua chủ động", "bán chủ động", "volume", "giá", "price", "so sánh", "compare")):
         args_flow: dict[str, Any] = {"symbol": primary, "hours": hours}
         if secondary and secondary != primary:
             args_flow["compare_symbol"] = secondary
         planned.append(("get_market_orderflow", args_flow))
 
     if not planned and include_default_fallback:
-        # Sensible default: explain Screener score + 24h orderflow for the target symbol.
-        planned = [
-            ("explain_screener_score", {"symbol": primary}),
-            ("get_market_orderflow", {"symbol": primary, "hours": hours}),
-        ]
+        view = (req.active_view or "").strip().lower()
+        if view in ("options", "defi"):
+            planned = [("get_defi_and_options", {"symbol": primary})]
+        elif view in ("risk", "correlation", "portfolio", "momentum"):
+            planned = [("get_risk_and_correlation", {"symbol": primary, "days": 90})]
+        elif view in ("flow", "radar", "terminal"):
+            planned = [("get_market_orderflow", {"symbol": primary, "hours": hours})]
+        elif view == "sectors":
+            planned = [("get_sector_and_ranking", {"ranking_status": "ALL", "top_n": 5})]
+        elif view == "screener":
+            planned = [("screen_assets_by_filter", {"ranking_status": "RANKED", "sort_by": "score", "limit": 8})]
+        elif view in ("health", "operations"):
+            planned = [("get_data_quality", {})]
+        elif view == "pipeline":
+            planned = [("get_metric_definition", {"query": "screener"})]
+        else:
+            planned = [
+                ("explain_screener_score", {"symbol": primary}),
+                ("get_market_orderflow", {"symbol": primary, "hours": hours}),
+            ]
 
     # Deduplicate while preserving order and enforce budget <= 4.
     seen: set[str] = set()
@@ -279,6 +380,15 @@ def _build_related_links(evidence: list[ToolOutput]) -> list[dict[str, Any]]:
             _add("operations", "Mở Hệ thống vận hành", "Open Operations")
         elif out.tool_name == "get_metric_definition":
             _add("pipeline", "Mở Luồng dữ liệu & Catalog", "Open Data Flow & Catalog")
+        elif out.tool_name == "get_risk_and_correlation":
+            sym = out.metrics.get("symbol")
+            _add("risk", "Mở Rủi ro tài sản", "Open Asset Risk", sym if isinstance(sym, str) else None)
+            _add("correlation", "Mở Tương quan tài sản", "Open Correlations")
+        elif out.tool_name == "screen_assets_by_filter":
+            _add("screener", "Mở Bộ lọc tài sản", "Open Screener")
+            if out.rows and isinstance(out.rows[0].get("symbol"), str):
+                lead = str(out.rows[0]["symbol"])
+                _add("asset", f"Hồ sơ {lead}", f"{lead} Profile", lead)
     return links[:4]
 
 
@@ -384,6 +494,35 @@ def _build_follow_ups(evidence: list[ToolOutput]) -> list[dict[str, str]]:
                 "Ngành nào mạnh nhất 30 ngày qua và top 3 mã RANKED?",
                 "Which sector leads over 30D and what are the top 3 RANKED assets?",
             )
+        elif out.tool_name == "get_risk_and_correlation":
+            sym = str(out.metrics.get("symbol") or "BTC")
+            _add(
+                f"Giải thích điểm Screener {sym}",
+                f"Explain {sym} Screener score",
+                f"Giải thích điểm Screener 6 nhân tố của {sym}",
+                f"Explain 6-factor Screener score for {sym}",
+            )
+            _add(
+                f"Dòng tiền 24h của {sym}",
+                f"{sym} 24h orderflow",
+                f"Phân tích dòng tiền 24h và phân bổ phiên của {sym}",
+                f"Analyze 24h orderflow and session breakdown for {sym}",
+            )
+        elif out.tool_name == "screen_assets_by_filter":
+            if out.rows and out.rows[0].get("symbol"):
+                lead = str(out.rows[0]["symbol"])
+                _add(
+                    f"Phân tích rủi ro & VaR của {lead}",
+                    f"{lead} risk & VaR",
+                    f"Phân tích rủi ro VaR 95%, Max Drawdown 90 ngày và tương quan BTC của {lead}",
+                    f"Analyze 90D Max Drawdown, VaR 95%, and BTC correlation for {lead}",
+                )
+            _add(
+                "Xếp hạng ngành mạnh nhất 30N",
+                "Top 30D sectors",
+                "Ngành nào mạnh nhất 30 ngày qua và top 3 mã RANKED vs PARTIAL?",
+                "Which sector leads over 30D and top 3 RANKED vs PARTIAL assets?",
+            )
     return items[:3]
 
 
@@ -454,6 +593,44 @@ def _build_chart_specs(evidence: list[ToolOutput]) -> list[dict[str, Any]]:
                     "categories": ["Call OI", "Put OI"],
                     "values": [round(float(opt["call_oi"]), 2), round(float(opt["put_oi"]), 2)],
                 })
+        elif out.tool_name == "get_risk_and_correlation" and out.rows:
+            risk_pts = [
+                (str(r["metric"]), float(r["value_pct"]))
+                for r in out.rows
+                if r.get("value_pct") is not None and str(r.get("metric", "")).startswith(("Return", "Max Drawdown", "Historical VaR", "CVaR"))
+            ]
+            if risk_pts:
+                specs.append({
+                    "kind": "bar",
+                    "title_vi": f"Rủi ro & Lợi suất · {out.metrics.get('symbol')} (%)",
+                    "title_en": f"Risk & Return Profile · {out.metrics.get('symbol')} (%)",
+                    "unit": "%",
+                    "categories": [p[0].replace("Historical ", "").replace(" (1D)", "") for p in risk_pts],
+                    "values": [round(p[1], 2) for p in risk_pts],
+                })
+        elif out.tool_name == "screen_assets_by_filter" and len(out.rows) >= 2:
+            sort_by = str((out.metrics.get("filters_applied") or {}).get("sort_by") or "score")
+            col_map = {
+                "score": ("score", "Score", 100.0),
+                "ret_30d": ("ret_30d_pct", "%", 1.0),
+                "ret_7d": ("ret_7d_pct", "%", 1.0),
+                "vol_30d_ann": ("vol_30d_pct", "%", 1.0),
+                "buy_share_7d": ("buy_share_7d_pct", "%", 1.0),
+                "tvl_usd": ("tvl_usd", "USD", 1.0),
+                "fees_30d_usd": ("fees_30d_usd", "USD", 1.0),
+                "beta": ("beta", "Beta", 1.0),
+            }
+            col, unit, mult = col_map.get(sort_by, ("score", "Score", 100.0))
+            pts = [(str(r["symbol"]), float(r[col]) * mult) for r in out.rows[:8] if r.get(col) is not None]
+            if len(pts) >= 2:
+                specs.append({
+                    "kind": "bar",
+                    "title_vi": f"Kết quả lọc tài sản theo {sort_by} ({unit})",
+                    "title_en": f"Screened Assets by {sort_by} ({unit})",
+                    "unit": unit,
+                    "categories": [p[0] for p in pts],
+                    "values": [round(p[1], 2) for p in pts],
+                })
     return specs[:2]
 
 
@@ -476,8 +653,8 @@ def _compact_evidence_for_llm(evidence: list[ToolOutput]) -> str:
         }
         if out.warnings:
             item["warnings"] = out.warnings
-        if out.tool_name in ("explain_screener_score", "get_metric_definition", "get_data_quality") and out.rows:
-            item["rows"] = out.rows[:6]
+        if out.tool_name in ("explain_screener_score", "get_metric_definition", "get_data_quality", "screen_assets_by_filter") and out.rows:
+            item["rows"] = out.rows[:10] if out.tool_name == "screen_assets_by_filter" else out.rows[:6]
         compact.append(item)
     return json.dumps(compact, ensure_ascii=False, separators=(",", ":"), default=str)
 
@@ -649,8 +826,13 @@ class QuantCopilotEngine:
             }
             compact_history = [{"role": t.role, "content": t.content[:240]} for t in req.history[-2:]]
             user_prompt = clean_q
+            ctx_tags: list[str] = []
             if req.symbol:
-                user_prompt = f"[Active UI symbol: {req.symbol}] {clean_q}"
+                ctx_tags.append(f"symbol={req.symbol}")
+            if req.active_view and req.active_view.strip().lower() in _ACTIVE_VIEWS:
+                ctx_tags.append(f"view={req.active_view.strip().lower()}")
+            if ctx_tags:
+                user_prompt = f"[Active UI: {', '.join(ctx_tags)}] {clean_q}"
             try:
                 call1 = call_llm(
                     provider=resolved_provider,

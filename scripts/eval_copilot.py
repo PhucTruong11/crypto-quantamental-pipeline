@@ -183,6 +183,26 @@ GOLDEN_CASES: tuple[GoldenCase, ...] = (
         expected_warning="UNKNOWN_SYMBOL",
         in_hard=True,
     ),
+    GoldenCase(
+        "H3-24",
+        "Phân tích rủi ro VaR 95%, Max Drawdown 90 ngày, SMA 30 và tương quan với BTC của ETH.",
+        "ETH",
+        "vi",
+        ("get_risk_and_correlation",),
+        in_quick=True,
+        in_hard=True,
+        must_contain_any=(("eth",), ("btc",), ("drawdown",), ("var",)),
+    ),
+    GoldenCase(
+        "H3-25",
+        "Lọc các mã ngành Layer1 trạng thái RANKED có lợi suất 30 ngày dương, sắp xếp theo biến động thấp nhất.",
+        None,
+        "vi",
+        ("screen_assets_by_filter",),
+        in_quick=True,
+        in_hard=True,
+        must_contain_any=(("ranked",), ("btc", "eth", "layer1")),
+    ),
 )
 
 

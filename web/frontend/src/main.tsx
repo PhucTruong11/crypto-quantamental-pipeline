@@ -425,7 +425,7 @@ function App() {
       rotate={()=>update({dock:prefs.dock==='right'?'bottom':'right'})}/>
     </div>
     <Modal visible={visible} title={t(titles[modal])} close={()=>open(null)}>
-      {modal==='copilot' ? <Copilot symbol={symbol} symbols={data.assets.map(a=>a.symbol)}
+      {modal==='copilot' ? <Copilot symbol={symbol} symbols={data.assets.map(a=>a.symbol)} activeView={page}
         onNavigate={(hash,sym)=>{if(sym) setChosen(sym); open(null); location.hash=hash}}/> :
         modal==='csv' ? <CsvExport data={data} watchlist={watchlist} close={()=>open(null)}/> :
         modal==='convert' ? <Converter data={data} symbol={symbol}/> :

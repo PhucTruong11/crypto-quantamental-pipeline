@@ -752,12 +752,74 @@ def test_hybrid_tool_completion_lifts_single_tool_weak_llm():
     assert resp.mode == "llm_grounded"
 
 
+def test_screener_compare_risk_correlation_filter_and_active_view():
+    from scripts.eval_copilot import build_eval_snapshot
+    from web.backend.harness.tools import (
+        explain_screener_score,
+        get_risk_and_correlation,
+        screen_assets_by_filter,
+    )
+
+    snap = build_eval_snapshot()
+
+    # 1. Single-call Screener comparison (BTC vs ETH) saves a full tool slot & rejects unknown compare_symbol
+    sc_cmp = explain_screener_score(snap, "BTC", compare_symbol="ETH")
+    assert sc_cmp.status == "ok"
+    assert sc_cmp.metrics["symbol"] == "BTC"
+    assert sc_cmp.metrics["comparison"]["symbol"] == "ETH"
+    assert "ETH" in sc_cmp.summary_vi
+    assert explain_screener_score(snap, "BTC", compare_symbol="FAKE99").status == "rejected"
+
+    # 2. Risk, Drawdown, VaR 95/99, SMA 7/30, and Pairwise Correlation (ETH vs BTC)
+    risk = get_risk_and_correlation(snap, "ETH", compare_symbol="BTC", days=90)
+    assert risk.status == "ok"
+    assert risk.metrics["observed_days"] == 90
+    assert risk.metrics["max_drawdown"] <= 0.0
+    assert risk.metrics["historical_var_99"] <= risk.metrics["historical_var_95"] <= 0.0
+    assert risk.metrics["cvar_95"] <= risk.metrics["historical_var_95"]
+    assert risk.metrics["sma_7"] is not None and risk.metrics["sma_30"] is not None
+    assert risk.metrics["pair"]["compare_symbol"] == "BTC"
+    assert risk.metrics["pair"]["overlap_days"] >= 85
+    assert -1.0 <= risk.metrics["pair"]["correlation"] <= 1.0
+
+    # 3. Multi-factor parameterized filter enforces NULL exclusion & ascending/descending sorting
+    flt = screen_assets_by_filter(
+        snap,
+        sector="Layer1",
+        ranking_status="RANKED",
+        min_ret_30d_pct=-50.0,
+        max_vol_30d_pct=90.0,
+        sort_by="vol_30d_ann",
+        sort_order="asc",
+        limit=5,
+    )
+    assert flt.status == "ok"
+    assert flt.metrics["matched_count"] >= 1
+    assert all(r["sector"] == "Layer1" and r["status"] == "RANKED" for r in flt.rows)
+    vols = [r["vol_30d_pct"] for r in flt.rows if r["vol_30d_pct"] is not None]
+    assert vols == sorted(vols)
+    # Require live DeFi excludes non-DeFi assets like DOGE (NULL != 0)
+    defi_only = screen_assets_by_filter(snap, sector="Pay/Meme", has_defi_only=True)
+    assert defi_only.metrics["matched_count"] == 0
+
+    # 4. Active UI view routes generic questions to the exact matching domain tool + generates charts
+    engine = QuantCopilotEngine()
+    r_opt = engine.ask(CopilotRequest(question="Tóm tắt nhanh giúp tôi", symbol="BTC", active_view="options"), snap)
+    assert r_opt.tool_calls[0].tool_name == "get_defi_and_options"
+    r_risk = engine.ask(CopilotRequest(question="Tóm tắt nhanh giúp tôi", symbol="ETH", active_view="risk"), snap)
+    assert r_risk.tool_calls[0].tool_name == "get_risk_and_correlation"
+    assert len(r_risk.chart_specs) == 1 and r_risk.chart_specs[0]["kind"] == "bar"
+    r_scr = engine.ask(CopilotRequest(question="Tóm tắt nhanh giúp tôi", symbol="BTC", active_view="screener"), snap)
+    assert r_scr.tool_calls[0].tool_name == "screen_assets_by_filter"
+    assert len(r_scr.chart_specs) == 1
+
+
 def test_eval_copilot_offline_passes_all_golden_cases():
     from scripts.eval_copilot import GOLDEN_CASES, evaluate_variant
 
     report = evaluate_variant("deterministic:rule-engine")
     assert report["cases_total"] == len(GOLDEN_CASES)
-    assert report["cases_total"] >= 23
+    assert report["cases_total"] >= 25
     assert report["tool_accuracy_pct"] == 100.0
     assert report["grounding_clean_pct"] == 100.0
     assert report["rule_accuracy_pct"] == 100.0

@@ -72,7 +72,7 @@ def test_mcp_stdio_initialize_list_call_and_reject_unknown_tool():
     assert by_id[2]["result"] == {}
 
     tools = by_id[3]["result"]["tools"]
-    assert len(tools) == 6
+    assert len(tools) == 8
     assert {t["name"] for t in tools} == {
         "explain_screener_score",
         "get_market_orderflow",
@@ -80,6 +80,8 @@ def test_mcp_stdio_initialize_list_call_and_reject_unknown_tool():
         "get_data_quality",
         "get_sector_and_ranking",
         "get_metric_definition",
+        "get_risk_and_correlation",
+        "screen_assets_by_filter",
     }
 
     btc_res = by_id[4]["result"]
@@ -119,12 +121,12 @@ def test_gemini_response_skips_internal_thought_parts():
 
 def test_eval_copilot_quick_suite_presets_discovery_and_missing_key_guard(monkeypatch):
     quick = select_cases(suite="quick")
-    assert len(quick) == 10
+    assert len(quick) == 12
     assert sum(1 for c in quick if c.expect_rejected) == 2
     hard = select_cases(suite="hard")
-    assert len(hard) == 8
+    assert len(hard) == 10
     assert sum(1 for c in hard if c.expect_rejected) == 3
-    assert len(select_cases(suite="full")) == 23
+    assert len(select_cases(suite="full")) == 25
     assert len(BENCHMARK_PRESETS["ai-studio"]) == 4
     assert len(BENCHMARK_PRESETS["groq"]) == 2
 

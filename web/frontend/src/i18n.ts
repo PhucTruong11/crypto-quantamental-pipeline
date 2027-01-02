@@ -759,6 +759,8 @@ const english: Record<string, string> = {
   "API key đang hết hạn mức (429)": "API key rate-limited / quota exhausted (429)",
   "Không thể kết nối tới máy chủ kiểm tra key.": "Could not reach key verification endpoint.",
   "Màn hình liên quan": "Related views",
+  "Mở Rủi ro tài sản": "Open Asset Risk",
+  "Mở Tương quan tài sản": "Open Correlations",
   "Gợi ý hỏi tiếp": "Suggested follow-ups",
   "1 cửa sổ": "Single view",
   "So sánh 2–3 cửa sổ": "Compare 2–3 windows",

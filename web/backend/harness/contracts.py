@@ -16,6 +16,8 @@ ALLOWED_TOOLS = frozenset({
     "get_data_quality",
     "get_metric_definition",
     "get_sector_and_ranking",
+    "get_risk_and_correlation",
+    "screen_assets_by_filter",
 })
 
 # Strict HTTPS allowlist (SSRF defense). Clients select only by provider key, never arbitrary URLs.
@@ -110,6 +112,18 @@ PRESETS: list[dict[str, str]] = [
         "label_en": "Metric definitions & scoring rules",
         "tool": "get_metric_definition",
     },
+    {
+        "id": "risk_correlation",
+        "label_vi": "Rủi ro VaR, Drawdown & Tương quan",
+        "label_en": "Risk VaR, Drawdown & Correlation",
+        "tool": "get_risk_and_correlation",
+    },
+    {
+        "id": "asset_filter",
+        "label_vi": "Lọc tài sản đa điều kiện",
+        "label_en": "Multi-factor asset screen",
+        "tool": "screen_assets_by_filter",
+    },
 ]
 
 
@@ -132,6 +146,7 @@ class CopilotRequest(BaseModel):
     symbol: str | None = Field(default=None, max_length=24)
     compare_symbol: str | None = Field(default=None, max_length=24)
     hours: int | None = Field(default=None, ge=1, le=168)
+    active_view: str | None = Field(default=None, max_length=32)
     language: Literal["vi", "en"] = "vi"
     history: list[ChatTurn] = Field(default_factory=list, max_length=4)
 

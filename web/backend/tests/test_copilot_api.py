@@ -48,8 +48,8 @@ def test_copilot_meta_exposes_providers_and_presets_without_secrets(preview_clie
     assert body["server_key_configured"] is True
     assert demo_env_key not in resp.text
     assert {p["id"] for p in body["providers"]} == {"gemini", "groq", "xai", "openrouter", "openai"}
-    assert len(body["presets"]) == 6
-    assert len(body["tools"]) == 6
+    assert len(body["presets"]) == 8
+    assert len(body["tools"]) == 8
 
 
 def test_copilot_ask_no_key_preset_and_natural_question(preview_client):
@@ -276,3 +276,21 @@ def test_copilot_models_endpoint_and_parallel_slots_and_concurrency_cap(preview_
         assert preview_client.get("/api/dashboard?view=overview").status_code == 200
     finally:
         busy_sem.release()
+
+    # Verify new presets (risk_correlation & asset_filter) + active_view context routing via HTTP API.
+    r_risk = preview_client.post("/api/copilot/ask", json={"preset_id": "risk_correlation", "symbol": "ETH"})
+    assert r_risk.status_code == 200
+    assert r_risk.json()["tool_calls"][0]["tool_name"] == "get_risk_and_correlation"
+    assert len(r_risk.json()["chart_specs"]) == 1
+
+    r_flt = preview_client.post("/api/copilot/ask", json={"preset_id": "asset_filter"})
+    assert r_flt.status_code == 200
+    assert r_flt.json()["tool_calls"][0]["tool_name"] == "screen_assets_by_filter"
+    assert r_flt.json()["evidence"][0]["metrics"]["matched_count"] >= 1
+
+    r_ctx = preview_client.post(
+        "/api/copilot/ask",
+        json={"question": "Tóm tắt nhanh giúp tôi", "symbol": "BTC", "active_view": "options"},
+    )
+    assert r_ctx.status_code == 200
+    assert r_ctx.json()["tool_calls"][0]["tool_name"] == "get_defi_and_options"
